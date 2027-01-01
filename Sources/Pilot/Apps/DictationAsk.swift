@@ -36,7 +36,7 @@ final class DictationAsk {
 
     /// Seconds: about four times the slowest test run (7.9 s, 2026-12-23).
     static let limit: TimeInterval = 30
-    nonisolated static let noAI = "Rewrite needs an AI", noAnswer = "The AI answered nothing"
+    nonisolated static let noAI = "Rewrite needs an AI", noAnswer = "The AI gave no answer"
     nonisolated static let leftOutClipboard = "The AI left out your clipboard"
 
     let work: Work
@@ -220,7 +220,7 @@ extension PilotDictation {
         }
         let outcome = await ai.edit.replace(target, with: text)
         prefaced(told) {
-            guard case .replaced(let done) = outcome else { return tell("Copied, not typed: the selection isn't as it was. Press ⌘V to paste it.", 8, nil) }
+            guard case .replaced(let done) = outcome else { return tell("Copied instead, because the selection has changed. Press ⌘V to paste it.", 8, nil) }
             tell("The selected text is rewritten", 6, HUD.TipAction(title: "Undo") { [weak self] in
                 Task {
                     guard let self, await !self.ai.edit.undo(done) else { return }

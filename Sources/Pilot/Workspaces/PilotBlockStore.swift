@@ -154,7 +154,7 @@ final class PilotBlockStore {
         } catch {
             lastError = String(describing: error)
             wslog.error("pilot block: \(self.lastError ?? "", privacy: .public)")
-            HUD.tip("Tiling settings not applied: see \(AppPlace(.tiling).path)")
+            HUD.tip("Your tiling settings could not be applied. See why in \(AppPlace(.tiling).path)")
             return false
         }
     }

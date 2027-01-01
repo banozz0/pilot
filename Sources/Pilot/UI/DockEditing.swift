@@ -67,9 +67,17 @@ struct DockEditing {
         return shown.widgets(on: .left).map(DockItem.widget) + apps.map { .app($0.key) } + shown.widgets(on: .right).map(DockItem.widget)
     }
 
-    /// Lands `carried` at `drop`; what it is in the dock now, nil once out of it.
+    /// Lands `carried` at `drop`; what it is in the dock now, nil once out of it. Put back where it was it changes nothing: a
+    /// save would give a named dock that shows All's widgets a list of its own.
     @discardableResult
     mutating func land(_ carried: DockCarried, _ drop: DockDrop) -> DockItem? {
+        var now = self
+        let item = now.put(carried, drop)
+        if now.items != items { self = now }
+        return item
+    }
+
+    private mutating func put(_ carried: DockCarried, _ drop: DockDrop) -> DockItem? {
         switch (carried, drop) {
         case (.item(let item), .out):
             takeOut(item)

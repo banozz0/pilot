@@ -298,10 +298,10 @@ final class DockPageView: DrawnPageView {
                 left += [kit.button("", symbol: "chevron.left", label: "Move \(name) left") { [weak self] in self?.move(item, by: -1) },
                          kit.button("", symbol: "chevron.right", label: "Move \(name) right") { [weak self] in self?.move(item, by: 1) }]
             } else { left.append(kit.text("Finder always comes first.", \.caption, colors.text3)) }
-            if let app, let kind = state.beside(app) {
+            if let app, let kind = state.appWidget(app) {
                 let now = state.settings.widgetSize(app)
-                left += [kit.text("Widget beside it", \.caption, colors.text3),
-                         kit.segments(DockAppWidgetSize.allCases.map { size in (size.title, size == now, { state.setBeside(size, kind, for: app) }) })]
+                left += [kit.text("Widget in its place", \.caption, colors.text3),
+                         kit.segments(DockAppWidgetSize.allCases.map { size in (size.title, size == now, { state.setAppWidget(size, kind, for: app) }) })]
             }
         }
         if moves { right = [kit.button("Take out", label: "Take \(name) out") { state.takeOut(item) }] }
@@ -499,9 +499,12 @@ final class DockPageView: DrawnPageView {
                     .init(title: "Save") { name in state.docks { try $0.renameSet(set.id, to: name) } },
                 ]) { self?.popover?.close() })
             }, act: {}))
-            right.append(kit.button("Delete", label: "Delete \(set.name)") {
-                if state.docks({ try $0.deleteSet(set.id) }) == nil { state.dock = nil }
-            })
+            right.append(kit.button("Delete", label: "Delete \(set.name)", opens: { [weak self] panel, rect in
+                self?.pop(panel, rect, DockDeleteBox(name: set.name) { delete in
+                    self?.popover?.close()
+                    if delete, state.docks({ try $0.deleteSet(set.id) }) == nil { state.dock = nil }
+                })
+            }, act: {}))
         }
         let end = Piece.row(right, gap: 8)
         return .ends(.flow(chips, width: width - end.size.width - 16, gap: 8, line: 8), end, width: width)

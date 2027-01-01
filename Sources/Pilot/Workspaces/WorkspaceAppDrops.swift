@@ -38,7 +38,7 @@ struct WorkspaceAppDrops {
     /// as a drop does (that workspace's switch would pull a window back in), then its other windows not on `to` moved by id.
     @discardableResult
     func send(_ app: String, to: String) async throws(WorkspaceAppDrop.Refused) -> [WorkspaceAppDrop] {
-        guard tiler.isRunning else { throw WorkspaceAppDrop.Refused("Tiling is off: there are no Pilot workspaces to move \(app) to") }
+        guard tiler.isRunning else { throw WorkspaceAppDrop.Refused("Tiling is off, so there are no workspaces to move \(app) to") }
         var made: [WorkspaceAppDrop] = []
         for holder in tiler.workspaces where holder != to && presets.contents.preset(for: holder)?.apps.contains(where: { $0.bundleId == app }) == true {
             made.append(try await drop(app, from: holder, to: to, draft: saved))

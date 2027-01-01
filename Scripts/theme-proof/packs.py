@@ -300,7 +300,7 @@ def run(seam_only=False, fixes_only=False):
                 # The coordinator's brief for build 2166 (Sven's Apply failed on a moved wallpaper): the person's later
                 # image or pin stays, only that claim goes, and the rest of Restore runs.
                 kept=copy.deepcopy(state['displays'][0])
-                assert f.call('theme','plan','restore')['review']['kept']==['Your wallpaper on one screen stays: you changed it after the theme.']
+                assert f.call('theme','plan','restore')['review']['kept']==['Your wallpaper on one screen stays, because you changed it after the theme.']
                 answer=f.restore(); assert answer['status']=='restored' and answer['kept']==['Kept your wallpaper on one screen.'],answer
                 expected=copy.deepcopy(f.desktop); expected['displays'][0]=kept; assert f.read_wall()==expected,(f.read_wall(),expected)
                 assert not (f.root/'state/pending.json').exists() and own(f).get('wallpapers',[])==[] and own(f)['claims']==[]
@@ -326,8 +326,8 @@ def run(seam_only=False, fixes_only=False):
                     words=f.call('theme','plan','apply','dracula') if step=='apply' else f.call('theme','plan','restore')
                     # Sven, 2026-11-17: a theme applies to everything. Apply sets the theme on a screen the person changed too, with
                     # their choice as what Restore puts back; Restore leaves it theirs.
-                    planned={'apply':'Your wallpaper on one screen, changed after the theme, takes this theme; Restore puts yours back.','restore':'Your wallpaper on one screen stays: you changed it after the theme.'}
-                    said={'apply':'Your wallpaper on one screen took this theme; Restore puts yours back.','restore':'Kept your wallpaper on one screen.'}
+                    planned={'apply':'You changed your wallpaper on one screen after the theme, and it takes this theme now. Restore puts yours back.','restore':'Your wallpaper on one screen stays, because you changed it after the theme.'}
+                    said={'apply':'Your wallpaper on one screen took this theme. Restore puts yours back.','restore':'Kept your wallpaper on one screen.'}
                     assert words['review']['kept']==([] if kind=='inside' else [planned[step]]),words['review']
                     if crash:
                         before=f.read_wall(); ledger=(f.root/'state/ownership.json').read_bytes(); f.controls(crash=crash)
@@ -532,7 +532,7 @@ def review_regressions(fixture, passed):
         f.stop();f.start();assert f.read_wall()==later
         rejected(f,'theme','fixture-cycle','wide',after)
         # Restore plans again (build 2166): a later screen choice is kept, a reordered theme collection is still the theme's.
-        if kind!='collection':assert f.call('theme','plan','restore')['review']['kept']==([] if kind=='sources' else ['Your wallpaper on one screen stays: you changed it after the theme.'])
+        if kind!='collection':assert f.call('theme','plan','restore')['review']['kept']==([] if kind=='sources' else ['Your wallpaper on one screen stays, because you changed it after the theme.'])
         f.checkpoint('refused-'+kind)
         # Only the simulated external actor undoes its edit, so ownership can be deliberately restored.
         (f.root/'state/ownership.json').write_bytes(original);f.write_wall(owned)
@@ -690,9 +690,9 @@ def shipped_pictures(passed):
         pressed=f.call('theme','fixture-press','jade');assert pressed['status']=='applied' and screens(f)==shown,pressed
         held=ledger(f)['wallpapers']
         shutil.rmtree(f.root/'catalogue')   # offline: the catalogue can't be read
-        answer=f.apply('tokyo-night');note=answer['warning'][answer['warning'].find('Wallpaper kept'):]
+        answer=f.apply('tokyo-night');note=answer['warning'][answer['warning'].find('Your wallpaper stays'):]
         assert answer['status']=='applied' and answer['wallpaper']=='unchanged' and screens(f)==shown,answer
-        assert note.startswith("Wallpaper kept; its colours apply: Tokyo Night's wallpapers could not be downloaded. Pilot's catalogue could not be reached:"),note
+        assert note.startswith("Your wallpaper stays and the colours change. Tokyo Night's wallpapers could not be downloaded. Pilot's catalogue could not be reached:"),note
         assert ledger(f)['selected']['id']=='tokyo-night' and ledger(f)['wallpapers']==held
         assert not (f.root/'wallpapers/tokyo-night').exists()
         # And a press of one never fetched, offline: its colours apply, every screen as it was.

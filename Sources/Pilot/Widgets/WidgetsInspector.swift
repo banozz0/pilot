@@ -83,7 +83,7 @@ struct WidgetsSettingsRows: View {
                         Button("Workspace \(name)") { model.show(placement, on: name) }
                     }
                 }
-                .fixedSize().help("Where it shows: on every empty workspace, or on one only")
+                .fixedSize().help("Pick where it shows, on every empty workspace or only on one")
             }
             if widget.offersLayout {
                 BlockRow {

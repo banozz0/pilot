@@ -218,7 +218,7 @@ struct PilotDictationTests {
         let first = rig.helper.last
         rig.front = 9
         #expect(pilot.toggle() && rig.helper.started.count == 3 && pilot.state == .starting)
-        #expect(rig.tips == ["Listening. Your last take is typed once it is written down"])
+        #expect(rig.tips == ["Listening. Your last words are typed as soon as they are ready"])
         first.heard(.loaded)
         first.heard(.text("Primero"))
         first.ended(0)
@@ -226,11 +226,11 @@ struct PilotDictationTests {
         #expect(pilot.state == .starting && rig.shown.events.last == "started AB13X USB Audio (USB)")
         // The first take's slow-model tip shows nothing now it is in the background.
         rig.later.forEach { $0() }
-        #expect(rig.tips.last == "Dictation copied: the app you spoke to is no longer in front")
+        #expect(rig.tips.last == "Your words are copied, because you switched to another app")
         rig.helper.last.heard(.listening)
         pilot.toggle()
         rig.helper.last.ended(9)
-        #expect(rig.tips.last == "Dictation stopped: the speech helper quit (exit 9). Press again to dictate." && pilot.state == .idle)
+        #expect(rig.tips.last == "Dictation stopped because its helper quit (exit 9). Press again to dictate." && pilot.state == .idle)
         // No microphone for the next one: the press says so and the written-down pill goes with it.
         pilot.toggle()
         pilot.toggle()
@@ -262,7 +262,7 @@ struct PilotDictationTests {
         // Written down, not dropped: the helper's stdin closes as for ✓.
         #expect(rig.helper.last.run.finished && !rig.helper.last.run.cancelled)
         #expect(rig.shown.events == ["started AB13X USB Audio (USB)", "writing", "ended"])
-        // The slow-model tip's timer is stopped: no "your words follow" for words that will not be typed.
+        // The slow-model tip's timer is stopped: no "your words will follow" for words that will not be typed.
         #expect(rig.cancelledTimers == 1)
         rig.helper.last.heard(.text("Lo que dije"))
         rig.helper.last.ended(0)
@@ -302,7 +302,7 @@ struct PilotDictationTests {
         pilot.hold(false)
         #expect(rig.helper.last.run.finished)
         rig.later.forEach { $0() }
-        #expect(rig.tips == ["Whisper large-v3 turbo is still getting ready, which can take minutes. Your recording is safe, and your words follow."])
+        #expect(rig.tips == ["Whisper large-v3 turbo is still getting ready, which can take a few minutes. Your recording is safe, and your words will follow."])
     }
 
     @Test("A compile macOS purged, its folders left empty, no longer counts as prepared")
@@ -321,7 +321,7 @@ struct PilotDictationTests {
     func standIn() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot
         let take = notReady(rig)
-        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English."])
+        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is still getting ready, so macOS writes down your words this time, in English."])
         #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
         pilot.toggle()
         take.heard(.byMacOS)
@@ -544,7 +544,7 @@ struct PilotDictationTests {
         let rig = try Rig().onDisk()
         rig.hisCopy = .text("made-up copy")
         clipboardTake(rig, "Paste my clipboard.") { rig.secure = true }
-        #expect(rig.pasted.isEmpty && rig.copied.isEmpty && rig.tips.last == "Not typed: a password field has the keyboard")
+        #expect(rig.pasted.isEmpty && rig.copied.isEmpty && rig.tips.last == "Nothing was typed, because you're in a password field")
         rig.secure = false
         clipboardTake(rig, "Paste my clipboard.") { rig.front = 8 }
         #expect(rig.pasted.isEmpty && rig.copied == ["Paste made-up copy."])
@@ -576,7 +576,7 @@ struct PilotDictationTests {
         rig.front = 7
         take("")
         #expect(rig.pasted.isEmpty && rig.copied == ["moved"])
-        #expect(rig.tips == ["Not typed: a password field has the keyboard", "Dictation copied: the app you spoke to is no longer in front",
+        #expect(rig.tips == ["Nothing was typed, because you're in a password field", "Your words are copied, because you switched to another app",
                              "No words heard"])
     }
 
@@ -587,12 +587,12 @@ struct PilotDictationTests {
         #expect(!pilot.toggle() && rig.helper.started.isEmpty)
         rig.grant = .denied
         #expect(!pilot.toggle() && rig.helper.started.isEmpty)
-        #expect(rig.tips == ["Allow the microphone for Pilot, then press again", "Not listening: Microphone is off for Pilot"])
+        #expect(rig.tips == ["Allow the microphone for Pilot, then press again", "Pilot can't listen, because Microphone is off for it"])
         rig.grant = .authorized
         pilot.toggle()
         rig.helper.last.heard(.error("microphone"))
         rig.helper.last.ended(3)
-        #expect(rig.tips.last == "Not listening: Microphone is off for Pilot" && pilot.state == .idle)
+        #expect(rig.tips.last == "Pilot can't listen, because Microphone is off for it" && pilot.state == .idle)
     }
 
     @Test("No microphone: a press says so and starts nothing, the light stays off; the helper's own no too; one gone mid-take types the take so far")

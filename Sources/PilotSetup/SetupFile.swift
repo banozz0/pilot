@@ -221,15 +221,15 @@ public enum SetupFile {
         guard let json = try zip.checked(contentsName, limit: contentsLimit), let head = try? JSONDecoder().decode(Head.self, from: json) else { throw ZipReader.notOurs }
         guard head.form <= SetupContents.form, head.locked == nil else { throw SetupError("This setup needs a newer Pilot. Update Pilot first.") }
         var contents: SetupContents
-        do { contents = try JSONDecoder().decode(SetupContents.self, from: json) } catch { throw SetupError("The setup is damaged: its list does not read.") }
-        if let home = contents.home, !SetupHome.isMark(home) { throw SetupError("The setup is damaged: its home folder does not read.") }
+        do { contents = try JSONDecoder().decode(SetupContents.self, from: json) } catch { throw SetupError("The setup is damaged. Pilot can't read its list.") }
+        if let home = contents.home, !SetupHome.isMark(home) { throw SetupError("The setup is damaged. Pilot can't read its home folder.") }
         let items = contents.items
         contents.items = []
         contents.clean()
         var setup = Setup(contents: contents), seen: Set<String> = [], checked: Set<String> = []
         setup.newer = contents.newer ?? []
         for item in items {
-            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged: \(SetupPlace.line(item.place)) \(why).") }
+            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged. \(SetupPlace.line(item.place)) \(why).") }
             guard item.hash.count == 64, item.hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw damaged("has no right name") }
             let data: Data
             if let held = item.value {
@@ -242,7 +242,7 @@ public enum SetupFile {
             }
             guard let place = SetupPlace(item.place) else {
                 // A place that tries to leave its folder is an attack, never a newer Pilot's item.
-                if item.place.contains("..") || item.place.contains("//") || item.place.contains(":/") { throw SetupError("The setup is not safe to open: it names a place outside Pilot.") }
+                if item.place.contains("..") || item.place.contains("//") || item.place.contains(":/") { throw SetupError("The setup is not safe to open, because it names a place outside Pilot.") }
                 setup.newer.append(SetupPlace.line(item.place))
                 continue
             }
@@ -267,7 +267,7 @@ public enum SetupFile {
         setup.newer = Array(setup.newer.prefix(1_000))
         let paths = setup.values.keys.compactMap(\.path), files = Set(paths.map { SetupPlace.file($0.root, $0.path).folded })
         let folders = Set(paths.map { SetupPlace.file($0.root, ($0.path as NSString).deletingLastPathComponent) })
-        if let folder = folders.first(where: { files.contains($0.folded) || $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged: a folder in it, \(SetupPlace.line(SetupFile.name(folder))), is a file in it too.") }
+        if let folder = folders.first(where: { files.contains($0.folded) || $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged. \(SetupPlace.line(SetupFile.name(folder))) is in it as a folder and as a file.") }
         return setup
     }
 }

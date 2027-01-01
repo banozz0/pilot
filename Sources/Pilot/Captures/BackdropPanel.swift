@@ -241,7 +241,7 @@ struct BackdropPanel: View {
         let current = library.videoPreset(matching: video.look), every = library.everyRecording, backdropPreset = library.preset(matching: backdrop)
         return group("Presets") {
             HStack(spacing: 6) {
-                PanelChip(title: "None", lit: backdrop == nil) { set(nil) }.help("No backdrop: the recording as it is")
+                PanelChip(title: "None", lit: backdrop == nil) { set(nil) }.help("No backdrop, just the recording")
                 Menu {
                     Section("Looks") {
                         ForEach(library.videoPresets) { p in
@@ -274,12 +274,12 @@ struct BackdropPanel: View {
                     .panelChipFace(style)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                .help("Apply a saved look (backdrop, shape, motion blur, pointer) or backdrop, save this look, or open videos in it")
+                .help("Use a saved look or backdrop, save this look, or open every video in it. A look is the backdrop, shape, motion blur and pointer")
                 Button { library.saveVideoPreset(video.look) } label: {
                     Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(style.color(\.text2))
                         .frame(width: 26).panelChipFace(style)
                 }
-                .buttonStyle(.plain).help("Save this look: backdrop, shape, motion blur and pointer").accessibilityLabel("Save this look")
+                .buttonStyle(.plain).help("Save this look, with its backdrop, shape, motion blur and pointer").accessibilityLabel("Save this look")
             }
             if let every {
                 HStack(spacing: 6) {
@@ -287,7 +287,7 @@ struct BackdropPanel: View {
                     Text("Videos open in \(every.name)").styleText(\.caption).foregroundStyle(style.color(\.text2)).lineLimit(1)
                     Spacer(minLength: 2)
                     Button("Stop") { library.setEveryRecording(nil) }.buttonStyle(.plain).styleText(\.caption).foregroundStyle(style.color(\.text3))
-                        .help("Videos stop opening in this look")
+                        .help("Stop opening videos in this look")
                 }
             }
         }
@@ -299,11 +299,11 @@ struct BackdropPanel: View {
             HStack(spacing: 4) {
                 ForEach(VideoShape.allCases, id: \.self) { shape in
                     PanelChip(title: shape.title, lit: video.look.shape == shape, mono: shape != .recorded, full: true) { video.setShape(shape) }
-                        .help(shape == .recorded ? "The recording's own shape" : "A \(shape.title) frame that follows the pointer")
+                        .help(shape == .recorded ? "Keeps the shape of the recording" : "A \(shape.title) frame that follows the pointer")
                 }
             }
             if video.look.shape != .recorded {
-                Text("The frame follows the pointer; zooms go in from there. Ratio waits for Auto.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("The frame follows the pointer, and zooms start from there. To set a ratio, pick Auto here first.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -329,7 +329,7 @@ struct BackdropPanel: View {
                 .help("Frame every capture in this look, or delete a saved one").accessibilityLabel("Look options")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: 4), alignment: .leading, spacing: Self.gap) {
-                lookTile("None", lit: backdrop == nil, help: "No backdrop: the capture as it is") { Checker() } run: { set(nil) }
+                lookTile("None", lit: backdrop == nil, help: "No backdrop, just the capture") { Checker() } run: { set(nil) }
                 ForEach(all) { look in
                     let shown = look.backdrop.resolved(edge: read?.edge)
                     lookTile(look.name, lit: current?.id == look.id, every: every?.id == look.id,
@@ -349,7 +349,7 @@ struct BackdropPanel: View {
                     Text("Every capture: \(every.name)").styleText(\.caption).foregroundStyle(style.color(\.text2)).lineLimit(1)
                     Spacer(minLength: 2)
                     Button("Stop") { library.setEveryCapture(nil) }.buttonStyle(.plain).styleText(\.caption).foregroundStyle(style.color(\.text3))
-                        .help("Copies stop getting this look")
+                        .help("Stop using this look on every capture")
                 }
             }
         }
@@ -398,7 +398,7 @@ struct BackdropPanel: View {
                 }
             }
         }
-        .buttonStyle(.plain).help("Auto balance: the padding takes the capture's edge colour").accessibilityLabel("Auto balance")
+        .buttonStyle(.plain).help("Auto balance gives the padding the colour of the capture's edge").accessibilityLabel("Auto balance")
         .accessibilityAddTraits(lit ? .isSelected : [])
     }
 
@@ -442,7 +442,7 @@ struct BackdropPanel: View {
                 }
                 .buttonStyle(.plain).help("Add a picture from a file").accessibilityLabel("Choose a picture")
             }
-            Text("Before and after: both in one capture, this backdrop round them.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("Puts a before and an after in one capture, with this backdrop around both.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -495,7 +495,7 @@ struct BackdropPanel: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .help(backdrop?.fill.picture == true ? "Blur the picture: \(blur.name)" : "The capture itself, blurred: \(blur.name)")
+                .help(backdrop?.fill.picture == true ? "Blur the picture: \(blur.name)" : "Uses the capture itself as a blurred backdrop: \(blur.name)")
             }
         }
     }
@@ -553,7 +553,7 @@ struct BackdropPanel: View {
                         b.place = nil
                         set(b)
                     }
-                    .help(r == .auto ? "The padded capture's own shape" : "Grow the backdrop to \(r.name(portrait: base.portrait))")
+                    .help(r == .auto ? "Keeps the shape of the capture with its padding" : "Make the backdrop bigger until it is \(r.name(portrait: base.portrait))")
                 }
             }
             if capture { places }
@@ -572,11 +572,11 @@ struct BackdropPanel: View {
                         b.place = lit ? nil : p
                         set(b)
                     }
-                    .help(lit ? "Back to the ratio" : "Export at \(Int(p.pixels.width)) × \(Int(p.pixels.height)) for \(p.name), never stretched")
+                    .help(lit ? "Back to the ratio" : "Exports at \(Int(p.pixels.width)) × \(Int(p.pixels.height)) for \(p.name) and never stretches the capture")
                 }
             }
             if let p = backdrop?.place {
-                Text(verbatim: "\(Int(p.pixels.width)) × \(Int(p.pixels.height)) px, the capture never stretched").styleText(\.caption)
+                Text(verbatim: "\(Int(p.pixels.width)) × \(Int(p.pixels.height)) px, without stretching the capture").styleText(\.caption)
                     .foregroundStyle(style.color(\.text3)).monospacedDigit()
             }
         }

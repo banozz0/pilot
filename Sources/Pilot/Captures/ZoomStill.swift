@@ -323,11 +323,11 @@ final class ZoomStill: NSView {
                     model.say("Saved to \(PilotCapture.shortPath(folder))")
                 case .failure(let error):
                     ZoomBox.log.error("zoom box: not saved: \(error.localizedDescription, privacy: .public)")
-                    model.say("The picture was not saved")
-                case nil: model.say("The picture was not saved")
+                    model.say("Pilot could not save the picture")
+                case nil: model.say("Pilot could not save the picture")
                 }
             } else {
-                guard let png = made.png else { return model.say("The picture was not copied") }
+                guard let png = made.png else { return model.say("Pilot could not copy the picture") }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setData(png, forType: .png)
                 model.say("Copied")

@@ -23,7 +23,7 @@ public enum Dropdown {
                                  problems: Int) -> String {
         if !hyperOn, !launcherOn { return "Hyper is off" }
         if !trusted || secureInput { return "Hyper is off until \(problems == 1 ? "it is" : "they are") fixed" }
-        if !hyperOn { return "Key binds are off: only Hyper+Space works" }
+        if !hyperOn { return "Key binds are off, so only Hyper+Space works" }
         return held ? "Hyper held" : "Hyper is \(layerKey)"
     }
 

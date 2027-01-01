@@ -51,7 +51,7 @@ struct DisplayNicknameEditor<Row: View>: View {
                     .focused($focused)
                     .onSubmit(save)
                     .onExitCommand { editing = false; problem = nil }
-                Text("Only in Pilot. Leave blank to use the system name.")
+                Text("This name shows only in Pilot. Leave it empty to use the name from macOS.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Save", action: save).buttonStyle(.pilotPrimary).disabled(!identified)
@@ -66,7 +66,7 @@ struct DisplayNicknameEditor<Row: View>: View {
     }
 
     private func save() {
-        guard identified, let displayUUID else { problem = "This display no longer has a unique physical identity"; return }
+        guard identified, let displayUUID else { problem = "Pilot can't tell this display from another one, so it can't keep a name for it"; return }
         do { try nicknames.set(draft, for: displayUUID); editing = false; problem = nil }
         catch { problem = String(describing: error) }
     }
@@ -409,7 +409,7 @@ struct WorkspacesPopover: View {
         let ink = BarInk(style: style)
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text("Workspaces").font(ink.title); Spacer() }
-            if tiler.focused == nil { Text("\(tiler.tilerName) is not running: tiling and workspaces are off").foregroundStyle(ink.muted) }
+            if tiler.focused == nil { Text("\(tiler.tilerName) is not running, so tiling and workspaces are off").foregroundStyle(ink.muted) }
             ForEach(tiler.occupied, id: \.name) { workspace in
                 let current = workspace.name == tiler.focused
                 Button { tiler.go(workspace.name, from: "bar") } label: {
@@ -612,7 +612,7 @@ struct DisplaysPopover: View {
             HStack(spacing: 6) {
                 if let connections = displays.connections {
                     Button("Restore all") { Task { await connections.restoreAll() } }
-                        .barButton().disabled(connections.busy).help("Turn every display back on in its saved arrangement")
+                        .barButton().disabled(connections.busy).help("Turns every display back on and puts it where it was")
                 }
                 Button("Display settings") { AppWindowController.shared.open(.system, setup: .displays) }.barButton()
                 Spacer(minLength: 0)
@@ -649,7 +649,7 @@ struct DisplaysPopover: View {
         if needsTest && connections.canDisconnect(connection) {
             Button("Test") { Task { await connections.validateConnection(id: connection.id, binding: connection.binding) } }
                 .barButton().accessibilityLabel("Test connection \(label)").disabled(connections.busy)
-                .help("Briefly disconnects, then reconnects this display. Needed once per macOS update before it can be turned off.")
+                .help("Disconnects this display for a moment and connects it again. You need this once after each macOS update, before you can turn the display off.")
         } else {
             Toggle("\(label) connection", isOn: Binding(get: { connection.state == .on }, set: { on in
                 Task { await connections.setConnected(on, id: connection.id, binding: connection.binding) }
@@ -839,7 +839,7 @@ struct WiFiPopover: View {
                 LabeledContent("Signal", value: "\(signal) dBm · \(BarParts.wifiBars(signal)) of 4")
             }
             if let rate = wifi?.rate { LabeledContent("Rate", value: "\(Int(rate)) Mb/s") }
-            Text("The network's name needs Location access, which Pilot never asks.").font(ink.words).foregroundStyle(ink.muted)
+            Text("macOS hides the network's name from apps without Location access. Wi-Fi in Pilot shows it once you allow that.").font(ink.words).foregroundStyle(ink.muted)
             Button("Wi-Fi in Pilot") { AppWindowController.shared.open(.system, setup: .wifi) }.barButton()
         }
         .barPopover(width: 260)
@@ -1154,7 +1154,7 @@ struct ClockPopover: View {
                         let to = calendar.newEventsCalendar.map { " · \($0)" } ?? ""
                         Text("→ \(Text(event.title).foregroundStyle(ink.text).fontWeight(.semibold)) · \(event.when(time: { hours.text($0) }))\(to)")
                     } else if !text.isEmpty {
-                        Text("Add a day or a time: tomorrow 1pm, fri 9:30, 3 nov")
+                        Text("Add a day or a time, such as tomorrow 1pm, fri 9:30 or 3 nov")
                     } else if let said {
                         Text(said)
                     }

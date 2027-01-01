@@ -155,7 +155,7 @@ struct CleanTests {
                 == ["User essentials", "Browsers", "Developer tools"])
         #expect(rows.first { $0.target == .branch(CleanMenu.part("Browsers")) }?.detail == "Chrome cache, Chrome Service Worker · not listed one by one")
         #expect(rows.contains { $0.target == .clean(.unlisted("Browsers")) })
-        #expect(rows.contains { $0.target == .clean(.note(7)) && $0.title.contains("System caches") })
+        #expect(rows.contains { $0.target == .clean(.note(7)) && $0.title.contains("system caches") })
         // The target is the row's id in the list, so no two rows share one, Mole's repeated titles included.
         #expect(Set(rows.map(\.id)).count == rows.count)
         let repeated = CleanPreview.parse("➤ Developer tools\n  → Obsolete VS Code extension · 235.3MB dry\n  → Obsolete VS Code extension · 4.7MB dry\n")
@@ -286,12 +286,12 @@ struct CleanTests {
             return CleanTests.dryRun
         }
         #expect(previewer.progress == nil)
-        #expect(CleanMenu.waiting(nil) == "Mole is starting its preview, which takes a minute or two; it keeps going if you close the menu.")
+        #expect(CleanMenu.waiting(nil) == "Mole is starting its preview, which takes a minute or two. It keeps going if you close the menu.")
         let menu = Task { await previewer.preview() }
         try await Self.until { previewer.progress?.items == 2 }
         #expect(previewer.progress == CleanProgress(section: "Browsers", items: 2))
         #expect(CleanMenu.waiting(previewer.progress)
-                == "Mole is checking Browsers, 2 items so far; it keeps going if you close the menu.")
+                == "Mole is checking Browsers and has found 2 items so far. It keeps going if you close the menu.")
         await gate.open()
         _ = await menu.value
         #expect(previewer.progress == nil, "a finished run has no progress")
@@ -332,7 +332,7 @@ struct CleanTests {
         failing.onFinish = { reports.append($0) }
         #expect(await failing.preview() == nil)
         #expect(reports.count == 1 && reports[0] == nil)
-        #expect(CleanMenu.tip(nil, showing: false) == "Mole's preview did not finish; open Clean to try again")
+        #expect(CleanMenu.tip(nil, showing: false) == "Mole's preview did not finish. Open Clean to try again")
         #expect(CleanMenu.tip(nil, showing: true) == nil, "the menu says it failed itself")
         let gate = Gate()
         let dropped = CleanPreviewer(now: { .now }) { _ in

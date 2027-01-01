@@ -56,9 +56,9 @@ final class FolderDesignSource: MenuSource {
         mine.section = yours.isEmpty ? "Designs" : "Your designs"
         let warnings = inGit.map { folder -> MenuEntry in
             let name = folder.lastPathComponent, isIn = included.contains(folder)
-            var row = MenuEntry(title: isIn ? "\(name) is a git repository, dressed anyway" : "\(name) is a git repository, so it is left out",
+            var row = MenuEntry(title: isIn ? "\(name) is a git repository, and it gets the design too" : "\(name) is a git repository, so it is left out",
                                 target: .action(Self.gitPrefix + folder.path),
-                                subtitle: isIn ? "git will list its hidden Icon file as untracked" : "Its hidden Icon file would show as untracked",
+                                subtitle: isIn ? "Git will list the hidden Icon file as untracked" : "Git would list the hidden Icon file as untracked",
                                 icon: .glyph("exclamationmark.triangle", .amber))
             row.ownActions = [toggleTitle(folder)]
             row.ownKeys = [Self.includeKey]

@@ -1223,7 +1223,7 @@ final class PilotMenu {
             guard !Task.isCancelled, let self, self.model === model else { return }
             guard let rows = read else {
                 removeLoad = nil
-                return model.failed(in: .remove, "Homebrew's list could not be read. Open Remove again to retry.")
+                return model.failed(in: .remove, "Pilot could not read Homebrew's list. Open Remove again to try once more.")
             }
             removeRows = (stamp, rows)
             measured = false
@@ -1263,7 +1263,7 @@ final class PilotMenu {
                 guard !Task.isCancelled, let self, self.model === model else { return }
                 guard let rows = read else {
                     updateLoad = nil
-                    return model.failed(in: .update, "Homebrew's outdated list could not be read. Open Update again to retry.")
+                    return model.failed(in: .update, "Pilot could not read Homebrew's list of updates. Open Update again to try once more.")
                 }
                 seeUpdates()
                 showUpdate()
@@ -1314,7 +1314,7 @@ final class PilotMenu {
             guard let command = UpdateList.all(rows, includeSelfUpdating: includeSelfUpdating) else {
                 mlog.notice("menu: Update all with nothing outdated, nothing run")
                 let shown = UpdateList.visible(rows, includeSelfUpdating: includeSelfUpdating)
-                return HUD.tip(shown.isEmpty ? "Everything is up to date" : "Only macOS updates or pinned formulae left; pick each one")
+                return HUD.tip(shown.isEmpty ? "Everything is up to date" : "Only macOS updates and pinned formulae are left. Pick each one yourself")
             }
             close(restoreFocus: false)
             let going = UpdateList.allRows(rows, includeSelfUpdating: includeSelfUpdating)
@@ -1349,7 +1349,7 @@ final class PilotMenu {
             let preview = await CleanModule.previewer.preview(caller: caller)
             guard !Task.isCancelled, let self else { return }
             cleanLoad = nil
-            guard let preview else { return model?.failed(in: .clean, "Mole's preview did not finish. Open Clean again to retry.") ?? () }
+            guard let preview else { return model?.failed(in: .clean, "Mole's preview did not finish. Open Clean again to try once more.") ?? () }
             showClean(preview, mole: true)
             mlog.notice("menu: Clean lists \(preview.items.count) items, \(preview.total ?? "no total", privacy: .public)")
         }
@@ -1582,12 +1582,12 @@ final class PilotMenu {
         if let refusal = Activity.refusal(row, force: force) { model.activityNote = refusal; return }
         if force, model.forceArmed != id {
             model.forceArmed = id
-            model.activityNote = "⌘↵ again forces \(row.name) to quit; what it has not saved is lost"
+            model.activityNote = "Press ⌘↵ again to force \(row.name) to quit. You lose what it has not saved"
             return
         }
         model.forceArmed = nil
         guard monitor.quit(row, force: force) else {
-            model.activityNote = "\(row.name) is gone or not yours to quit"
+            model.activityNote = "\(row.name) has already quit, or macOS doesn't let Pilot quit it"
             return
         }
         model.activityNote = nil
@@ -1628,7 +1628,7 @@ final class PilotMenu {
             Task {
                 guard await SelectionEdit.menuPaste(app.processIdentifier, text) else {
                     SystemModule.copy(text)
-                    return HUD.tip("Copied: \(app.localizedName ?? "that app") has no Paste")
+                    return HUD.tip("Copied, because \(app.localizedName ?? "that app") has no Paste")
                 }
                 mlog.notice("menu: pasted \(text.count) characters of \(what, privacy: .public) into \(app.bundleIdentifier ?? "?", privacy: .public)")
             }
@@ -2466,25 +2466,25 @@ final class MenuModel {
     var emptyText: String {
         if nav.branch == .homebrew, InstallSearch.Query(nav.query) == nil { return MenuModel.searchPrompt }
         if let loadFailed { return loadFailed }
-        if nav.branch == .activity { return activityRead ? "Nothing running matches." : "Reading what runs on this Mac…" }
+        if nav.branch == .activity { return activityRead ? "Nothing that is running matches." : "Reading what runs on this Mac…" }
         if nav.branch == .bookmarks, let line = BrowserBookmarks.emptyLine(from: bookmarksFrom, on: BrowserSettings.shared.bookmarks,
                                                                            any: nav.count(home: .bookmarks) > 0) { return line }
-        if nav.branch == .reminders, nav.query.isEmpty { return "No reminders pending. Type “20m stretch” or “remind me in 3 days to call mum” at the root to set one." }
+        if nav.branch == .reminders, nav.query.isEmpty { return "You have no reminders. To set one, go back and type “20m stretch” or “remind me in 3 days to call mum”." }
         if nav.branch?.browsed == .clean, nav.query.isEmpty { return CleanMenu.waiting(CleanModule.previewer.progress) }
         if nav.branch == .emoji {
             let typed = nav.query.trimmingCharacters(in: .whitespaces)
-            if typed.count < MenuNavigator.minimumQuery { return emojiCategory == EmojiGrid.mostUsed ? "No emoji picked yet. The ones you paste or copy show here." : "Nothing matches." }
+            if typed.count < MenuNavigator.minimumQuery { return emojiCategory == EmojiGrid.mostUsed ? "You haven't used an emoji yet. The ones you paste or copy show here." : "Nothing matches." }
             return "No emoji for “\(typed)”. Try a word such as heart, party or cat."
         }
         // Card agent-bo-95422979: an empty Translate asks for text instead of reporting a miss.
         if nav.branch == .translate {
             return nav.query.trimmingCharacters(in: .whitespacesAndNewlines).count >= MenuNavigator.minimumQuery
-                ? "Translating…" : "Type to translate; the language is detected automatically."
+                ? "Translating…" : "Type some text to translate it. Pilot works out the language by itself."
         }
         // The Files view emptied by Search inside (N5) or Tabbed to, and Packages Tabbed to: what typing does.
         if let line = nav.emptyLine { return line }
         if nav.inFiles, nav.shownFileFilters != FileFilters(hidden: nav.fileFilters.hidden) {
-            return "Nothing matches. Filters are on: ⌘1 ⌘2 ⌘3 step them, or click a chip's × to drop one."
+            return "Nothing matches. You have filters on. Press ⌘1, ⌘2 or ⌘3 to change them, or click the × on one to remove it."
         }
         return "Nothing matches."
     }

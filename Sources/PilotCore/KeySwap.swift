@@ -92,7 +92,7 @@ public struct KeySwap: Hashable, Sendable {
     public func problem(layerKeys: [LayerKey], foreign: [KeyMappingEntry]) -> String? {
         if let hyper = hyperProblem(layerKeys) { return hyper }
         guard let key = keys.first(where: { k in foreign.contains { $0.src == k.hidUsage } }) else { return nil }
-        return "Another tool remaps \(key.label) (a key mapping Pilot did not write). Remove it to swap the key here."
+        return "Another tool already changes what \(key.label) does. Remove that key mapping first, then swap the key here."
     }
 
     /// Why `self` cannot join `swaps`, nil when it can: each key is in one swap at most.

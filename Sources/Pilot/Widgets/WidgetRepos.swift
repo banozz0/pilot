@@ -38,7 +38,7 @@ enum WidgetRepos {
     /// What the widget draws: the repos with work waiting, by name, each a row that opens it; one line when there are
     /// none. The branch rides in the title, whose tail truncates, so a narrow tile keeps the name and the counts.
     static func blocks(_ repos: [RepoStatus]) -> [Extension.Block] {
-        guard !repos.isEmpty else { return [.note(.init(text: "No repos in \(AppConfigs.tilde(PilotFolders.shared.repos, home: NSHomeDirectory()))", icon: "info"))] }
+        guard !repos.isEmpty else { return [.note(.init(text: "There are no repos in \(AppConfigs.tilde(PilotFolders.shared.repos, home: NSHomeDirectory()))", icon: "info"))] }
         let waiting = repos.filter { !$0.clean }
         guard !waiting.isEmpty else {
             return [.note(.init(text: "All clean", aside: repos.count == 1 ? "1 repo" : "\(repos.count) repos", icon: "checkmark.circle"))]

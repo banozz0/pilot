@@ -16,7 +16,7 @@ struct MenuEmptyTextTests {
     @Test("Translate asks for text and says the language is detected; once there is text it says it is translating")
     func translate() {
         for typed in ["", "h"] {
-            #expect(text(typed, in: .translate) == "Type to translate; the language is detected automatically.", "\(typed)")
+            #expect(text(typed, in: .translate) == "Type some text to translate it. Pilot works out the language by itself.", "\(typed)")
         }
         #expect(text("hola", in: .translate) == "Translating…")
         #expect(text("zzzz", in: nil) == "Nothing matches.", "the root still says nothing matched")

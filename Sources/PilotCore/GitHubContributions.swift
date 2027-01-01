@@ -32,7 +32,7 @@ public struct GitHubContributions: Codable, Equatable, Sendable {
             switch self {
             case .missing: "The GitHub CLI (gh) is not installed"
             case .loggedOut: "gh is not signed in to GitHub"
-            case .noUser(let name): "No GitHub user \(name)"
+            case .noUser(let name): "GitHub has no user \(name)"
             case .badLogin(let name): "\(name) is not a GitHub user name"
             case .failed: "GitHub did not answer"
             }
@@ -40,7 +40,7 @@ public struct GitHubContributions: Codable, Equatable, Sendable {
 
         public var fix: String {
             switch self {
-            case .missing: "brew install gh, then gh auth login"
+            case .missing: "Run brew install gh, then gh auth login"
             case .loggedOut: "Run gh auth login in a terminal"
             case .noUser, .badLogin: "Pick another user in Edit widget"
             case .failed(let said): said

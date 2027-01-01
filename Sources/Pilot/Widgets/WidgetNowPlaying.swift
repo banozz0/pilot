@@ -21,7 +21,7 @@ final class NowPlaying {
 
     struct Track: Equatable {
         var title: String, artist = "", album = "", app = "", playing = false
-        /// The bundle id of the app it plays in, as MediaRemote names it: the dock's widget beside that app's icon shows it.
+        /// The bundle id of the app it plays in, as MediaRemote names it: the dock's widget in that app's place shows it.
         var bundle: String?
         var duration: Double?, elapsed = 0.0
         /// When `elapsed` was read: the progress runs on from it while playing.
@@ -89,7 +89,7 @@ final class NowPlaying {
     }
 
     private func start() {
-        guard Self.helper else { return problem = "Now playing reads through Pilot.app's media helper, missing in this build" }
+        guard Self.helper else { return problem = "Now playing can't work, because this build of Pilot has no media helper" }
         generation += 1
         let mine = generation
         let lines: @Sendable (String) -> Void = { text in

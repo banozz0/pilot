@@ -203,8 +203,8 @@ public enum BarTooltip {
             return i.pilotDownload.map { "Pilot's menu · extras \(Int($0 * 100))% downloaded" } ?? "Pilot's menu"
         case .workspaces: return i.focusedWorkspace.map { "Workspace \($0)" } ?? kind.title
         case .focusedApp: return i.focusedApp ?? "No app in front"
-        case .otherApps: return "Other apps' menu bar items"
-        case .appMenus: return "The front app's menus"
+        case .otherApps: return "The menu bar items of your other apps"
+        case .appMenus: return "The menus of the app in front"
         case .cpu: return line(["CPU " + value(), i.latest?.load.first.map { String(format: "load %.2f", $0) }])
         case .memory, .storage: return "\(kind.title) \(value()) used"
         case .network, .graphics, .heat: return "\(kind.title) \(value())"
@@ -222,15 +222,15 @@ public enum BarTooltip {
         case .wifi:
             guard let on = i.wifiOn else { return "Wi-Fi" }
             guard on else { return "Wi-Fi is off" }
-            return i.wifiSignal.map { "Wi-Fi · \(BarParts.wifiBars($0)) of 4 bars" } ?? "Wi-Fi is on, not joined"
+            return i.wifiSignal.map { "Wi-Fi · \(BarParts.wifiBars($0)) of 4 bars" } ?? "Wi-Fi is on, but not connected"
         case .displays: return "Brightness, resolution and refresh rate"
         case .clock: return i.now.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: i.locale, timeZone: i.timeZone))
         case .timer: return i.timerCountdown.map { "\(i.timerTitle ?? "Timer") · \($0) left" } ?? "No timer running"
         case .notifications: return (i.notifications ?? 0) > 0 ? "Notifications, \(i.notifications ?? 0) new" : "Notifications"
-        case .extensions: return i.extensionBars.isEmpty ? "No extension shows anything here" : i.extensionBars.map(\.tooltip).joined(separator: " · ")
-        case .terminal: return "Drop the terminal · click shows or hides it"
-        case .askAI: return "Drop Ask AI · click shows or hides it"
-        case .pill: return "The pill · click drops its views"
+        case .extensions: return i.extensionBars.isEmpty ? "No extension shows anything here yet" : i.extensionBars.map(\.tooltip).joined(separator: " · ")
+        case .terminal: return "Quick terminal · click to show or hide it"
+        case .askAI: return "Ask AI · click to show or hide it"
+        case .pill: return "The pill · click to open its views"
         case .modes: return StatusDots.summary(i.statusLights)
         case .capture:
             guard let recording = i.recording else { return "Capture · click for every capture and recording" }

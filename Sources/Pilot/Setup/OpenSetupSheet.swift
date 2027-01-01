@@ -58,7 +58,7 @@ struct OpenSetupSheet: View {
                 }
             }
         } foot: {
-            Text(problem ?? "Going back keeps today's setup too.").foregroundStyle(problem == nil ? ink.muted : ink.red)
+            Text(problem ?? "If you go back, Pilot keeps today's setup too.").foregroundStyle(problem == nil ? ink.muted : ink.red)
         }
         .task { await read(["list"]) }
     }
@@ -70,7 +70,7 @@ struct OpenSetupSheet: View {
         let rows = (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0)
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
             SetupRows(rows: rows)
-            if isWaiting { SetupRow(first: rows.isEmpty, symbol: "note.text", title: "Notes and canvases are not in yet", detail: "Pilot adds them when it starts again") }
+            if isWaiting { SetupRow(first: rows.isEmpty, symbol: "note.text", title: "Notes and canvases are not in yet", detail: "Pilot adds them the next time it starts") }
             if stayed.count + astray > 0 {
                 BlockRow(first: rows.isEmpty && !isWaiting) {
                     SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed.count, astray), detail: SetupWords.stays(stayed, astray))
@@ -190,9 +190,9 @@ struct SetupPreview: View {
             KitBlock {
                 BlockRow(first: true) {
                     Image(systemName: "clock.arrow.circlepath").frame(width: 18).accessibilityHidden(true)
-                    Text("This Mac's setup is kept first")
+                    Text("Pilot keeps a copy of this Mac's setup first")
                     Spacer()
-                    Text("Put it back any time").foregroundStyle(ink.muted)
+                    Text("You can put it back any time").foregroundStyle(ink.muted)
                 }
             }
             HStack(spacing: 8) {
@@ -248,14 +248,14 @@ struct SetupPreview: View {
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.files(removed)), at: 0) }
         // Said before the press: what Put it back will not undo, and what a web app comes without.
         let webApps = SetupWords.count(look["install"]?.fields["webApps"]), names = after["webApps"]?.items.compactMap { $0.fields["name"]?.string } ?? []
-        if isFile, kinds.contains("notes"), SetupWords.count(look["notes"]) > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
+        if isFile, kinds.contains("notes"), SetupWords.count(look["notes"]) > 0 { rows.insert(("note.text", "New notes and canvases stay", "They stay in your folders if you put your setup back"), at: 0) }
         if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", ExtensionsPageView.plural(webApps, "web app"), "\(SetupWords.few(names)), without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
         let back = look["stayed"]?.items.compactMap(\.string) ?? [], astray = SetupWords.count(look["astray"])
         if !isFile, back.count + astray > 0 { rows.append(("note.text", SetupWords.stayed(back.count, astray), SetupWords.stays(back, astray))) }
         let stayed = there.map { SetupWords.count($0.fields["count"]) }.reduce(0, +)
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
-        if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
-        if isFile { rows.append(("lock.shield", "macOS permissions", "One by one, as Pilot needs them")) }
+        if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "You can remove one on its own page")) }
+        if isFile { rows.append(("lock.shield", "macOS permissions", "macOS asks for each one when Pilot needs it")) }
         return KitBlock(title: isFile ? "Waits for you afterwards" : "Good to know") {
             SetupRows(rows: rows.isEmpty ? [("checkmark", "Nothing else", "")] : rows)
         }
@@ -358,7 +358,7 @@ enum SetupWords {
         case ("done", "open"): "The setup from \(result["title"]?.string ?? "your other Mac") is in"
         case ("done", "on"): "They are on"
         case ("done", _): "Your setup is back"
-        case ("unchanged", _): "Nothing changed: your setup is as it was"
+        case ("unchanged", _): "Nothing changed. Your setup is as it was"
         default: "Not everything could be put back"
         }
     }
@@ -389,7 +389,7 @@ enum SetupWords {
         if !passwords.isEmpty { rows.append(("key", "\(passwords.count) password\(passwords.count == 1 ? "" : "s") to type again", few(passwords))) }
         if off > 0 { rows.append(("terminal", "\(off) that run\(off == 1 ? "s" : "") commands", "Off until you turn \(off == 1 ? "it" : "them") on")) }
         if apps > 0 { rows.append(("macwindow", "\(apps) app\(apps == 1 ? "" : "s") not on this Mac", apps == 1 ? "Its keys start working once it is" : "Their keys start working once they are")) }
-        if let theme = after["theme"]?.fields { rows.append(("paintpalette", "The theme \(theme["title"]?.string ?? theme["id"]?.string ?? "")", "Choose Apply on the Themes page to use it")) }
+        if let theme = after["theme"]?.fields { rows.append(("paintpalette", "The theme \(theme["title"]?.string ?? theme["id"]?.string ?? "")", "To use it, click Apply on the Themes page")) }
         if !stays.isEmpty { rows.append(("info.circle", stays.count == 1 ? "1 thing stays as on this Mac" : "\(stays.count) things stay as on this Mac", few(stays))) }
         return rows
     }

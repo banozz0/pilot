@@ -144,7 +144,7 @@ struct RebuildTests {
             try await WebAppRebuild.whenQuit("b", name: "B", apps: stuck, wait: .milliseconds(50)) { built += 1 }
         }
         #expect(built == 1)
-        #expect(WebAppRebuild.StillRunning(name: "B").message == "B is still running; quit it and press Rebuild again.")
+        #expect(WebAppRebuild.StillRunning(name: "B").message == "B is still running. Quit it and press Rebuild again.")
     }
 
     @Test("Rebuild all asks every running app to quit up front, rebuilds each that went, and names the one that stayed")
@@ -161,7 +161,7 @@ struct RebuildTests {
                                                wait: .milliseconds(50))
         #expect(Set(apps.quitAsked) == [other.bundleID])  // only the one running; asked again while it is waited for
         #expect(outcomes == [.init(name: "Example", failure: nil),
-                             .init(name: "Other", failure: "Other is still running; quit it and press Rebuild again.")])
+                             .init(name: "Other", failure: "Other is still running. Quit it and press Rebuild again.")])
 
         // A Pilot update: Other, still on the old template, is left alone while it runs and updated once it has quit; then
         // nothing is left to update. First is current already.

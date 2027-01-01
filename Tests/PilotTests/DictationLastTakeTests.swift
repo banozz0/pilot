@@ -406,7 +406,7 @@ struct DictationLastTakeTests {
         await say(rig, words, .init(typed: words, change: "Meet at 3 on Tuesday."))
         #expect(try brief(rig).last == "Meet at 3 on Monday.")
         #expect(rig.last.field.value == "Meet at 3 on Tuesday." && rig.pasted.count == 1)
-        #expect(rig.tips.last == "Your last take is changed" && rig.button?.title == "Undo")
+        #expect(rig.tips.last == "Your last dictation is changed" && rig.button?.title == "Undo")
         #expect(rig.takes.takes[0].text == words && rig.takes.takes[0].typed == "Meet at 3 on Tuesday.")
         rig.last.touches?.clicks += 1
         rig.button?.run()
@@ -434,7 +434,7 @@ struct DictationLastTakeTests {
         let rig = try PilotDictationTests.Rig().onDisk()
         await rig.pilot.putBackSaid()
         rig.pilot.pasteLast()
-        #expect(rig.tips == ["There is no last take to put back", "There is no take to paste yet"])
+        #expect(rig.tips == ["You haven't dictated anything to put back yet", "You haven't dictated anything to paste yet"])
 
         await say(rig, "um, meet at 3", .init(typed: "Meet at 3"))
         await rig.pilot.putBackSaid()

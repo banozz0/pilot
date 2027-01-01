@@ -54,7 +54,7 @@ final class WidgetsPageModel {
         var all = store.placements()
         all.append(.new(widget, after: all.count, screen: screen, x: x, y: y))
         let on = widget.workspace.map { "workspace \($0)" } ?? "an empty workspace"
-        save(all, done: "\(widget.title) is on the desktop; it shows on \(on) or with Show desktop.")
+        save(all, done: "\(widget.title) is on the desktop. You see it on \(on) or with Show desktop.")
     }
 
     /// Adding one means desktop widgets are wanted: off in Extras, they come back on.
@@ -65,7 +65,7 @@ final class WidgetsPageModel {
         var all = store.placements()
         guard let i = all.firstIndex(where: { $0.id == placement.id }) else { return reload() }
         all[i].workspace = workspace
-        save(all, done: workspace.map { "It shows on workspace \($0) only." } ?? "It shows on every workspace.")
+        save(all, done: workspace.map { "It shows only on workspace \($0)." } ?? "It shows on every workspace.")
     }
 
     /// The workspaces a placement may be kept to: the tiler's, else the ones Pilot keeps; and the one it is kept to,
@@ -96,7 +96,7 @@ final class WidgetsPageModel {
     }
 
     func remove(_ placement: Widget.Placement) {
-        save(store.placements().filter { $0.id != placement.id }, done: "Taken off the desktop.")
+        save(store.placements().filter { $0.id != placement.id }, done: "It is off the desktop.")
     }
 
     /// Add on the Widgets page's map (Q252 B): a new placement on `display`'s first free cells, nearest its room's top
@@ -113,7 +113,7 @@ final class WidgetsPageModel {
         if let cell = grid.pack(others + [start]).last { placement.land(on: grid.rect(cell), screen: display.frame) }
         all.append(placement)
         let on = placement.workspace.map { "workspace \($0)" } ?? "an empty workspace"
-        save(all, done: "\(widget.title) is on \(display.name); it shows on \(on) or with Show desktop.")
+        save(all, done: "\(widget.title) is on \(display.name). You see it on \(on) or with Show desktop.")
         return placement.id
     }
 
@@ -130,13 +130,13 @@ final class WidgetsPageModel {
             for (name, typed) in passwords where !typed.isEmpty { try store.set(.string(typed), field: name, of: widget) }
             try store.save(all)
             note = "\(widget.title) is saved."
-        } catch { note = "Not saved: \(error.localizedDescription)" }
+        } catch { note = "Pilot could not save it. \(error.localizedDescription)" }
         desk.placementChanged(placement.id)
         reload()
     }
 
     private func save(_ placements: [Widget.Placement], done: String) {
-        do { try store.save(WidgetDesk.placed(placements)); note = done } catch { note = "Not saved: \(error.localizedDescription)" }
+        do { try store.save(WidgetDesk.placed(placements)); note = done } catch { note = "Pilot could not save it. \(error.localizedDescription)" }
         desk.reload()
         reload()
     }
@@ -147,10 +147,10 @@ final class WidgetsPageModel {
         guard let widget = store.widget(id), !Widget.isReserved(id) else { return }
         // What is trusted is what the question showed: a widget.json changed since asks again.
         guard widget == byID[id] else {
-            note = "\(widget.title) changed since its question showed; look at it again before trusting it."
+            note = "\(widget.title) changed while Pilot asked you about it. Look at it again before you trust it."
             return reload()
         }
-        let done = "\(widget.title) is trusted: its command runs and its page loads."
+        let done = "You trust \(widget.title). Its command runs and its page loads."
         // The settings process's press: the main app trusts the folder and redraws its desk.
         if PilotFolder.readOnly { return inMainApp(["trust", id], failed: "Not trusted") { _ in done } }
         do {
@@ -171,11 +171,11 @@ final class WidgetsPageModel {
     }
 
     private static func copied(_ folder: String, _ id: String, runs: Bool) -> String {
-        "Copied to \(folder) as \(id)\(runs ? "" : ", locked like the one it came from")."
+        "The copy is in \(folder) as \(id)\(runs ? "" : ", and is locked like the one it came from")."
     }
 
     private static func imported(_ title: String) -> String {
-        "\(title) is installed, locked: its card lists what it asks for until you trust it."
+        "\(title) is installed. It is locked until you trust it, and shows what it wants to do."
     }
 
     /// Duplicate to edit: a copy in the Widgets folder, made here for a ready or running widget, locked for a locked one.
@@ -198,7 +198,7 @@ final class WidgetsPageModel {
     func uninstall(_ id: String) {
         uninstalling = nil
         guard let widget = store.widget(id) else { return }
-        let done = "\(widget.title) is in the Trash; its settings stay, should you install it again."
+        let done = "\(widget.title) is in the Trash. Pilot keeps its settings in case you install it again."
         if PilotFolder.readOnly { return inMainApp(["uninstall", id], failed: "Not uninstalled") { _ in done } }
         do {
             try store.uninstall(widget, trash: trash)
@@ -235,7 +235,7 @@ final class WidgetsPageModel {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.folder, .zip]
         panel.prompt = "Import"
-        panel.message = "A widget folder or .zip: widget.json and its files. It arrives locked."
+        panel.message = "Pick a widget folder or .zip, with widget.json and its files. The widget is locked until you trust it."
         if panel.runModal() == .OK, let url = panel.url { importFolder(url) }
     }
 
@@ -274,8 +274,8 @@ struct WidgetsPage: View {
         _selected = State(initialValue: selected)
     }
 
-    static let introInfo = "Widgets show on an empty workspace, or while Show desktop holds the windows out. On the desktop, Hyper+drag moves one and Hyper+right-drag resizes it, on whole cells of the grid while Snap to grid is on; a right-click (or a Hyper+right click) opens its menu. A widget from elsewhere arrives locked: it runs nothing until you trust it."
-    static let snapInfo = "Desktop widgets move and resize a whole cell at a time, so their edges and gaps line up; the grid shows faintly while you drag one. Turned on, the ones already there go to the nearest free cells."
+    static let introInfo = "You see widgets on an empty workspace, or when Show desktop puts your windows away. Hyper+drag moves a widget and Hyper+right-drag resizes it, in steps of the grid while Snap to grid is on. Right-click or Hyper+right-click opens its menu. A widget from someone else is locked and runs nothing until you trust it."
+    static let snapInfo = "Widgets move and resize in steps of a grid, so their edges and gaps line up. You see the grid while you drag one. When you turn this on, your widgets move to the nearest free spots."
 
     var body: some View {
         let shown = displays ?? WidgetsDisplay.live()
@@ -299,7 +299,7 @@ struct WidgetsPage: View {
             TitledPanel(title: "In the Dock") {
                 HStack(spacing: 10) {
                     Image(systemName: "dock.rectangle").font(.system(size: 14)).foregroundStyle(ink.text2).frame(width: 20)
-                    Text("The dock's widgets are picked and ordered on its own page.").font(ink.ui(12.5)).foregroundStyle(ink.text2)
+                    Text("You pick and order the widgets of the dock on its own page.").font(ink.ui(12.5)).foregroundStyle(ink.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     AccentLink(title: "Dock") { DockPageFocus.shared.open(nil) }.fixedSize()
@@ -410,14 +410,14 @@ private struct WidgetsPageSheets: ViewModifier {
             .sheet(isPresented: $model.building) {
                 WidgetBuilderSheet(store: model.store, saved: { widget in
                     model.building = false
-                    model.note = "\(widget.title) is in your widgets, made here: Add to desktop to see it."
+                    model.note = "You made \(widget.title). Click Add in the list to put it on the desktop."
                     model.reload()
                 }, cancel: { model.building = false })
             }
             .confirmationDialog("Move this widget to the Trash?", isPresented: Binding(get: { model.uninstalling != nil }, set: { if !$0 { model.uninstalling = nil } })) {
                 Button("Uninstall", role: .destructive) { if let id = model.uninstalling { model.uninstall(id) } }
             } message: {
-                Text("Its folder goes to the Trash and it leaves the desktop. Its settings stay, should you install it again.")
+                Text("Its folder goes to the Trash and it leaves the desktop. Pilot keeps its settings in case you install it again.")
             }
     }
 }
@@ -451,7 +451,7 @@ struct WidgetTrustSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Trust \(WidgetAsks.shown(widget.title))?").font(ink.ui(15, .semibold)).foregroundStyle(ink.text)
-            Text("Trusted, it runs as you, as anything you run does. It came from \(WidgetAsks.shown(widget.folder.path)).")
+            Text("If you trust it, it can do anything you can do on this Mac. It came from \(WidgetAsks.shown(widget.folder.path)).")
                 .font(ink.ui(12)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
             WidgetAskingView(asking: WidgetAsks.asking(widget), font: ink.ui(12))
             // Saved under this id before (an uninstalled widget's, or the one it replaced): trusting hands it over.

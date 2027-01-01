@@ -32,7 +32,7 @@ struct QuicklinksModuleTests {
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let book = QuicklinkBook(store: store)
         let refused = book.save(Quicklink(name: "GitHub issues", keyword: "gh", url: "https://github.com/issues?q={query}"))
-        #expect(refused?.field == .keyword && refused?.line == "gh is taken by GitHub; pick another keyword.")
+        #expect(refused?.field == .keyword && refused?.line == "gh is already the keyword of GitHub. Pick another.")
         #expect(book.links == Quicklink.shipped)
         let vercel = Quicklink(name: " Vercel ", keyword: "vc", url: "https://vercel.com/dashboard ")
         #expect(book.save(vercel) == nil)
@@ -56,7 +56,7 @@ struct QuicklinksModuleTests {
         #expect(try String(contentsOf: store.url, encoding: .utf8) == "{")
         // Save says so instead of adding a link the next launch loses (Moody, Nq1swKUORHA).
         let refused = book.save(Quicklink(name: "y", keyword: "y", url: "https://y.com"))
-        #expect(refused?.line == "Pilot can not read quicklinks.json, so it saves nothing over it; fix or move that file.")
+        #expect(refused?.line == "Pilot can't read quicklinks.json, so it won't save over it. Fix or move that file first.")
         // The editor's line is the book's, so it shows this too (Moody, Nq1swKUORHA).
         #expect(book.refusal(for: Quicklink(name: "y", keyword: "y", url: "https://y.com")) == refused)
         #expect(try String(contentsOf: store.url, encoding: .utf8) == "{")

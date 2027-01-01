@@ -126,7 +126,7 @@ enum DriveModule {
             }
             switch found {
             case .pressed: break
-            case .disabled: HUD.tip("\(name)'s \(label) is greyed out right now.")
+            case .disabled: HUD.tip("\(label) is greyed out in \(name) right now.")
             case .missing: HUD.tip(missing(name))
             }
         }
@@ -248,10 +248,10 @@ enum DriveModule {
         guard let list = route.command(loginShell: loginShell) else { return }
         Task {
             guard let out = await runChild(list, "picker list", timeout: .seconds(10)) else {
-                return HUD.tip("The picker's list command failed.")
+                return HUD.tip("The command that fills this list failed.")
             }
             let rows = DriveRoute.rows(out)
-            guard !rows.isEmpty else { return HUD.tip("The picker's list is empty.") }
+            guard !rows.isEmpty else { return HUD.tip("This list is empty.") }
             PilotMenu.shared.pick(rows.map { MenuEntry(title: $0, target: .action($0)) }, title: title) { row in
                 dlog.notice("picker: \(row.title, privacy: .public) picked")
                 guard let run = route.pickCommand(loginShell: loginShell, pick: row.title) else { return }
@@ -305,7 +305,7 @@ enum DriveModule {
         let title = DriveRoute.title(path)
         guard DriveRoute.pressesMenus(of: bundle, regular: NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular) else {
             dlog.error("menu \(bundle, privacy: .public) \(title, privacy: .private): refused, macOS's own menus")
-            HUD.tip("Pilot doesn't press macOS's own menus.")
+            HUD.tip("Pilot can't press the menus of macOS itself.")
             return
         }
         enum Outcome: String { case pressed, missing = "no such enabled item", slow = "no menu bar in time" }
@@ -323,8 +323,8 @@ enum DriveModule {
             dlog.notice("menu \(bundle, privacy: .public) \(title, privacy: .private): \(outcome.rawValue, privacy: .public)")
             switch outcome {
             case .pressed: break
-            case .missing: HUD.tip("\(name) has no enabled \(title).")
-            case .slow: HUD.tip("\(name)'s menus didn't answer in time.")
+            case .missing: HUD.tip("You can't use \(title) in \(name) right now.")
+            case .slow: HUD.tip("The menus of \(name) didn't answer in time.")
             }
         }
     }

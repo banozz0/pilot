@@ -56,10 +56,10 @@ struct DisplayConnectionsTests {
     func protectsDesktopAndRollsBack() async {
         let (hardware, _, model) = rig([Self.screen(1, "A", main: true)])
         await model.refresh(); await model.validateConnection(id: 1)
-        #expect(model.problem?.contains("last awake") == true)
+        #expect(model.problem?.contains("last display that is awake") == true)
         hardware.screens = [Self.screen(1, "replacement", main: true), Self.screen(2, "B")]
         await model.setConnected(false, id: 1)
-        #expect(model.problem?.contains("identity changed") == true)
+        #expect(model.problem?.contains("has changed") == true)
         hardware.ignoreChanges = true
         await model.refresh(); await model.validateConnection(id: 2)
         #expect(model.problem != nil && hardware.screens[1].state == .on)

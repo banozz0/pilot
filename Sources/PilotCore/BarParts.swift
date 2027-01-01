@@ -71,7 +71,7 @@ public struct BarInputs: Sendable {
     /// Each workspace's first app, for the with-app style.
     public var firstApp: [String: String] = [:]
     public var focusedApp: String?
-    public var latest: SystemStats.Raw?
+    @Held public var latest: SystemStats.Raw? = nil
     public var values: SystemStats.Values?
     public var history: [SystemStats.Values] = []
     public var battery: SystemStats.Battery?

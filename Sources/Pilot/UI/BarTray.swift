@@ -22,7 +22,7 @@ struct BarTray: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text("Not on the bar").font(ink.ui(13, .semibold)).foregroundStyle(ink.text)
-                Text(over ? "Drop to take it off the bar" : "Drag onto the bar above, or + to add at the end")
+                Text(over ? "Let go to take it off the bar" : "Drag an item onto the bar above, or click + to add it at the end")
                     .font(ink.ui(12.5)).foregroundStyle(over ? ink.accentText : ink.muted).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -139,7 +139,7 @@ struct TrayChip: View {
                         extensionItem: label.emoji.map { ($0, label.title) })
                 .environment(\.style, style)
         }
-        .help("Drag onto the bar, or click to add it at the end")
+        .help("Drag it onto the bar, or click to add it at the end")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label.title)
         .accessibilityHint("Not on the bar. Activate to add it at the end.")
@@ -229,7 +229,7 @@ struct StripPiece<Content: View, Preview: View>: View {
                     Color.clear.contentShape(Rectangle()).help("\(title) is always on the bar")
                 } else {
                     Color.clear.contentShape(Rectangle())
-                        .help("Drag to move, or back to the tray to take it off")
+                        .help("Drag it to move it, or drag it down to take it off the bar")
                         .onDrag {
                             dragged = item
                             return NSItemProvider(object: item.rawValue as NSString)

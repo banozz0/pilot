@@ -26,15 +26,15 @@ public enum WebExtensionCatalogue {
         ExtensionEntry(id: "dark-reader", name: "Dark Reader", version: "4.9.137",
                        url: URL(string: "https://github.com/darkreader/darkreader/releases/download/v4.9.137/darkreader-chrome-mv3.zip")!,
                        sha256: "029070f4935db942e1ccba2ede0ae54049918b9a8d70741d192195f0c8fac65b", licence: "MIT", sites: [],
-                       note: "Dark pages on a site that has no dark mode of its own."),
+                       note: "Makes pages dark on sites that have no dark mode."),
         ExtensionEntry(id: "ublock-origin-lite", name: "uBlock Origin Lite", version: "2026.1210.1510",
                        url: URL(string: "https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1210.1510/uBOLite_2026.1210.1510.safari.zip")!,
                        sha256: "d6f9cb5c2a72015495d78e7ea241a753765397fb5c3054438d134506aea62b5b", licence: "GPL-3.0", sites: [],
-                       note: "A content blocker with its own lists. About 200 MB more per app (Pake's figure)."),
+                       note: "Blocks ads and trackers with its own lists. Each web app uses about 200 MB more with it (Pake's figure)."),
         ExtensionEntry(id: "refined-github", name: "Refined GitHub", version: "26.12.12",
                        url: URL(string: "https://github.com/refined-github/refined-github/releases/download/26.12.12/refined-github-26.12.12-for-local-testing-only.zip")!,
                        sha256: "501ab65b8bfd05a388a16c704ba81a65a52e05b8c49dd4c63d3cd93e5c3de96a", licence: "MIT", sites: ["github.com"],
-                       note: "Many small fixes to GitHub's pages."),
+                       note: "Makes many small improvements to GitHub's pages."),
     ]
 
 

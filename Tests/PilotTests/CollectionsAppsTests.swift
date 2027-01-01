@@ -213,7 +213,7 @@ final class CollectionsAppsTests {
         allow = true
         beforeStamp = { [unowned self] in _ = try plainApp("Linear") }
         let refused = await answer("add", ["webapps", "--name", "Linear", "--url", "https://linear.app"])
-        #expect(refused.error?.code == .badValue && refused.error?.message.contains("is not a Pilot web app") == true, "\(String(describing: refused.error))")
+        #expect(refused.error?.code == .badValue && refused.error?.message.contains("is not a web app made by Pilot") == true, "\(String(describing: refused.error))")
         #expect(FileManager.default.fileExists(atPath: stores.webApps.appending(path: "Linear.app/Contents/Info.plist").path))
         #expect(WebAppDirectory.read(stores.webApps.appending(path: "Linear.app")) == nil, "the other app is not replaced")
     }

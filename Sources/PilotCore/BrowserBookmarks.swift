@@ -247,7 +247,7 @@ public enum BrowserBookmarks {
     public static let historyNeedsAccess: MenuEntry = {
         var row = MenuEntries.allowFullDiskAccess(search: "")
         row.title = "Allow Full Disk Access to search browser history"
-        row.subtitle = "macOS keeps your browsers' history from Pilot until you allow it"
+        row.subtitle = "macOS hides your browser history from Pilot until you allow it"
         row.keywords = nil
         row.inSearch = false
         row.ownKind = .history
@@ -259,7 +259,7 @@ public enum BrowserBookmarks {
     public static let bookmarksNeedAccess: MenuEntry = {
         var row = MenuEntries.allowFullDiskAccess(search: "")
         row.title = "Allow Full Disk Access to list browser bookmarks"
-        row.subtitle = "macOS keeps your browsers' bookmarks from Pilot until you allow it"
+        row.subtitle = "macOS hides your browser bookmarks from Pilot until you allow it"
         row.keywords = nil
         row.inSearch = false
         row.ownKind = .bookmark
@@ -273,8 +273,8 @@ public enum BrowserBookmarks {
     public static func emptyLine(from browsers: [String]?, on: Bool, any: Bool) -> String? {
         guard !any else { return nil }
         guard let browsers else { return "Reading bookmarks…" }
-        guard on else { return "Browser bookmarks are off: switch them on in Launcher › More rows." }
-        guard !browsers.isEmpty else { return "No bookmarks found: none of " + Self.browsers.map(\.name).formatted(.list(type: .or)) + " is installed." }
+        guard on else { return "Browser bookmarks are off. Turn them on in Launcher › More rows." }
+        guard !browsers.isEmpty else { return "No bookmarks found, because you don't have " + Self.browsers.map(\.name).formatted(.list(type: .or)) + "." }
         return "No bookmarks found in " + browsers.formatted(.list(type: .and)) + "."
     }
 
@@ -284,5 +284,5 @@ public enum BrowserBookmarks {
 
     /// `hist` while history is off (Q328): the one row, Return opening Launcher › More rows where it is switched on.
     public static let historyOff = MenuEntry(title: "Browser history is off", target: .openPage(AppPlace(.menuExtras)),
-                                             detail: "Return opens Launcher › More rows to switch it on", inSearch: false, ownKind: .history)
+                                             detail: "Press Return to turn it on in Launcher › More rows", inSearch: false, ownKind: .history)
 }

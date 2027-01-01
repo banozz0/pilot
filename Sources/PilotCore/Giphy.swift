@@ -214,7 +214,7 @@ public enum Giphy {
     /// The one row a picker without a key shows, or one GIPHY refused; Return opens Launcher › Abilities, which holds the key
     /// under Stickers and GIFs (page map, Sven 2026-10-17).
     public static func keyRow(refused: Bool, query: String) -> MenuEntry {
-        MenuEntry(title: refused ? "GIPHY refused the key: replace it" : "Add a GIPHY key to search the web",
+        MenuEntry(title: refused ? "GIPHY didn't accept your key. Replace it" : "Add a GIPHY key to search the web",
                   target: .openPage(AppPlace(.abilities)), home: .stickers, inSearch: false, keywords: query, ownKind: .sticker,
                   subtitle: "Launcher › Abilities", icon: .glyph("key", .neutral))
     }

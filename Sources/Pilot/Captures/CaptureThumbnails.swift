@@ -360,7 +360,7 @@ struct ThumbnailView: View {
         .onHover { model.hovered = $0 }
         .onTapGesture { model.open() }
         .onDrag { provider() }
-        .help("Click to edit · drag it out")
+        .help("Click to edit it, or drag it into an app")
     }
 
     private func hover(_ shape: RoundedRectangle) -> some View {

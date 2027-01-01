@@ -23,16 +23,16 @@ public struct Helper: Equatable, Sendable, Identifiable {
     public let addsSource: InstallSearch.Source?
 
     public static let homebrew = Helper(
-        id: "homebrew", name: "Homebrew", unlocks: "Install's Homebrew results, Update and Remove; the other helpers install through it",
+        id: "homebrew", name: "Homebrew", unlocks: "You can install from Homebrew, and use Update and Remove. The other tools here need it too",
         command: "brew", route: .installer(#"/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)""#),
         addsSource: .homebrew)
-    public static let mole = Helper(id: "mole", name: "Mole", unlocks: "Clean: the preview of what it removes, the clean and Disk usage",
+    public static let mole = Helper(id: "mole", name: "Mole", unlocks: "You can use Clean, which shows what it removes first, and Disk usage",
                                     command: "mo", route: .formula(Package(.formula, "mole")!), addsSource: nil)
-    public static let mas = Helper(id: "mas", name: "mas", unlocks: "Install gets free Mac App Store apps itself, not just their page; Update lists their updates",
+    public static let mas = Helper(id: "mas", name: "mas", unlocks: "Install gets free Mac App Store apps for you, instead of only opening their page. Update lists their updates too",
                                    command: "mas", route: .formula(Package(.formula, "mas")!), addsSource: nil)
-    public static let npm = Helper(id: "npm", name: "npm", unlocks: "npm packages in Install's search, Update and Remove (comes with Node)",
+    public static let npm = Helper(id: "npm", name: "npm", unlocks: "You can find, update and remove npm packages in Pilot (comes with Node)",
                                    command: "npm", route: .formula(Package(.formula, "node")!), addsSource: .tools)
-    public static let cargo = Helper(id: "cargo", name: "cargo", unlocks: "Rust crates in Install's search and Update (comes with Rust)",
+    public static let cargo = Helper(id: "cargo", name: "cargo", unlocks: "You can find and update Rust crates in Pilot (comes with Rust)",
                                      command: "cargo", route: .formula(Package(.formula, "rust")!), addsSource: .tools)
 
     /// Pilot › Command-line tools' order; Install's search hint takes the first missing one, so Homebrew comes before what installs through it.
@@ -70,8 +70,8 @@ public struct Helper: Equatable, Sendable, Identifiable {
     /// How it installs, as Pilot › Command-line tools' row and `pilot list helpers` say it.
     public var how: String {
         switch route {
-        case .formula(let p): "brew install \(p.name) in a terminal window; needs Homebrew"
-        case .installer: "Homebrew's installer in a terminal window, which asks for your password there"
+        case .formula(let p): "Pilot runs brew install \(p.name) in a terminal window, and you need Homebrew for it"
+        case .installer: "Pilot runs Homebrew's installer in a terminal window, and you type your password there"
         }
     }
 

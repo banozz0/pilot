@@ -99,7 +99,7 @@ struct CanvasPreviewPane: View {
             let store = CanvasLauncher.pictures
             let kept = await Task.detached(priority: .userInitiated) { store.keptStyle() }.value
             guard !Task.isCancelled else { return }
-            shown = Shown(title: "New canvas", facts: ["A page with no edge, saved as you draw", "\(Self.describe(kept)), the style kept for new canvases"],
+            shown = Shown(title: "New canvas", facts: ["A page that never ends, saved as you draw", "\(Self.describe(kept)), the style you chose for new canvases"],
                           fresh: kept)
             return
         }

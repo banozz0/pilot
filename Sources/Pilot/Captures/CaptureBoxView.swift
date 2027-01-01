@@ -136,7 +136,7 @@ struct CaptureKeySheet: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.pop, style: .continuous)
         HStack(alignment: .top, spacing: 0) {
-            column("Each capture bind captures in its mode at once") {
+            column("These keys start a capture right away") {
                 ForEach(Array(binds.enumerated()), id: \.element.id) { index, bind in
                     row(first: index == 0) {
                         Group {
@@ -158,7 +158,7 @@ struct CaptureKeySheet: View {
                         if let second = pair.1 { letter(second.key, second.does) }
                     }
                 }
-                Text("Capture tool opens the box; pick a mode, then press Return.")
+                Text("Capture tool opens the box. Pick a mode, then press Return.")
                     .styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.top, 10)
             }
@@ -173,8 +173,8 @@ struct CaptureKeySheet: View {
     static let letters: [((key: String, does: String), (key: String, does: String)?)] = [
         (("A", "Area"), ("W", "Window")),
         (("F", "Full screen"), ("S", "Scroll")),
-        (("R", "Record, again for Photo"), ("O", "Text")),
-        (("T", "Timer: off, 3 s, 5 s, 10 s"), nil),
+        (("R", "Record, or Photo again"), ("O", "Text")),
+        (("T", "Timer off, 3 s, 5 s or 10 s"), nil),
         (("↵", "Capture, record or copy"), ("Esc", "Close")),
     ]
 

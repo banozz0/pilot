@@ -362,7 +362,7 @@ final class ThemeCoordinator {
         let record = try ledger().1
         guard record.selected != nil else { return }
         do { try validate(record, bindings: next) }
-        catch { throw ThemeFailure("Restore the applied theme first: this change stops following a place it changed") }
+        catch { throw ThemeFailure("Restore your look first. The theme you are using has already changed a place that would stop following themes") }
     }
 
     func bindCustom(_ item: ThemeMappingBinding, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
@@ -382,13 +382,13 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot has not finished undoing an earlier theme change. Apply or restore a theme first, then try this again") }
             var next = try stored()
             next.custom = (next.custom ?? []).filter { $0.id != item.id } + [item]
             try validateCustom(next); try keepsOwned(next)
             let before = try state("bindings"), ownership = try state("ownership"), pending = try state("pending")
             let target = try ThemeFiles.read(root: item.root, path: item.path), revision = try context(), chosen = next
-            return try await gate.allow(.init("Select custom theme destination", "\(item.id): \(item.root)/\(item.path); app \(item.app). Reload configuration only; executes nothing."), peer: peer) { () throws(ControlError) in
+            return try await gate.allow(.init("Select custom theme destination", "\(item.id): \(item.root)/\(item.path); app \(item.app). This only saves your choice. No file is changed and nothing is run."), peer: peer) { () throws(ControlError) in
                 do {
                     guard try self.state("bindings") == before, try self.state("ownership") == ownership, try self.state("pending") == pending,
                           try self.context() == revision, try ThemeFiles.read(root: item.root, path: item.path) == target else { throw ThemeFailure("stale custom binding after Allow") }
@@ -409,7 +409,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot has not finished undoing an earlier theme change. Apply or restore a theme first, then try this again") }
             if let root {
                 guard root.hasPrefix("/"), URL(fileURLWithPath: root).standardizedFileURL.path == root,
                       !root.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
@@ -439,7 +439,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot has not finished undoing an earlier theme change. Apply or restore a theme first, then try this again") }
             var next = try stored()
             var observed: [ThemeSnapshot] = []
             if optOut {
@@ -585,7 +585,7 @@ final class ThemeCoordinator {
             func leave(_ name: String, _ roots: [String]) {
                 let here = roots.filter(owned.contains)
                 guard !here.isEmpty else { return }
-                left.formUnion(here); notes.append("\(name) is not installed now, so Pilot leaves its settings as they are; Restore puts your own back")
+                left.formUnion(here); notes.append("\(name) is not installed now, so Pilot leaves its settings as they are. Restore puts your own back")
             }
             if saved.zed == nil, found.zed == nil { leave("Zed", [saved.adoptedZed?.root].compactMap(\.self)) }
             if !found.obsidian { leave("Obsidian", (saved.adoptedObsidian ?? []).map(\.root).filter { root in !(saved.obsidian ?? []).contains { $0.root == root } }) }
@@ -1150,7 +1150,7 @@ final class ThemeCoordinator {
             if try wallpaperUses(store.load(draft.pack.id).folder) {
                 let previous = try store.draft(draft.pack.id)
                 guard previous.files.filter({ $0.key != "PROVENANCE.md" }) == draft.files.filter({ $0.key != "PROVENANCE.md" }) else {
-                    throw ThemeFailure("Wallpaper files are in use by current appearance or Restore. Start with Duplicate before changing images, or Restore and choose other wallpaper first. Draft not saved; nothing applied.")
+                    throw ThemeFailure("These wallpapers are on screen now, or Restore needs them. Duplicate the theme first and change the copy, or Restore and pick another wallpaper. Your changes were not saved, and your look has not changed.")
                 }
             }
         }
@@ -1197,9 +1197,9 @@ final class ThemeCoordinator {
         busy = true; defer { busy = false }
         if store.isPilots(id) { try hide(id); return true }
         guard let loaded = try? store.load(id) else { throw ThemeFailure("No theme pack is named \(id); pilot theme list-all shows them.") }
-        guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme applied now. Apply another theme or Restore default first, then delete it.") }
+        guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme you are using now. Apply another theme or Restore default first, then delete it.") }
         guard try !wallpaperUses(loaded.folder) else {
-            throw ThemeFailure("\(loaded.pack.title)'s wallpaper is on screen or is what Restore puts back. Pick another wallpaper or Restore default first, then delete it.")
+            throw ThemeFailure("\(loaded.pack.title) has a wallpaper that is on screen now, or that Restore needs. Pick another wallpaper or Restore default first, then delete it.")
         }
         try store.delete(id)
         forgetFavourite(id)
@@ -1211,11 +1211,11 @@ final class ThemeCoordinator {
     private func hide(_ id: String) throws {
         let look = Look.shared, name = PilotTheme.named(id)?.name ?? id
         guard !look.hiddenThemes.contains(id) else { throw ThemeFailure("\(name) is removed already; pilot theme get \(id) brings it back.") }
-        guard !inUse(id) else { throw ThemeFailure("\(name) is the theme in use. Apply another theme or Restore default first, then remove it.") }
+        guard !inUse(id) else { throw ThemeFailure("\(name) is the theme you are using now. Apply another theme or Restore default first, then remove it.") }
         // The packs you made are read only when no other of Pilot's own still shows.
         let others = look.shownThemes().filter { $0.id != id }.count
         guard try others > 0 || store.list().contains(where: { !store.isPilots($0.id) }) else {
-            throw ThemeFailure("\(name) is the last theme left: at least one stays.")
+            throw ThemeFailure("\(name) is your last theme, and you need at least one.")
         }
         look.hiddenThemes.insert(id)
     }
@@ -1789,27 +1789,27 @@ final class ThemeCoordinator {
         for part in plan.keptLook {
             let name = names[part] ?? part
             let retaken = plan.packID != nil && [appearance?.palette, appearance?.material, appearance?.bar, appearance?.cursor, appearance?.mode][ThemeAppearanceOwnership.parts.firstIndex(of: part)!] == true
-            if retaken { lines.append(done ? "The \(name) you chose after the theme took this theme; Restore puts yours back." : "The \(name) you chose after the theme take this theme; Restore puts yours back.") }
+            if retaken { lines.append(done ? "The \(name) you chose after the theme took this theme. Restore puts yours back." : "The \(name) you chose after the theme take this theme. Restore puts yours back.") }
             else { lines.append(done ? "Kept the \(name) you chose after the theme." : "The \(name) you chose after the theme stay as they are.") }
         }
         let connected = Set(plan.wallpaperState?.displays.map(\.id) ?? [])
         let gone = plan.keptWallpapers.filter { if case .display(let id) = $0 { !connected.contains(id) } else { false } }
         if !gone.isEmpty {
             let place = gone.count == 1 ? "a screen that's" : "\(gone.count) screens that are"
-            lines.append(done ? "Let go of the wallpaper on \(place) no longer connected." : "Pilot lets go of the wallpaper on \(place) no longer connected: it can't set or put it back there.")
+            lines.append(done ? "Let go of the wallpaper on \(place) no longer connected." : "Pilot lets go of the wallpaper on \(place) no longer connected, because it can't set it or put it back there.")
         }
         let kept = plan.keptWallpapers.filter { !gone.contains($0) }
         let again = kept.filter { target in plan.wallpapers.contains { $0.target == target && !$0.release } }
-        if again.contains(.sources) { lines.append(done ? "Your own wallpaper collection took this theme; Restore puts yours back." : "Your own wallpaper collection, changed after the theme, takes this theme; Restore puts yours back.") }
-        else if kept.contains(.sources) { lines.append(done ? "Kept your own wallpaper collection." : "Your own wallpaper collection stays: you changed it after the theme.") }
+        if again.contains(.sources) { lines.append(done ? "Your own wallpaper collection took this theme. Restore puts yours back." : "You changed your own wallpaper collection after the theme, and it takes this theme now. Restore puts yours back.") }
+        else if kept.contains(.sources) { lines.append(done ? "Kept your own wallpaper collection." : "Your own wallpaper collection stays, because you changed it after the theme.") }
         let retaken = again.filter { $0 != .sources }.count, screens = kept.filter { $0 != .sources }.count - retaken
         if retaken > 0 {
             let place = retaken == 1 ? "one screen" : "\(retaken) screens"
-            lines.append(done ? "Your wallpaper on \(place) took this theme; Restore puts yours back." : "Your wallpaper on \(place), changed after the theme, takes this theme; Restore puts yours back.")
+            lines.append(done ? "Your wallpaper on \(place) took this theme. Restore puts yours back." : "You changed your wallpaper on \(place) after the theme, and it takes this theme now. Restore puts yours back.")
         }
         if screens > 0 {
             let place = screens == 1 ? "one screen" : "\(screens) screens"
-            lines.append(done ? "Kept your wallpaper on \(place)." : "Your wallpaper on \(place) stays: you changed it after the theme.")
+            lines.append(done ? "Kept your wallpaper on \(place)." : "Your wallpaper on \(place) stays, because you changed it after the theme.")
         }
         return lines
     }
@@ -1920,7 +1920,7 @@ final class ThemeCoordinator {
             }
         }
         if !kept.isEmpty { warnings.append("Ghostex: \(kept.compactMap { GhostexInterface.names[$0] }.joined(separator: ", ")) changed since Pilot set it, so it stays yours") }
-        if !retaken.isEmpty { warnings.append("Ghostex: \(retaken.compactMap { GhostexInterface.names[$0] }.joined(separator: ", ")) changed since Pilot set it, and takes this theme; Restore puts yours back") }
+        if !retaken.isEmpty { warnings.append("Ghostex: \(retaken.compactMap { GhostexInterface.names[$0] }.joined(separator: ", ")) changed since Pilot set it, and takes this theme now. Restore puts yours back") }
         if wanted != nil, !changes.isEmpty {
             warnings += ["Ghostex: a terminal background set to Theme follows this colour"]
         }
@@ -2124,7 +2124,7 @@ final class ThemeCoordinator {
     /// folders themselves, so what is added to one later cycles too; the pictures pick each screen's image.
     private func plan(_ id: String?, _ pack: ThemePackStore.Loaded?, ghostex ghostexState: [String: String]?, shippedNote: String? = nil,
                       folder: (paths: [String], images: [String], portraits: Set<String>)? = nil, desktop: ThemeWallpaperState? = nil) throws -> ThemePlan {
-        guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: try again in a moment.") }
+        guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot is still putting back an earlier theme change. Try again in a moment.") }
         let (recordFile, kept) = try ledger()
         let loaded = try id.map { id in
             if let folder { return try (pack ?? store.load(id)).picturing(folder.images, portraits: folder.portraits) }
@@ -2195,13 +2195,13 @@ final class ThemeCoordinator {
         var changes: [ThemeMutation] = []
         var warnings = (ghostty ? ["Ghostty: other config files or launch flags can still change its colours", "Ghostty: your fonts and Pilot's older settings stay"] : []) + notes
             + gone.sorted().map { "\($0) no longer exists, so Pilot leaves it out and writes nothing" }
-            + targets.filter(\.linkedOut).map { "\($0.root)/\($0.path) is a link: Pilot's block goes in the real file, \($0.resolved), and the link stays" }
-            + targets.filter { $0.anchor == ThemeFiles.folderMissing }.map { "Apply creates \(URL(fileURLWithPath: $0.resolved).deletingLastPathComponent().path); Restore removes it if still empty" }
-            + Set(backups.map { AppConfigs.tilde($0.resolved, home: NSHomeDirectory()) }).sorted().map { "\($0) changed outside Pilot since the theme: Pilot writes it anyway, and first saves a copy of its part in \(AppConfigs.tilde(backupRoot, home: NSHomeDirectory()))" }
+            + targets.filter(\.linkedOut).map { "\($0.root)/\($0.path) is a link. Pilot writes its part in the real file, \($0.resolved), and the link stays" }
+            + targets.filter { $0.anchor == ThemeFiles.folderMissing }.map { "Apply creates \(URL(fileURLWithPath: $0.resolved).deletingLastPathComponent().path). Restore removes it if it is still empty" }
+            + Set(backups.map { AppConfigs.tilde($0.resolved, home: NSHomeDirectory()) }).sorted().map { "\($0) changed outside Pilot since the theme. Pilot writes it anyway, but first saves a copy of its part in \(AppConfigs.tilde(backupRoot, home: NSHomeDirectory()))" }
         if ghostty, ghosttyFollows, let pack = others?.pack {
             changes += try GhosttyThemeAdapter.prepare(pack.adapter("ghostty"), binding: binding, snapshots: Array(targets.prefix(2)), claims: record.claims.filter { $0.root == binding.root })
         }
-        if let oldGhostex = local.ghostex { warnings.append("Ghostex terminal colours no longer follow themes: Pilot removes its earlier change from \(oldGhostex.root)") }
+        if let oldGhostex = local.ghostex { warnings.append("Ghostex terminal colours no longer follow themes, so Pilot removes its earlier change from \(oldGhostex.root)") }
         if let pack = others?.pack, pack.adapters["zed"] != nil, !local.zedOptOut, let zed = local.zed {
             let asset = targets.first { $0.root == zed.root && $0.path == zed.generated }!
             let settings = targets.first { $0.root == zed.root && $0.path == zed.config }!
@@ -2296,12 +2296,12 @@ final class ThemeCoordinator {
         }
         if loaded != nil, components.mode != false, nativePlan.1?.before.auto == true { warnings.append(Self.modeSkipped) }
         if let change = nativePlan.1, change.cursor == true, change.before.cursor != change.after.cursor {
-            warnings.append("Cursor colours: \(change.before.cursor ?? "unknown") → \(change.after.cursor ?? "unknown"), applied with the theme; Restore puts your previous choice back")
+            warnings.append("Cursor colours: \(change.before.cursor ?? "unknown") → \(change.after.cursor ?? "unknown"). Restore puts your previous choice back")
         }
         let ghostexPlan = try ghostexPlan(others?.pack, record: record, off: local.ghostexInterfaceOff == true, state: ghostexState, warnings: &warnings)
         if loaded?.images.isEmpty == false, wallpaper == nil { warnings.append("Wallpaper skipped: Pilot can't set it here") }
         if let loaded, unpictured, components.wallpapers {
-            warnings.append("Wallpaper kept; its colours apply: \(shippedNote ?? "\(loaded.pack.title)'s wallpapers are not downloaded.")")
+            warnings.append("Your wallpaper stays and the colours change. \(shippedNote ?? "\(loaded.pack.title)'s wallpapers are not downloaded.")")
         }
         if loaded != nil, others == nil { warnings.append(Self.pilotOnly) }
         let appObservations = try custom.map { try ThemeFiles.read(root: $0.app, path: "Contents/Info.plist") }
@@ -2318,7 +2318,7 @@ final class ThemeCoordinator {
     private func fresh(_ plan: ThemePlan, contextRevision: String, appearance: ThemeAppearanceMutation?, justPlanned: Bool = false, clock: ThemeSwitchClock? = nil) async throws {
         // The one wait, first: every other check below then runs in the same main-actor turn as the commit after it.
         if !justPlanned, try plan.ghostexState != nil || ghostexMatters(plan.packID) {
-            guard try await ghostexColours?.read() == plan.ghostexState else { throw ThemeFailure("Ghostex's colours changed since Preview; preview again") }
+            guard try await ghostexColours?.read() == plan.ghostexState else { throw ThemeFailure("Ghostex's colours changed since the preview. Preview the theme again") }
         }
         if let appearance { guard try native?.read() == appearance.before else { throw ThemeFailure("stale native appearance/personal override") } }
         clock?.mark("native read", .step)
@@ -2434,7 +2434,7 @@ final class ThemeCoordinator {
         // The review panel's Apply in the settings process: its plan is this process's, so the main app plans the same
         // pack afresh and applies it, as one press.
         if PilotFolder.readOnly {
-            guard let (plan, _, _, _) = plans.removeValue(forKey: planID) else { throw ControlError(.badValue, "unknown or spent plan: preview again") }
+            guard let (plan, _, _, _) = plans.removeValue(forKey: planID) else { throw ControlError(.badValue, "This preview is no longer valid. Preview the theme again") }
             return try await pressInMainApp(plan.packID)
         }
         // The theme a press shows in Pilot's own window comes off as the apply ends, however it ends: an applied pack
@@ -2499,7 +2499,7 @@ final class ThemeCoordinator {
            plan.mutations.contains(where: { $0.target.root == app.root && $0.target.path == app.config && $0.before != $0.after }) {
             if await effects.vesktopOpen() {
                 result["vesktop"] = .string("open; it switches the theme on or off only when it starts")
-                let line = "Vesktop is open, so it hasn't switched the theme yet: quit it (Cmd+Q) and open it again."
+                let line = "Vesktop is open, so you don't see the theme in it yet. Quit it (Cmd+Q) and open it again."
                 result["next"] = .array([.string(line)] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
             } else { result["vesktop"] = .string("not running; it reads the theme when it starts") }
         }
@@ -2895,7 +2895,7 @@ final class ThemeCoordinator {
             case nil: result["ghostty"] = .string("not running; it reads the theme when it opens")
             case false?:
                 result["ghostty"] = .string("no Reload Configuration menu item")
-                result["next"] = .array([.string("Reload Ghostty's configuration (Cmd+Shift+,) to see it: Pilot couldn't find its menu item.")] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
+                result["next"] = .array([.string("Press Cmd+Shift+, in Ghostty to see the theme. Pilot couldn't find the menu item that does it.")] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
             }
         }
         if let btop = nudges.btop {
@@ -3018,7 +3018,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         func refused(_ why: String) -> ThemeFailure {
-            ThemeFailure("An earlier theme change could not be put back (\(why)). Pilot changes nothing until it can, and tries again at the next Apply.")
+            ThemeFailure("An earlier theme change could not be put back (\(why)). Pilot changes nothing until that works. It tries again the next time you press Apply.")
         }
         var result: JSONValue
         do { result = try recoverLogged("before a plan") } catch { throw refused(String(describing: error)) }

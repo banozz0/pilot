@@ -69,7 +69,7 @@ final class DefaultAppsModel {
         }
         let now = kind.handlers.first.flatMap(system.current)
         rows[kind.id]?.current = now
-        rows[kind.id]?.message = message ?? (now == bundle ? nil : "Not changed: macOS kept the old app.")
+        rows[kind.id]?.message = message ?? (now == bundle ? nil : "Nothing changed, because macOS kept the old app.")
         alog.notice("default app \(kind.id, privacy: .public) → \(bundle, privacy: .public): \(self.rows[kind.id]?.message ?? "changed", privacy: .public)")
         if now == bundle, message == nil { kind.roles.forEach(forget) }
     }

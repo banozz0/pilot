@@ -349,7 +349,7 @@ struct RecordingToolbarView: View {
                 if let offered = toolbar.offered {
                     Section("The camera is off") { Button("Turn on \(offered.name)", action: toolbar.turnCameraOn) }
                 } else {
-                    Section("No camera found: plug one in, then open the toolbar again") {}
+                    Section("Pilot finds no camera. Plug one in, then open the toolbar again") {}
                 }
             }
             Picker("Background", selection: $toolbar.background) {

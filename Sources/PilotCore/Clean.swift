@@ -188,11 +188,11 @@ public struct CleanOutcome: Equatable, Sendable {
 
     public var bytes: Int64 { CleanList.bytes(moved) }
 
-    /// "Moved 2 items, 1.2 MB, to the Trash; 1 not moved."
+    /// "Moved 2 items, 1.2 MB, to the Trash. 1 could not be moved".
     public var summary: String {
         let n = moved.count
         let lead = "Moved \(n) item\(n == 1 ? "" : "s"), \(RemoveList.size(bytes)), to the Trash"
-        return failed.isEmpty ? lead : "\(lead); \(failed.count) not moved"
+        return failed.isEmpty ? lead : "\(lead). \(failed.count) could not be moved"
     }
 
     /// What Reports keeps as the run's output: each row moved or not and why, then the summary.
@@ -283,7 +283,7 @@ public enum CleanMenu {
                 row(item.title, .note(i), item.detail.isEmpty ? nil : item.detail, MenuIcon.clean(title: item.title, section: item.section), in: branch)
             }
             if paths.isEmpty {
-                rows.append(row("Mole lists no paths here: Clean all cleans these, Clean ticked leaves them", .unlisted(section), nil,
+                rows.append(row("Mole doesn't list these files. Clean all cleans them, and Clean ticked leaves them", .unlisted(section), nil,
                                 .glyph("info.circle", .neutral), in: branch))
             }
             rows += paths.map { path in
@@ -293,17 +293,17 @@ public enum CleanMenu {
             }
         }
         if preview.systemSkipped {
-            rows.append(row("System caches: the clean asks for your password", .note(preview.items.count), nil, .glyph("lock", .amber)))
+            rows.append(row("Cleaning the system caches asks for your password", .note(preview.items.count), nil, .glyph("lock", .amber)))
         }
         return rows + [row("Disk usage", .analyze, Mole.analyze, .glyph("chart.pie", .third)), reports]
     }
 
     /// What the branch says while Mole previews: the section it is on and what it found so far, once it has printed any.
     public static func waiting(_ progress: CleanProgress?) -> String {
-        let keeps = "it keeps going if you close the menu."
-        guard let section = progress?.section else { return "Mole is starting its preview, which takes a minute or two; \(keeps)" }
+        let keeps = "It keeps going if you close the menu."
+        guard let section = progress?.section else { return "Mole is starting its preview, which takes a minute or two. \(keeps)" }
         let items = progress?.items ?? 0
-        return "Mole is checking \(section), \(items) item\(items == 1 ? "" : "s") so far; \(keeps)"
+        return "Mole is checking \(section) and has found \(items) item\(items == 1 ? "" : "s") so far. \(keeps)"
     }
 
     /// The tip when a preview ends with Clean not on screen, as Update's when its check ends (Sven, 2026-11-22: "clean should
@@ -311,7 +311,7 @@ public enum CleanMenu {
     /// its parts shows, since its rows (or its failure) say it. Its button, `tipButton`, opens Clean's ticked list.
     public static func tip(_ preview: CleanPreview?, showing: Bool) -> String? {
         guard !showing else { return nil }
-        guard let preview else { return "Mole's preview did not finish; open Clean to try again" }
+        guard let preview else { return "Mole's preview did not finish. Open Clean to try again" }
         return "Mole's preview is ready: " + (preview.total.map { "Clean \($0) in Pilot's menu" } ?? "nothing to clean")
     }
 

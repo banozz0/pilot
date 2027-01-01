@@ -89,7 +89,7 @@ public enum FileToolWork {
     /// A picture's GPS, EXIF, IPTC, XMP and maker notes left out, its orientation and colour profile kept, without
     /// re-encoding; a PDF's author, creator, producer, title, subject and keywords cleared. Written as `<name> clean.<ext>`.
     public static func stripMetadata(_ url: URL) throws -> Written {
-        guard let type = UTType(filenameExtension: url.pathExtension) else { throw Failure("Pilot cannot tell what \(url.lastPathComponent) is") }
+        guard let type = UTType(filenameExtension: url.pathExtension) else { throw Failure("Pilot can't tell what kind of file \(url.lastPathComponent) is") }
         if type.conforms(to: .pdf) {
             guard let pdf = PDFDocument(url: url) else { throw Failure("Pilot cannot read \(url.lastPathComponent)") }
             guard !pdf.isLocked else { throw Failure("\(url.lastPathComponent) is locked with a password") }
@@ -115,7 +115,7 @@ public enum FileToolWork {
         if !CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil) {
             // A format ImageIO cannot copy without re-encoding (HEIC): the pixels again at full quality, no properties;
             // a picture of several frames would lose all but the first, so it is refused.
-            guard CGImageSourceGetCount(source) == 1 else { throw Failure("\(url.lastPathComponent) has several pictures; Pilot cleans one") }
+            guard CGImageSourceGetCount(source) == 1 else { throw Failure("\(url.lastPathComponent) has several pictures in it, and Pilot can only clean one") }
             cleaned = NSMutableData()
             guard let again = CGImageDestinationCreateWithData(cleaned, sourceType, 1, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure("\(url.lastPathComponent) could not be cleaned") }
@@ -182,7 +182,7 @@ public enum FileToolWork {
         defer { try? FileManager.default.removeItem(at: scratch) }
         do { try write(scratch) } catch let failure as Failure { throw failure } catch {
             throw Failure(FileManager.default.isWritableFile(atPath: folder.path) ? error.localizedDescription
-                          : "\(folder.lastPathComponent) cannot be written to")
+                          : "Pilot isn't allowed to save in \(folder.lastPathComponent)")
         }
         let before = before ?? size(url), after = size(scratch)
         if onlySmaller, after >= before { return Written(original: url, output: nil, before: before, after: after) }

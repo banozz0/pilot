@@ -73,7 +73,7 @@ struct DisplayConnectionVerbTests {
         #expect(Self.path(read.result, "connections", "0", "supported") == .bool(true))
         #expect(Self.path(read.result, "screens", "0", "brightness") == nil, "DDC evidence remains separate from connection state")
 
-        #expect(await rig.ask("display", "24G1WG4", "--connected", "off").error?.message.contains("Validate") == true)
+        #expect(await rig.ask("display", "24G1WG4", "--connected", "off").error?.message.contains("Use Test connection") == true)
         let tested = await rig.ask("display", "portrait", "--test-connection")
         #expect(tested.error == nil && Self.path(tested.result, "connections", "1", "verified") == .bool(true))
         let off = await rig.ask("display", "2", "--connected", "off")

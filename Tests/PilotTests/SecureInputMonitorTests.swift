@@ -46,7 +46,7 @@ struct SecureInputTipTests {
 
         secure = true; monitor.refresh()
         monitor.refresh()   // still on: no second tip
-        #expect(tips == ["A password field in Bitwarden has the keyboard, so Hyper waits"])
+        #expect(tips == ["Hyper waits while a password field in Bitwarden is open"])
 
         secure = false; monitor.refresh()
         secure = true; clock += 600; monitor.refresh()   // Bitwarden again within the hour
@@ -54,7 +54,7 @@ struct SecureInputTipTests {
 
         secure = false; monitor.refresh()
         holder = nil; secure = true; monitor.refresh()   // another holder, unknown
-        #expect(tips.last == "A password field has the keyboard, so Hyper waits")
+        #expect(tips.last == "Hyper waits while a password field is open")
         #expect(monitor.holder == .unknown)
 
         secure = false; monitor.refresh()
@@ -107,10 +107,10 @@ struct SecureInputHolderTests {
 
     @Test("Each holder's words: the app by name, a quit app with how to clear it, never the login window")
     func words() {
-        #expect(SecureInputHolder.app("Vesktop").title == "Vesktop has the keyboard (a password field)")
+        #expect(SecureInputHolder.app("Vesktop").title == "A password field in Vesktop is open")
         #expect(SecureInputHolder.quit("Vesktop").title == "Vesktop quit but left the keyboard locked")
         #expect(SecureInputHolder.quit(nil).title == "An app quit but left the keyboard locked")
-        #expect(SecureInputHolder.quit("Vesktop").detail(hyperWorks: true).contains("logging out always clears it"))
+        #expect(SecureInputHolder.quit("Vesktop").detail(hyperWorks: true).contains("Logging out always fixes it"))
         #expect(!SecureInputHolder.unknown.title.contains("loginwindow"))
     }
 }

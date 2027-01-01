@@ -14,7 +14,7 @@ public enum WallpaperPalette {
 
     /// A user pack wearing the picture's colours, palette only (Look's sheet shows it before Create).
     public static func pack(_ path: String, id: String, title: String) throws -> ThemePack {
-        guard let read = read(path) else { throw ThemeFailure("\((path as NSString).lastPathComponent) is no picture Pilot can read") }
+        guard let read = read(path) else { throw ThemeFailure("Pilot can't read \((path as NSString).lastPathComponent) as a picture") }
         return ThemePack(id: id, title: title, dark: read.dark, palette: read.palette, styles: ["instrument", "toybox"],
                          adapters: ["ghostty": .object([:]), "zed": .object([:]), "obsidian": .object([:])])
     }

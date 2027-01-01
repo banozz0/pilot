@@ -320,11 +320,11 @@ enum FolderDesigns {
     /// Why a folder was left, as the HUD and the tab say it.
     private static func why(_ failure: FolderLooks.Failure) -> String {
         switch failure {
-        case .systemFolder: "a system folder, which Pilot never dresses"
-        case .notSaved: "what it had could not be kept, so it was left"
-        case .notWritten: "macOS did not take the change; the folder is as it was"
-        case .notRestored: "macOS took part of the change; Pilot keeps what it had, so Reset can try again"
-        case .noBackup: "Pilot's copy of what it had is gone, so its icon stays"
+        case .systemFolder: "it is a system folder, and Pilot never changes those"
+        case .notSaved: "Pilot couldn't save its old icon, so nothing was changed"
+        case .notWritten: "macOS refused the change, so the folder is as it was"
+        case .notRestored: "macOS made only part of the change. Pilot still has the old icon, so you can try Reset again"
+        case .noBackup: "Pilot no longer has a copy of the old icon, so this one stays"
         }
     }
 
@@ -350,7 +350,7 @@ enum FolderDesigns {
     /// Asks for a picture of your own (PNG or SVG, or any picture Change icon takes), then hands it on; Pilot comes to
     /// the front for the panel.
     @MainActor static func chooseOwn(types: [UTType] = [.png, .svg],
-                                     message: String = "A PNG or SVG: a cut-out picture is the whole icon, any other is fitted inside a folder's front.",
+                                     message: String = "Pick a PNG or SVG. A cut-out picture becomes the whole icon. Any other picture is fitted onto the front of a folder.",
                                      prompt: String = "Use picture", then: @escaping @MainActor (URL) -> Void) {
         NSApp.activate()
         let panel = NSOpenPanel()
@@ -369,7 +369,7 @@ enum FolderDesigns {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = YourFolderDesigns.extensions.compactMap { UTType(filenameExtension: $0) }
-        panel.message = "Pictures (PNG, SVG, HEIC, JPEG, ICNS) or whole folders of them. Pilot keeps its own copies."
+        panel.message = "Pick pictures (PNG, SVG, HEIC, JPEG or ICNS) or whole folders of them. Pilot keeps its own copies."
         panel.prompt = "Add designs"
         panel.begin { response in
             guard response == .OK else { return }

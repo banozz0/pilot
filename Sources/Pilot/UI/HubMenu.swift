@@ -121,7 +121,7 @@ private struct HubKind: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain).focusable(false)
-        .accessibilityLabel("Showing \(only.map(MenuModel.title(of:)) ?? "all kinds"); Tab for the next kind")
+        .accessibilityLabel("Showing \(only.map(MenuModel.title(of:)) ?? "all kinds"). Press Tab for the next kind")
     }
 }
 

@@ -77,7 +77,7 @@ enum QRCodes {
         let codes = lines.filter(\.code).map(\.text)
         guard let first = codes.first else { return HUD.tip("No QR code found in \(source)") }
         PilotCapture.log.notice("qr read: \(codes.count, privacy: .public) codes from \(source, privacy: .public)")
-        let more = codes.count > 1 ? " · \(codes.count - 1) more not shown" : ""
+        let more = codes.count > 1 ? " · \(codes.count - 1) more that Pilot doesn't show" : ""
         show(QRReadCard(text: first, subject: "From \(source)\(more)", link: link(first), copy: {
             close()
             SystemModule.copy(first, tip: "Copied the QR code's text")
@@ -123,7 +123,7 @@ struct QRMakeCard: View {
 
     var body: some View {
         let over = text.utf8.count > QRCodes.capacity
-        ToolPanel(title: "QR code", subject: over ? "Too long for a QR code" : "From the clipboard, or type") {
+        ToolPanel(title: "QR code", subject: over ? "This is too long for a QR code" : "Made from your clipboard, or from what you type") {
             TextField("Text or a link", text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 .onChange(of: text) { code = QRCodes.image(text) }
             Group {

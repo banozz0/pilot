@@ -141,8 +141,8 @@ struct ZoomBoxPage: View {
 /// DMG auto install's own setting (spec dmg-install T5): when it acts; its switch is the page's head. Both are the settings
 /// `pilot set` takes; in the settings process SettingsForwarder sends the change to the main app as that `set`.
 struct DMGInstallBlock: View {
-    static let info = "A disk image with one signed app installs by itself: the app goes into Applications, the image is ejected and goes to the Bin, and a tip offers Open. Pilot asks you first about a .pkg, several apps, a licence, a password, an app that is running, another developer, an older version or a failed check."
-    static let whenInfo = "Once downloaded watches your Downloads folder, which macOS asks you to allow once. Once opened acts on the disk image you double-click."
+    static let info = "If a disk image holds one signed app, Pilot installs it by itself. The app goes into Applications, the image is ejected and goes to the Bin, and a tip offers to open the app. Pilot asks you first if there is a .pkg, more than one app, a licence or a password. It also asks if the app is running, comes from another developer, is an older version or fails a check."
+    static let whenInfo = "With Once downloaded, Pilot watches your Downloads folder, and macOS asks you once to allow that. With Once opened, Pilot starts when you double-click a disk image."
 
     var body: some View {
         @Bindable var disk = DMGInstallSwitch.shared

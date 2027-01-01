@@ -326,8 +326,9 @@ final class AppWindowController: NSObject {
     /// locked screen it waits for the unlock, since the tiler never tiles a window made while locked (LockedOpen).
     /// `editBind` opens Binds' editor on that action (the menu's Set Hyper bind, card agent-bo-95422968), `editAlias`
     /// Launcher › Aliases' editor on that row (Set alias…, card agent-bo-95423037), `editSnippet` Snippets on that snippet's name.
+    /// `widget` goes to the window's own process, whose Dock page picks it (DockPageFocus.take).
     func open(_ place: AppPlace? = nil, setup: SetupSection? = nil, extension focus: String? = nil, editBind: String? = nil, editAlias: Alias? = nil,
-              editSnippet: UUID? = nil) {
+              editSnippet: UUID? = nil, widget: String? = nil) {
         // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805): the keyboard layout and the mouse are
         // places on its front, the rest its cards.
         var place = place, card: SetupSection?
@@ -335,7 +336,7 @@ final class AppWindowController: NSObject {
             if setup.place == AppPlace(.system) { card = setup } else { place = setup.place }
         }
         // The settings process takes every open while its switch is on (settings-process T1), but AI's.
-        if SettingsProcess.shared.takes(place, setup: card) { return }
+        if SettingsProcess.shared.takes(place, setup: card, widget: widget) { return }
         // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open, or with
         // PILOT_SANDBOX_OFFSCREEN_WINDOW=1 draws it as the settings process's seam does (speed spec T1's R22: Binds › Mouse).
         if isSandboxHost, !Self.offscreen {

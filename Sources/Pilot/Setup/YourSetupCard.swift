@@ -57,8 +57,8 @@ struct SaveSetupSheet: View {
     private static let back = ["Voices, file search, helpers", "Pilot's own themes, extensions and widgets, without your edits"]
     /// What was here and does not go, by pilot-setup's reason (SetupLeft).
     private static let stays: [(why: String, title: String)] = [
-        ("missing", "Not there right now"), ("unread", "Could not be read"), ("oddName", "Names Pilot cannot save"), ("link", "Links to another place"), ("noOwner", "Settings of extensions and widgets you removed"),
-        ("undeclared", "Settings an extension does not list"), ("unmarked", "Things Pilot does not know"),
+        ("missing", "Not there right now"), ("unread", "Could not be read"), ("oddName", "Names Pilot can't save"), ("link", "Links to a place outside Pilot's folders"), ("noOwner", "Settings of extensions and widgets you removed"),
+        ("undeclared", "Settings that an extension doesn't list"), ("unmarked", "Things Pilot doesn't know"),
     ]
 
     var body: some View {
@@ -83,7 +83,7 @@ struct SaveSetupSheet: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(problem ?? "What you typed goes as you wrote it, so a password in a note, a script or a web app's address goes too. Web apps keep their account labels, paths in your texts can show your user name, and the file has this Mac's name.").foregroundStyle(problem == nil ? ink.muted : ink.red).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(problem ?? "The file holds your texts as you wrote them, so a password in a note, a script or a web app's address is in it too. It also has this Mac's name and the account labels of your web apps, and paths in your texts can show your user name.").foregroundStyle(problem == nil ? ink.muted : ink.red).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.pilot).keyboardShortcut(.cancelAction).disabled(busy)
                 Button("Save…") { pick() }.buttonStyle(.pilotPrimary).keyboardShortcut(.defaultAction).disabled(look == nil || busy)

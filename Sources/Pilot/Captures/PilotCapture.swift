@@ -117,7 +117,7 @@ final class PilotCapture {
         if request == .scroll || request == .scrollUp { scrollingUp = request == .scrollUp }
         if request == .ocr || request == .qr { readingCodes = request == .qr }
         if request == .delayed { return delayed() }
-        if request == .repeatArea, lastArea == nil { return tell("No area captured yet: drag one with Hyper+S first.", nil) }
+        if request == .repeatArea, lastArea == nil { return tell("You haven't captured an area yet. Drag one with Hyper+S first.", nil) }
         guard !grabbing, permitted() else { return }
         MemoryLog.used(.capture)
         // A tip still showing (the last capture's, a countdown's) is not part of the screen Sven means to capture.
@@ -131,7 +131,7 @@ final class PilotCapture {
             Self.log.error("capture \(request.rawValue, privacy: .public): the grab took over \(Self.ms(grabTimeout), privacy: .public) ms, given up")
             attempt += 1
             grabbing = false
-            tell("The screen did not answer. Press again.", nil)
+            tell("The screen did not answer. Press the key again.", nil)
         }
         // The window list is read beside the grab, off the main actor, for the overlay alone (capture-lag: read after it,
         // on the main actor, it held the overlay back by up to 60 ms). The overlay shows on the stills and the list lands
@@ -146,7 +146,7 @@ final class PilotCapture {
                 guard attempt == mine else { return }
                 grabbing = false
                 let grabbed = ContinuousClock.now - start
-                guard !grabs.isEmpty else { return tell("Nothing to capture: no display answered.", nil) }
+                guard !grabs.isEmpty else { return tell("Nothing was captured, because no display answered.", nil) }
                 if request == .repeatArea, let last = lastArea {
                     // The same rectangle on the same display; the display under the pointer when that one is gone.
                     let grab = grabs.first { $0.id == last.display } ?? Self.underPointer(grabs)
@@ -214,10 +214,10 @@ final class PilotCapture {
     func permitted() -> Bool {
         if grabber.allowed() { return true }
         if defaults.bool(forKey: Self.askedKey) {
-            tell("Screen Recording is off for Pilot. Allow it in Privacy & Security, then press again.",
+            tell("Screen Recording is off for Pilot. Allow it in Privacy & Security, then press the key again.",
                  HUD.TipAction(title: "Open") { PermissionDragPanel.openScreenRecording() })
         } else {
-            tell("Captures need Screen Recording. Pilot captures only when you press a capture key.",
+            tell("Pilot needs Screen Recording to capture your screen. It captures only when you press a capture key.",
                  HUD.TipAction(title: "Allow…") { [self] in askFirstTime() })
         }
         return false
@@ -242,10 +242,10 @@ final class PilotCapture {
         if (error as? SCStreamError)?.code == .userDeclined {
             // Granted but refused: macOS applies a fresh grant only once Pilot reopens (Sven, Build 71).
             if grabber.allowed() {
-                tell("Quit and reopen Pilot to finish allowing Screen Recording.",
+                tell("Quit and reopen Pilot. Screen Recording works after that.",
                      HUD.TipAction(title: "Quit & Reopen") { PermissionDragPanel.relaunch() })
             } else {
-                tell("Screen Recording is off for Pilot. Allow it in Privacy & Security, then press again.",
+                tell("Screen Recording is off for Pilot. Allow it in Privacy & Security, then press the key again.",
                      HUD.TipAction(title: "Open") { PermissionDragPanel.openScreenRecording() })
             }
         } else {
@@ -294,7 +294,7 @@ final class PilotCapture {
                 if let countdown { settings.countdown = countdown }
                 recorder.start(source, settings: settings, folder: store.folder(.recording))
             } else if case .area = outcome {
-                tell("Nothing to record: the area had no width or no height.", nil)
+                tell("Nothing was recorded, because the area is too small. Drag a bigger one.", nil)
             }
         } else {
             // The windows go with an area's screen, so its crop snaps to their edges (C3).
@@ -318,7 +318,7 @@ final class PilotCapture {
             HUD.dismissTip()
             if let window { return take(window, purpose: purpose, windows: windows) }
             guard let area, let grabs = try? await grabber.displays(), !grabs.isEmpty else {
-                return tell("The screen did not answer. Press again.", nil)
+                return tell("The screen did not answer. Press the key again.", nil)
             }
             take(.area(grabs.first { $0.id == area.display } ?? Self.underPointer(grabs), area.rect), purpose: purpose, windows: windows)
         }
@@ -336,7 +336,7 @@ final class PilotCapture {
 
     /// Reads an area's text and codes onto the pasteboard (Hyper+X), off the main thread; nothing is saved.
     private func read(_ grab: DisplayGrab, _ rect: CGRect) {
-        guard let cut = grab.crop(rect) else { return tell("Nothing read: the area had no width or no height.", nil) }
+        guard let cut = grab.crop(rect) else { return tell("Nothing was read, because the area is too small. Drag a bigger one.", nil) }
         let codes = readingCodes
         Task { @MainActor in
             let lines = await Self.read(cut, scale: grab.scale, with: reader)
@@ -353,7 +353,7 @@ final class PilotCapture {
     /// Capture subject (P72): the area's subjects with the background made transparent, copied and saved as any
     /// capture; Vision runs in pilot-text, off the main thread. An area with none says so and saves nothing.
     private func cutSubject(_ grab: DisplayGrab, _ rect: CGRect) {
-        guard let cut = grab.crop(rect) else { return tell("Nothing captured: the area had no width or no height.", nil) }
+        guard let cut = grab.crop(rect) else { return tell("Nothing was captured, because the area is too small. Drag a bigger one.", nil) }
         tell("Cutting out the subject…", nil)
         // Encoded at once, so the display's still is let go before the helper's run, which can take a minute on a new build.
         let scale = grab.scale, png = Self.encoding(cut, scale: scale)
@@ -361,7 +361,7 @@ final class PilotCapture {
             let start = ContinuousClock.now
             let image = await Self.subject(of: png, with: subjects)
             Self.log.notice("capture subject: \(image.map { "\($0.width)×\($0.height)" } ?? "none", privacy: .public), \(Self.ms(ContinuousClock.now - start), privacy: .public) ms")
-            guard let image else { return tell("No subject found in that area.", nil) }
+            guard let image else { return tell("Pilot found no person or thing to cut out in that area.", nil) }
             HUD.dismissTip()
             deliver(image, scale)
         }
@@ -404,7 +404,7 @@ final class PilotCapture {
     /// Starts a scrolling capture of `rect` on `grab`'s display; its stitched image is copied and saved as any capture.
     private func scroll(_ grab: DisplayGrab, _ rect: CGRect) {
         let area = rect.intersection(CGRect(origin: .zero, size: grab.frame.size)).integral
-        guard area.width >= 8, area.height >= 8 else { return tell("Nothing captured: the area had no width or no height.", nil) }
+        guard area.width >= 8, area.height >= 8 else { return tell("Nothing was captured, because the area is too small. Drag a bigger one.", nil) }
         let capture = ScrollCapture(area: area, display: grab.id, scale: grab.scale, displayFrame: grab.frame, auto: store.settings.autoScroll,
                                     upward: scrollingUp) { [weak self] image, why in
             guard let self else { return }
@@ -424,7 +424,7 @@ final class PilotCapture {
         case .cancelled: break
         case .area(let grab, let rect):
             guard let image = grab.crop(rect) else {
-                return tell("Nothing captured: the area had no width or no height.", nil)
+                return tell("Nothing was captured, because the area is too small. Drag a bigger one.", nil)
             }
             lastArea = LastArea(display: grab.id, rect: rect)
             pendingScreen = Self.screen(of: image, cutFrom: grab, rect, keep: store.settings.afterCapture != .copy,
@@ -502,7 +502,7 @@ final class PilotCapture {
         // The framed copy draws while the file is written.
         let framing = frame.map { Self.framedPNG(image, scale: scale, look: $0) }
         let saved = await Task.detached(priority: .userInitiated) { Self.encodeAndWrite(still.value, scale: scale, in: folder) }.value
-        guard let png = saved.png else { tell("The capture could not be encoded.", nil); return nil }
+        guard let png = saved.png else { tell("Pilot could not turn the capture into a picture file.", nil); return nil }
         let copy = await framing?.value
         pasteboard.clearContents()
         pasteboard.setData(copy ?? png, forType: .png)
@@ -518,7 +518,7 @@ final class PilotCapture {
             return url
         case .failure(let error):
             Self.log.error("capture not saved: \(error.localizedDescription, privacy: .public)")
-            tell("Copied, but not saved: \(error.localizedDescription)", nil)
+            tell("Copied, but not saved. \(error.localizedDescription)", nil)
             return nil
         }
     }

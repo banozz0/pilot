@@ -20,8 +20,8 @@ final class ShortcutConflicts {
         case unreadableBackup(String), notWritten
         var errorDescription: String? {
             switch self {
-            case .unreadableBackup(let path): "\(path) could not be read, so nothing was changed: it holds the shortcuts to put back."
-            case .notWritten: "macOS's shortcut settings were not written; the backup is kept."
+            case .unreadableBackup(let path): "\(path) could not be read, so nothing was changed. Pilot needs it to put your shortcuts back."
+            case .notWritten: "The macOS shortcuts could not be changed. Your backup is still there."
             }
         }
     }
@@ -94,7 +94,7 @@ final class ShortcutConflicts {
         Task {
             do { try await domain.apply() }
             catch {
-                problem = "Written, but macOS did not apply it until you log out again: \(error)"
+                problem = "The change is saved, but you need to log out before macOS uses it: \(error)"
                 log.error("conflicts: \(self.problem ?? "", privacy: .public)")
             }
         }

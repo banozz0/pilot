@@ -45,6 +45,6 @@ public enum RemapConflict {
 
     /// The HUD tip.
     public static func tip(for layerKeys: [LayerKey]) -> String {
-        "Another tool remaps \(layerKeys.label) (a key mapping Pilot did not write). Remove it so Pilot owns the key."
+        "Another tool changes what \(layerKeys.label) does. Remove that key mapping, so Pilot can use the key."
     }
 }

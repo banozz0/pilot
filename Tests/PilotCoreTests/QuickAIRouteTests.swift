@@ -77,12 +77,12 @@ struct QuickAIRouteTests {
             } catch { return error }
         }
         let rejected = await failure(FakeHTTP(status: 401, [#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#]))
-        #expect(rejected == .keyRejected(.anthropicAPI) && rejected?.title == "Anthropic API key rejected")
-        #expect(await failure(FakeHTTP([Self.stop("refusal")])) == .api(.anthropicAPI, "The model declined this request."))
+        #expect(rejected == .keyRejected(.anthropicAPI) && rejected?.title == "Anthropic didn't accept your key")
+        #expect(await failure(FakeHTTP([Self.stop("refusal")])) == .api(.anthropicAPI, "The model refused to answer this."))
         #expect(await failure(FakeHTTP(status: 400, [#"{"type":"error","error":{"type":"invalid_request_error","message":"bad model"}}"#]))
             == .api(.anthropicAPI, "bad model (HTTP 400)"))
-        #expect(await failure(FakeHTTP([Self.delta("Fo")])) == .api(.anthropicAPI, "the answer broke off"))
-        #expect(QuickAI.Failure.noKey(.anthropicAPI).title == "No Anthropic API key set" && QuickAI.Failure.noKey(.openAI).hint?.contains("AI page") == true)
+        #expect(await failure(FakeHTTP([Self.delta("Fo")])) == .api(.anthropicAPI, "the answer stopped halfway"))
+        #expect(QuickAI.Failure.noKey(.anthropicAPI).title == "You haven't added a key for Anthropic" && QuickAI.Failure.noKey(.openAI).hint?.contains("AI page") == true)
     }
 
     @Test("The CLI gets --model only when one is picked; none keeps the person's own default")
@@ -184,8 +184,8 @@ struct QuickAIRouteTests {
         #expect(await failure(.openAI, FakeHTTP(status: 429, [#"{"error":{"message":"You exceeded your current quota"}}"#]))
             == .api(.openAI, "You exceeded your current quota"))
         #expect(await failure(.openAI, FakeHTTP([#"data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#, "data: [DONE]"]))
-            == .api(.openAI, "The model declined this request."))
-        #expect(await failure(.openAICompatible, FakeHTTP([Self.chunk("Fo")])) == .api(.openAICompatible, "the answer broke off"))
+            == .api(.openAI, "The model refused to answer this."))
+        #expect(await failure(.openAICompatible, FakeHTTP([Self.chunk("Fo")])) == .api(.openAICompatible, "the answer stopped halfway"))
         let down = await failure(.ollama, FakeHTTP([], error: .cannotConnectToHost), base: "http://localhost:11434")
         #expect(down == .unreachable(.ollama, "http://localhost:11434") && down?.title == "Ollama did not answer")
         #expect(down?.hint?.contains("ollama serve") == true)
@@ -230,6 +230,6 @@ struct QuickAIRouteTests {
         }
         #expect(await failure(FakeHTTP(status: 401, [#"{"error":{"message":"bad key"}}"#])) == .keyRejected(.openAI))
         #expect(await failure(FakeHTTP([], error: .cannotFindHost)) == .unreachable(.openAI, "https://api.openai.com"))
-        #expect(await failure(FakeHTTP(["<html>"])) == .api(.openAI, "The model list came back in a shape Pilot does not read."))
+        #expect(await failure(FakeHTTP(["<html>"])) == .api(.openAI, "Pilot could not read the list of models it got back."))
     }
 }

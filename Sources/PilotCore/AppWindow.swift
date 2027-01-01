@@ -950,7 +950,7 @@ public enum HomeProblems {
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
                             lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []
-        if !accessibilityGranted { list.append(Problem(kind: .accessibility, title: "\(AccessPage.current.name) is not granted", detail: "Pilot sees no keys until it is", place: AppPlace(.general))) }
+        if !accessibilityGranted { list.append(Problem(kind: .accessibility, title: "\(AccessPage.current.name) is not granted", detail: "Pilot can't see your keys until it is", place: AppPlace(.general))) }
         // Accessibility's Grant is Needs you on Pilot's front until it is granted; Password field lock is on its Status.
         if let secureInput {
             let detail = secureInput.detail(hyperWorks: hyperWorks)
@@ -958,7 +958,7 @@ public enum HomeProblems {
             problem.hyperWaits = !hyperWorks
             if password, secureInput.fieldOpen {
                 problem.action = passwordAction
-                problem.detail = "\(detail). Make a password copies one; ⌘V puts it in the field"
+                problem.detail = "\(detail). Make a password copies a new one, and ⌘V pastes it into the field"
             }
             list.append(problem)
         }
@@ -983,7 +983,7 @@ public enum SecureInputHolder: Sendable, Equatable {
     case unknown
 
     /// The fix when the named app is no help: quit whichever app has a password field open, else log out.
-    static let unstick = "Quit the app with a password field open (a password manager, say); logging out always clears it"
+    static let unstick = "Quit the app that has a password field open, such as a password manager. Logging out always fixes it"
 
     /// A password field may still be open: not when the app that turned it on quit.
     public var fieldOpen: Bool { if case .quit = self { false } else { true } }
@@ -991,9 +991,9 @@ public enum SecureInputHolder: Sendable, Equatable {
     /// Home's line adds ", so Hyper waits." when it does.
     public var title: String {
         switch self {
-        case .app(let name): "\(name) has the keyboard (a password field)"
+        case .app(let name): "A password field in \(name) is open"
         case .quit(let name): "\(name ?? "An app") quit but left the keyboard locked"
-        case .unknown: "A password field has the keyboard"
+        case .unknown: "A password field is open"
         }
     }
 
@@ -1001,7 +1001,7 @@ public enum SecureInputHolder: Sendable, Equatable {
         let hyper = hyperWorks ? "Snippets and your other shortcuts wait until you leave it" : "Hyper is off until you leave it"
         return switch self {
         case .app: hyper
-        case .quit: "Another app may still hold it. \(Self.unstick)"
+        case .quit: "Another app may be keeping it locked. \(Self.unstick)"
         case .unknown: "\(hyper). Stuck? \(Self.unstick)"
         }
     }

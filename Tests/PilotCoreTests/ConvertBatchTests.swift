@@ -52,7 +52,7 @@ final class ConvertBatchTests {
         let outcome = await batch.run(with: Converter(tools: [:])) { _ in }
         #expect(outcome.written.map(\.lastPathComponent) == ["pixel.jpg"])
         #expect(outcome.failed.map(\.0) == [broken])
-        #expect(batch.summary(outcome) == "1 file converted to JPG; broken.heic failed: broken.heic did not read as a picture")
+        #expect(batch.summary(outcome) == "1 file converted to JPG; broken.heic failed: Pilot can't read broken.heic as a picture")
     }
 
     @Test("A cancelled batch stops at the file in hand, keeps the ones finished and says so")

@@ -334,7 +334,7 @@ public enum SystemStats {
 
     /// The sensor rows, those that read sensibly.
     public static func sensorRows(_ sensors: Sensors) -> [Row] {
-        let caveat = "From a private macOS interface; may stop after a macOS update."
+        let caveat = "This comes from a private part of macOS, so it may stop working after a macOS update."
         let heat = { (name: String, prefixes: [String]) in
             temperature(sensors.temperatures, prefixes: prefixes).map {
                 Row(name: name, value: "\(Int($0.average.rounded())) °C · hottest \(Int($0.hottest.rounded())) °C", explanation: caveat)
@@ -348,7 +348,7 @@ public enum SystemStats {
             return Row(name: fans.count == 1 ? "Fan" : "Fan \(i + 1)", value: "\(rpm(fan.actual)!) rpm" + (range ?? ""), explanation: caveat)
         }
         let power = sensors.power.flatMap { $0.isFinite && $0 > 0 && $0 < 2_000 ? $0 : nil }.map {
-            Row(name: "Power", value: String(format: "%.1f W", $0), explanation: "The whole Mac's draw. " + caveat)
+            Row(name: "Power", value: String(format: "%.1f W", $0), explanation: "How much power the whole Mac uses. " + caveat)
         }
         let appleSilicon = sensors.temperatures.keys.contains { $0.hasPrefix("Tp") || $0.hasPrefix("Te") }
         return ([appleSilicon ? heat("SoC heat", socSensors) : nil, heat("CPU heat", cpuSensors), heat("GPU heat", gpuSensors)]
@@ -418,36 +418,36 @@ public enum SystemStats {
         let slow = now.slow
         let cores: Row? = now.cores.isEmpty ? nil : Row(
             name: "CPU cores", value: v.cores.map { coreLine($0, efficiency: now.efficiencyCores) } ?? "—",
-            explanation: "Each core's share; E cores save power, P cores are the fast ones.")
+            explanation: "How busy each core is. E cores save power, and P cores are the fast ones.")
         let diskSpeed: Row? = now.diskIO == nil ? nil : Row(
             name: "Disk speed", value: v.diskRead.flatMap { r in v.diskWrite.map { "read \(decimal(r))/s · write \(decimal($0))/s" } } ?? "—",
-            explanation: "Read from and written to the startup disk right now.")
+            explanation: "How fast the startup disk is read and written right now.")
         let ip: Row? = slow.localIP.map {
             Row(name: "IP", value: [$0, publicIP.map { "public \($0)" }].compactMap(\.self).joined(separator: " · "),
-                explanation: "This Mac's address on the network it is on.")
+                explanation: "Your Mac's address on the network it uses.")
         }
         // A desktop Mac may still name an adapter; its health and charger rows come with a battery only. One with none
         // shows its draw in the battery's place (Sven, 2026-10-16: a Mac mini).
         let draw = (now.systemPower ?? now.sensors?.power).flatMap { $0.isFinite && $0 > 0 && $0 < 2_000 ? $0 : nil }
         let powerRows: [Row?] = now.battery == nil ? [draw.map {
             Row(name: "Power draw", value: String(format: "%.1f W", $0),
-                explanation: "What the whole Mac draws right now, from its power management chip (SMC). From a private macOS interface; may stop after a macOS update.")
+                explanation: "How much power the whole Mac uses right now, read from its power chip (SMC). This comes from a private part of macOS, so it may stop working after a macOS update.")
         }] : []
         let batteryRows: [Row?] = now.battery.map { b in
-            [Row(name: "Battery", value: b.phrase, explanation: "Charge left, and whether it is charging."),
+            [Row(name: "Battery", value: b.phrase, explanation: "How much charge is left, and whether it is charging."),
                     slow.batteryHealth.map {
                         Row(name: "Battery health", value: "\($0.percent) % · \($0.cycles) cycles",
-                            explanation: "The charge it holds against when it was new, and how many full charges it has done.")
+                            explanation: "How much charge it can hold compared to when it was new, and how many full charges it has had.")
                     },
                     slow.chargerWatts.map { watts in
                         let now = now.sensors?.powerIn.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }.map { power in
                             " · now " + String(format: "%.1f W", power) + (now.adapterVolts.map { String(format: " at %.1f V", $0) } ?? "")
                         }
-                        return Row(name: "Charger", value: "\(watts) W" + (now ?? ""), explanation: "The power adapter: what it is rated for, and what it gives now.")
+                        return Row(name: "Charger", value: "\(watts) W" + (now ?? ""), explanation: "How much power your adapter can give, and how much it gives now.")
                     },
                     now.batteryPower.map {
                         Row(name: "Battery power", value: String(format: "%.1f °C · %.1f V · %.2f A · %.1f W", $0.celsius, $0.volts, $0.amps, $0.volts * $0.amps),
-                            explanation: "Its temperature, voltage, current and power; negative while it drains.")
+                            explanation: "The battery's temperature, voltage, current and power. Current and power are negative while it drains.")
                     }]
         } ?? []
         let devices = slow.bluetooth.map { Row(name: $0.name, value: $0.level, explanation: "Bluetooth battery.") }
@@ -456,58 +456,58 @@ public enum SystemStats {
         // Each reading's rows under the menu-bar item they belong to (MenuBarStats.rows), Uptime under none.
         let sections: [(MenuBarStats.Stat?, [Row?])] = [
             (.cpu, [Row(name: "CPU", value: v.cpu.map(percent) ?? "—",
-                        explanation: "How busy the processor was since the last reading, all cores together."), cores,
+                        explanation: "How busy the processor was since the last reading, with all cores together."), cores,
                     Row(name: "CPU split", value: v.split.map { "user \(percent($0[0])) · system \(percent($0[1])) · idle \(percent($0[2]))" } ?? "—",
-                        explanation: "Apps' share, macOS's own share, and the share left idle."),
+                        explanation: "How much of the processor your apps use, how much macOS uses, and how much is idle."),
                     now.load.count == 3 ? Row(name: "Load", value: now.load.map { String(format: "%.2f", $0) }.joined(separator: " · "),
-                                              explanation: "Work waiting for a core, averaged over 1, 5 and 15 minutes.") : nil]),
-            (.gpu, [v.gpu.map { Row(name: "GPU", value: percent($0), explanation: "How busy the graphics chip is, by its own count.") },
+                                              explanation: "How much work is running or waiting for a core, averaged over 1, 5 and 15 minutes.") : nil]),
+            (.gpu, [v.gpu.map { Row(name: "GPU", value: percent($0), explanation: "How busy the graphics chip says it is.") },
                     now.gpuDetail.flatMap { d in d.renderer.flatMap { r in d.tiler.map { t in
                         Row(name: "GPU parts", value: "renderer \(percent(r)) · tiler \(percent(t))",
-                            explanation: "Drawing the picture, and sorting what to draw.") } } },
+                            explanation: "The renderer draws the picture, and the tiler sorts what to draw.") } } },
                     now.gpuDetail.flatMap { d in d.model.map { model in
                         Row(name: "Graphics", value: [model, d.cores.map { "\($0) cores" }].compactMap(\.self).joined(separator: " · "),
                             explanation: "The graphics chip.") } }]),
             (.ram, [Row(name: "RAM", value: "\(binary(m.used, digits: 1)) of \(binary(m.total, digits: 0)) GB · pressure \(m.pressure.rawValue)",
-                        explanation: "Held by apps and macOS; pressure says whether the Mac is running short."),
+                        explanation: "How much your apps and macOS use. The pressure tells you whether your Mac is running short."),
                     Row(name: "RAM use", value: "app \(binary(m.app, digits: 1)) · wired \(binary(m.wired * m.pageSize, digits: 1)) · compressed "
                             + "\(binary(m.compressed * m.pageSize, digits: 1)) · free \(binary(m.total > m.used ? m.total - m.used : 0, digits: 1)) GB",
-                        explanation: "Apps' own; what macOS keeps in place; what it squeezed to make room; what is free."),
+                        explanation: "App is what your apps use, and wired is what macOS keeps in place. Compressed is what it squeezed to make space, and free is what is left."),
                     Row(name: "Swap", value: m.swapTotal == 0 ? "none" : "\(binary(m.swapUsed, digits: 1)) of \(binary(m.swapTotal, digits: 1)) GB",
-                        explanation: "RAM moved out to the disk when it ran short; while it grows the Mac slows.")]),
+                        explanation: "Memory that macOS moved to the disk when it ran short. Your Mac gets slower while this grows.")]),
             (.disk, [Row(name: "Disk", value: slow.disk.map { "\(decimal(Double($0.available))) free of \(decimal(Double($0.total)))" } ?? "—",
-                         explanation: "Free on the startup disk, counting space macOS clears when it needs it."), diskSpeed,
+                         explanation: "Free space on the startup disk, including what macOS can clear when it needs it."), diskSpeed,
                      slow.diskKind.flatMap { kind in
                          let parts = [kind.fileSystem, kind.connection].compactMap(\.self)
                          return parts.isEmpty ? nil : Row(name: "Disk details", value: parts.joined(separator: " · "),
-                                                          explanation: "The startup disk's file system, and how the disk is connected.")
+                                                          explanation: "The file system of the startup disk, and how the disk is connected.")
                      },
                      now.diskIO.map { Row(name: "Disk totals", value: "read \(decimal(Double($0.read))) · written \(decimal(Double($0.written)))",
-                                          explanation: "Read from and written to the startup disk since it started.") }]),
+                                          explanation: "Everything read from and written to the startup disk since it started.") }]),
             (.network, [Row(name: "Network", value: network,
-                            explanation: "Download and upload right now, over Wi-Fi and Ethernet together."), ip,
+                            explanation: "How fast you download and upload right now, over Wi-Fi and Ethernet together."), ip,
                         slow.wifi.map { w in
                             let minus = { (n: Int) in "\(n)".replacingOccurrences(of: "-", with: "−") }
                             return Row(name: "Wi-Fi", value: (["channel \(w.channel)", w.band, "\(minus(w.signal)) dBm", "noise \(minus(w.noise)) dBm",
                                                                "\(Int(w.rate.rounded())) Mbit/s", w.standard] as [String?]).compactMap(\.self)
                                                               .joined(separator: " · "),
-                                       explanation: "The Wi-Fi link: its channel, signal against noise, speed and standard.")
+                                       explanation: "Your Wi-Fi connection: its channel, signal, noise, speed and standard.")
                         },
                         slow.interface.map { i in
                             Row(name: "Network details", value: ([i.name, i.hardwareAddress] + [i.dns.isEmpty ? nil : "DNS " + i.dns.joined(separator: ", ")])
                                     .compactMap(\.self).joined(separator: " · "),
-                                explanation: "The connection in use, its hardware address, and who answers its name lookups.") },
+                                explanation: "The connection you use, its hardware address, and the DNS servers that find websites for it.") },
                         Row(name: "Network totals",
                             value: "↓ \(decimal(Double(now.network.received))) · ↑ \(decimal(Double(now.network.sent)))",
-                            explanation: "Downloaded and uploaded over Wi-Fi and Ethernet since the Mac started.")]),
+                            explanation: "Everything downloaded and uploaded over Wi-Fi and Ethernet since the Mac started.")]),
             (.battery, batteryRows + powerRows),
             (.bluetooth, devices),
             (.sensors, [Row(name: "Heat", value: now.thermal.rawValue,
-                            explanation: "macOS's own heat level; at Serious or Critical it slows the Mac to cool it.")]
+                            explanation: "How hot macOS says your Mac is. At Serious or Critical, it slows the Mac down to cool it.")]
                 + (now.sensors.map(sensorRows) ?? []).filter { now.battery != nil || $0.name != "Power" }),
             (nil, [slow.machine.map { Row(name: "This Mac", value: "\($0.chip) · \($0.model) · macOS \($0.macOS)",
-                                          explanation: "The chip, the model and the macOS it runs.") },
-                   Row(name: "Uptime", value: duration(minutes: Int(now.uptime / 60)), explanation: "Time since this Mac last started up.")]),
+                                          explanation: "The chip, the model and the version of macOS.") },
+                   Row(name: "Uptime", value: duration(minutes: Int(now.uptime / 60)), explanation: "How long ago this Mac started up.")]),
         ]
         return sections.flatMap { topic, rows in rows.compactMap { $0.map { row in var row = row; row.topic = topic; return row } } }
     }

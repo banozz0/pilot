@@ -78,7 +78,7 @@ struct WidgetsPageRenders {
                 try RestyledRenders.writeTrimmed(rendered(page), from: 0,
                                                  to: dir.appending(path: "widgets-page-\(style.rawValue)-\(glass ? "glass" : "solid").png"))
             }
-            let question = WidgetTrustSheet(widget: theirs, inherits: "Saved under weather-page from before, which it can read once trusted: 2 settings, 1 password",
+            let question = WidgetTrustSheet(widget: theirs, inherits: "Once trusted, it can read what was saved under weather-page before: 2 settings, 1 password",
                                             trust: {}, cancel: {}).styled(.page(.extras)).pilotTheme(look: look)
                 .background(Theme.background)
             let shot = try rendered(question)
@@ -328,7 +328,7 @@ struct WidgetsPageRenders {
         counting.savedPasswords = { $0 == copy.id ? 1 : 0 }
         let inherited = counting.inherits(try Widget(folder: claimant))
         lines.append("a folder claiming \(copy.id) after its uninstall: \(inherited ?? "nothing")")
-        #expect(inherited == "Saved under \(copy.id) from before, which it can read once trusted: 1 setting, 1 password")
+        #expect(inherited == "Once trusted, it can read what was saved under \(copy.id) before: 1 setting, 1 password")
         // A Keychain that does not answer reads as unknown, never as nothing.
         var silent = store
         silent.savedPasswords = { _ in nil }
@@ -381,9 +381,9 @@ struct WidgetsPageRenders {
         tools.store = store
         let prompt = AllowPromptView.thing(try #require(tools.placeAsk("sly")))
         lines.append("Allow prompt for sly:\n\(prompt)")
-        let sites = try #require(prompt.range(of: "Sites it lists: none")), runs = try #require(prompt.range(of: "Runs, as you"))
+        let sites = try #require(prompt.range(of: "Sites it lists: none")), runs = try #require(prompt.range(of: "Runs as you"))
         #expect(sites.lowerBound < runs.lowerBound
-                && prompt.contains("these 4 words, each a row from №:\n    №1  /bin/echo\n    №2  say \"hi\"\n    №3  two words\n    №4  Sites it lists: none"))
+                && prompt.contains("Its 4 words, each on a row from №:\n    №1  /bin/echo\n    №2  say \"hi\"\n    №3  two words\n    №4  Sites it lists: none"))
         // Every field at its largest still fits the prompt whole, as the prompt shows it: a 64-character id, a 60-character
         // title, a page, every 86400 s, a program outside the folder, 12 words of 320 characters, sites of 100.
         let id = String(repeating: "a", count: 64), title = String(repeating: "T", count: 60)
@@ -397,7 +397,7 @@ struct WidgetsPageRenders {
         try store.setTrust(.madeHere, for: widest)
         // Install and Import name the source too: a path the length of a .zip in the temporary folder, replacing one, and
         // the line naming what it inherits under its id at its longest (30 settings, 30 passwords).
-        let inherits = "Saved under \(id) from before, which it can read once trusted: 30 settings, passwords unknown"
+        let inherits = "Once trusted, it can read what was saved under \(id) before: 30 settings, passwords unknown"
         let source = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "pilot-widget/a1b2c3d4/a-widget-from-a-friend.zip")
         let asks = [tools.placeAsk(id), WidgetTools.runAsk(widest, outside: nil),
                     WidgetTools.runAsk(widest, outside: URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Downloads/a-widget-from-a-friend")),
@@ -405,7 +405,7 @@ struct WidgetsPageRenders {
                     WidgetTools.installAsk(widest, from: source.path, locked: true, replaces: true, inherits: inherits)]
         #expect(asks.allSatisfy { $0 != nil })
         // Each ask also shows the one row form: the counted header, then every word a №n row, never a "1." row.
-        let rows = "these 12 words, each a row from №:\n" + words.enumerated().map { "    №\($0.offset + 1)  \($0.element)" }.joined(separator: "\n")
+        let rows = "Its 12 words, each on a row from №:\n" + words.enumerated().map { "    №\($0.offset + 1)  \($0.element)" }.joined(separator: "\n")
         for ask in asks.compactMap({ $0 }) {
             let shown = AllowPromptView.thing(ask)
             let breaks = shown.count { $0 == "\n" }, length = shown.unicodeScalars.count
@@ -425,7 +425,7 @@ struct WidgetsPageRenders {
              "buttons": [\(buttons.map { #"{"title": "\#($0.title)", "action": "\#($0.action)"}"# }.joined(separator: ", "))]}
             """)
         try store.setTrust(.madeHere, for: withButtons)
-        let buttonInherits = "Saved under \(buttonID) from before, which it can read once trusted: 30 settings, passwords unknown"
+        let buttonInherits = "Once trusted, it can read what was saved under \(buttonID) before: 30 settings, passwords unknown"
         for ask in [tools.placeAsk(buttonID), WidgetTools.runAsk(withButtons, outside: nil),
                     WidgetTools.installAsk(withButtons, from: source.path, locked: false, replaces: true, inherits: buttonInherits),
                     WidgetTools.installAsk(withButtons, from: source.path, locked: true, replaces: true, inherits: buttonInherits)].compactMap({ $0 }) {

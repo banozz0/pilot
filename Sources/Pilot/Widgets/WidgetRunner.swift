@@ -155,8 +155,8 @@ enum WidgetReadings {
         case .clock:
             return [.hero(.init(value: d["time"]?.string ?? "–", place: d["date"]?.string))]
         case .calendar:
-            if case .bool(false)? = d["access"] { return [.note(.init(text: "Calendar access is off: the clock's popover asks for it"))] }
-            guard case .array(let events)? = d["events"], !events.isEmpty else { return [.note(.init(text: "Nothing on today"))] }
+            if case .bool(false)? = d["access"] { return [.note(.init(text: "Calendar access is off. Click the clock in the top bar to allow it"))] }
+            guard case .array(let events)? = d["events"], !events.isEmpty else { return [.note(.init(text: "You have no events today"))] }
             let rows = events.compactMap { event -> String? in
                 guard case .object(let e) = event, let title = e["title"]?.string else { return nil }
                 return "**\(e["allDay"] == .bool(true) ? "all day" : e["start"]?.string ?? "")** \(title)"

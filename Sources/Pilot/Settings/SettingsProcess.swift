@@ -122,17 +122,17 @@ final class SettingsProcess {
 
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
-    func takes(_ place: AppPlace?, setup: SetupSection? = nil) -> Bool {
+    func takes(_ place: AppPlace?, setup: SetupSection? = nil, widget: String? = nil) -> Bool {
         guard !PilotFolder.readOnly, Self.isOn else { return false }
-        do { try open(place, setup: setup) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
+        do { try open(place, setup: setup, widget: widget) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
         return true
     }
 
-    /// Shows the window on `place`, at System's `setup` card if one: the open child brought forward and moved to `place`
+    /// Shows the window on `place`, at System's `setup` card or with the Dock page's `widget` picked if one: the open child brought forward and moved to `place`
     /// when it names one (an `open` event; Sven, 2026-12-19: Keep awake's bar menu row left it on Home), the spare
     /// adopted, or a new child spawned.
     @discardableResult
-    func open(_ place: AppPlace?, setup: SetupSection? = nil, seam: Seam = Seam()) throws -> pid_t {
+    func open(_ place: AppPlace?, setup: SetupSection? = nil, widget: String? = nil, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
         MemoryLog.used(.settingsOpened)
         ReportStore.standard.settle()
@@ -140,7 +140,7 @@ final class SettingsProcess {
         Self.opens += 1
         let id = "\(getpid())-\(Self.opens)"
         let placeWords = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
-            + (setup.map { ["--setup", $0.rawValue] } ?? [])
+            + (setup.map { ["--setup", $0.rawValue] } ?? []) + (widget.map { ["--widget", $0] } ?? [])
         // An open means the window is in use, which an idle swap is not for: a swap waiting for its new window ends, and the
         // old one keeps the window and takes the open (an open there reached only the old one, which then closed; speed
         // spec T16, R21).

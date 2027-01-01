@@ -53,9 +53,9 @@ public enum AccountRefusal: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .emptyLabel: "say the account's label, e.g. Work"
-        case .badSite(let url): "\(url) is not a site a web app can open"
-        case .sharesLogins(let name): "that label gives \(name)'s bundle id, so it would share \(name)'s logins; pick another label"
-        case .nameTaken(let file): "\(file) is already there; pick another label"
+        case .badSite(let url): "A web app can't open \(url)"
+        case .sharesLogins(let name): "with that label it would share the logins of \(name). Pick another label"
+        case .nameTaken(let file): "\(file) already exists. Pick another label"
         }
     }
 }

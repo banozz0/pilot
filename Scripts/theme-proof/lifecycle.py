@@ -1763,7 +1763,7 @@ def ghostex_interface(passed):
         # Sven, 2026-11-17: a theme applies to everything. The next Apply sets it too, and keeps the person's value as
         # what Restore puts back.
         plan = f.call('theme', 'plan', 'apply', 'b')
-        assert [w for w in plan['warnings'] if 'takes this theme; Restore puts yours back' in w], plan['warnings']
+        assert [w for w in plan['warnings'] if 'takes this theme now. Restore puts yours back' in w], plan['warnings']
         assert f.call('theme', 'apply', plan['id'])['status'] == 'applied'
         assert values(f) == wanted(f.packs[1]), values(f)
         assert f.restore()['status'] == 'restored' and values(f) == {**original, 'customSidebarTitlebarBackgroundTintColor': '#123456'}, values(f)
@@ -1846,7 +1846,7 @@ def ghostex_interface(passed):
         assert f.apply()['status'] == 'applied' and values(f) == wanted(f.packs[0])
         count = len(calls(f)); stale = f.plan('b'); edit(f, 'lightThemePreset', 'teal')
         answer = f.call('theme', 'apply', stale, ok=False)
-        assert 'preview again' in json.dumps(answer) and len(calls(f)) == count, answer
+        assert 'Preview the theme again' in json.dumps(answer) and len(calls(f)) == count, answer
         f.stop()
 
     before = real_values()

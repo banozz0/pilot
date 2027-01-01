@@ -32,9 +32,9 @@ struct MenuScan {
     /// Clean while `mo clean --dry-run` runs, Mole's progress as the line.
     static func clean(_ line: String) -> MenuScan {
         MenuScan(heading: "Mole is previewing what it would remove", line: line, steps: [
-            Step(icon: read, title: "Mole previews", detail: "mo clean --dry-run reads every cache, log and leftover; nothing is removed"),
-            Step(icon: list, title: "You read the list", detail: "each line under its section with its size, the total on top"),
-            Step(icon: .glyph("sparkles", .good), title: "Clean asks first", detail: "↵ on Clean, then a confirm; mo clean removes what the list showed"),
+            Step(icon: read, title: "Mole previews", detail: "mo clean --dry-run reads every cache, log and leftover. Nothing is removed"),
+            Step(icon: list, title: "You read the list", detail: "You see each item with its size, and the total on top"),
+            Step(icon: .glyph("sparkles", .good), title: "Clean asks first", detail: "Press ↵ on Clean and confirm. Then mo clean removes what the list showed"),
         ], kinds: ["Browser caches", "Developer tools", "Logs", "Trash", "Downloads", "Message apps", "Media apps", "System caches",
                    "App leftovers"].map { Kind(title: $0, icon: .clean(title: $0, section: "")) })
     }
@@ -42,11 +42,11 @@ struct MenuScan {
     /// Update while `brew outdated` and uv answer (InstallModule.updates); the other lists join once the rows show.
     static let update = MenuScan(
         heading: "Pilot is checking for updates",
-        line: "Homebrew and uv answer first, then each other tool as it answers; it keeps going if you close the menu.",
+        line: "Homebrew and uv answer first, and then the other tools one by one. This goes on if you close the menu.",
         steps: [
-            Step(icon: read, title: "Pilot checks", detail: "brew outdated and each tool's own outdated list, read-only; nothing upgrades"),
-            Step(icon: list, title: "You read the list", detail: "Apps, Command-line tools and macOS, each from its version to the new one"),
-            Step(icon: .glyph("arrow.up.circle", .good), title: "Update asks first", detail: "↵ on a row or Update all, then a confirm with the exact command"),
+            Step(icon: read, title: "Pilot checks", detail: "It runs brew outdated and asks each tool for its own list. Nothing is updated yet"),
+            Step(icon: list, title: "You read the list", detail: "Apps, Command-line tools and macOS, each with its version now and the new one"),
+            Step(icon: .glyph("arrow.up.circle", .good), title: "Update asks first", detail: "Press ↵ on a row or on Update all. You see the exact command before you confirm"),
         ],
         kinds: brew + [Kind(title: "uv tools", icon: .uv, needs: ["uv"]), Kind(title: "macOS updates", icon: .macOS),
                        Kind(title: "App Store apps", icon: .appStore, needs: ["mas"]), Kind(title: "npm globals", icon: .npm, needs: ["npm"]),
@@ -55,11 +55,11 @@ struct MenuScan {
     /// Remove while Homebrew's list, the apps, npm's tools and the web apps are read (InstallModule.removeRows).
     static let remove = MenuScan(
         heading: "Pilot is finding what can be removed",
-        line: "Homebrew's list, then the apps, npm tools and web apps; sizes follow. Closing the menu stops the read.",
+        line: "Homebrew's list comes first, then the apps, npm tools and web apps, and then the sizes. This stops if you close the menu.",
         steps: [
-            Step(icon: read, title: "Pilot reads what is installed", detail: "brew info --installed, the Applications folders, npm and web apps; nothing is removed"),
-            Step(icon: list, title: "You read the list", detail: "Apps, Command-line tools and Web apps, each with its size; Tab sorts"),
-            Step(icon: .glyph("trash", .problem), title: "Remove asks first", detail: "↵ on a row, then a confirm; an app is quit, goes to the Trash and offers its leftovers, a tool is uninstalled"),
+            Step(icon: read, title: "Pilot reads what is installed", detail: "It reads brew info --installed, the Applications folders, npm and web apps. Nothing is removed"),
+            Step(icon: list, title: "You read the list", detail: "Apps, Command-line tools and Web apps, each with its size. Press Tab to sort them"),
+            Step(icon: .glyph("trash", .problem), title: "Remove asks first", detail: "Press ↵ on a row and confirm. An app quits and goes to the Trash, and you can remove its leftovers too. A tool is uninstalled"),
         ],
         kinds: brew + [Kind(title: "Apps", icon: .app), Kind(title: "App Store apps", icon: .appStore),
                        Kind(title: "npm globals", icon: .npm, needs: ["npm"]), Kind(title: "Web apps", icon: .webApp)])
@@ -67,9 +67,9 @@ struct MenuScan {
     /// Install's search before any source answered: the Searching row's own words (the sources still asked) as the line.
     static func install(_ query: String, searching row: MenuEntry) -> MenuScan {
         MenuScan(heading: "Pilot is searching for “\(query)”", line: "\(row.title) \(row.detail ?? "")".trimmingCharacters(in: .whitespaces) + ".", steps: [
-            Step(icon: read, title: "Every source at once", detail: "each one's results land under its name as it answers; nothing installs"),
-            Step(icon: list, title: "You pick a result", detail: "the first result is selected the moment it lands; ↵ takes it"),
-            Step(icon: .glyph("arrow.down.circle", .good), title: "Install asks first", detail: "a package confirms with its exact command first; a page opens in the browser"),
+            Step(icon: read, title: "Every source at once", detail: "The results show under each source as it answers. Nothing is installed yet"),
+            Step(icon: list, title: "You pick a result", detail: "The first result is selected as soon as it shows. Press ↵ to take it"),
+            Step(icon: .glyph("arrow.down.circle", .good), title: "Install asks first", detail: "You see a package's exact command before you confirm. A web page opens in your browser"),
         ], kinds: brew + [Kind(title: "App Store apps", icon: .appStore), Kind(title: "GitHub repos", icon: .github),
                           Kind(title: "npm packages", icon: .npm, needs: ["npm"]), Kind(title: "Python tools", icon: .uv, needs: ["uv", "pipx"]),
                           Kind(title: "cargo crates", icon: .cargo, needs: ["cargo"]), Kind(title: "Go modules", icon: .go, needs: ["go"]),

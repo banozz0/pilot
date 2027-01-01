@@ -27,6 +27,6 @@ struct SystemPowerTests {
         #expect(DiskEject.said(ejected: 3, stuck: []) == "Ejected 3")
         #expect(DiskEject.said(ejected: 2, stuck: [.init(name: "Backup", holders: ["Preview"])]) == "Ejected 2. “Backup” is in use by Preview")
         #expect(DiskEject.said(ejected: 0, stuck: [.init(name: "SD", holders: []), .init(name: "Backup", holders: [])])
-                == "“SD” is in use, and 1 more stayed")
+                == "“SD” is in use, and 1 more could not be ejected")
     }
 }

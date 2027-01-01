@@ -428,7 +428,7 @@ struct ScrollControl: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.up.and.down.text.horizontal")
-            Text(capture.scrolling ? (capture.height == 0 ? "Scrolling for you · move off to stop" : "\(capture.height.formatted()) px · move off to stop")
+            Text(capture.scrolling ? (capture.height == 0 ? "Scrolling for you · move the pointer away to stop" : "\(capture.height.formatted()) px · move the pointer away to stop")
                  : capture.height == 0 ? (capture.upward ? "Scroll up slowly" : "Scroll down slowly") : "\(capture.height.formatted()) px").monospacedDigit()
             Button("Cancel") { capture.cancel() }.buttonStyle(.pilot)
             Button("Done") { capture.end() }.buttonStyle(.pilotPrimary)

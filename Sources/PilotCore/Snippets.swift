@@ -119,7 +119,7 @@ extension MenuEntries {
     public static func newSnippet(_ query: String, matched: Bool) -> MenuEntry {
         let typed = matched ? "" : query.trimmingCharacters(in: .whitespacesAndNewlines)
         return MenuEntry(title: "New snippet", target: .newSnippet(typed), home: .snippets,
-                         detail: typed.isEmpty ? "Return names it on the Snippets page" : "Return makes a snippet of this text",
+                         detail: typed.isEmpty ? "Press Return to name it on the Snippets page" : "Press Return to make a snippet of this text",
                          subtitle: typed.isEmpty ? nil : "“\(typed)”")
     }
 }

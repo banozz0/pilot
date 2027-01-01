@@ -40,7 +40,7 @@ enum CanvasLauncher {
     static func open(_ id: String, rename: Bool = false) {
         let store = CanvasStore()
         do { try CanvasProcess.shared.open(try store.find(id), rename: rename) } catch {
-            HUD.tip("The canvas does not open: \(error.localizedDescription)")
+            HUD.tip("The canvas could not be opened: \(error.localizedDescription)")
         }
     }
 
@@ -49,7 +49,7 @@ enum CanvasLauncher {
         let pins = CanvasPins.shared
         let entries = pins.ordered(CanvasStore().list())
         listed = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let fresh = MenuEntry(title: "New canvas", target: .action(newID), home: .canvases, detail: "In the style kept for new canvases", inSearch: false,
+        let fresh = MenuEntry(title: "New canvas", target: .action(newID), home: .canvases, detail: "In the style you chose for new canvases", inSearch: false,
                               keywords: keywords)
         return [fresh] + entries.map { e in
             let when = e.edited.formatted(.relative(presentation: .named))
@@ -89,7 +89,7 @@ enum CanvasLauncher {
         let store = CanvasStore()
         guard let entry = try? store.find(id) else { return }
         // Its window saves and goes first; one that did not save keeps the file where it is.
-        guard await CanvasProcess.shared.close(id) else { return HUD.tip("\(entry.title) did not save, so it stays") }
+        guard await CanvasProcess.shared.close(id) else { return HUD.tip("\(entry.title) could not be saved, so it was not moved to the Trash") }
         let pinned = CanvasPins.shared.has(id)
         do {
             let went = try await FileOps.systemTrash(entry.url)
@@ -98,9 +98,9 @@ enum CanvasLauncher {
             // Undo, as the notes' Move to Trash has (Sven, 2026-12-13): the file back where it was, its pin with it.
             HUD.tip("Moved “\(entry.title)” to the Trash", seconds: 6, action: .init(title: "Undo") {
                 guard !FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)),
-                      (try? FileManager.default.moveItem(at: went, to: entry.url)) != nil else { return HUD.tip("\(entry.title) is not back: put it back from the Trash") }
+                      (try? FileManager.default.moveItem(at: went, to: entry.url)) != nil else { return HUD.tip("\(entry.title) could not be put back. You can still find it in the Trash") }
                 if pinned { CanvasPins.shared.set(id, true) }
             })
-        } catch { HUD.tip("Not moved to the Trash: \(error.localizedDescription)") }
+        } catch { HUD.tip("The canvas could not be moved to the Trash: \(error.localizedDescription)") }
     }
 }

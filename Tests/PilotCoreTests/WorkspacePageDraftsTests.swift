@@ -51,7 +51,7 @@ struct WorkspacePageDraftsTests {
                 == .preset(WorkspacePreset(name: "Workspace 3", apps: [.init(bundleId: "a", name: "A", percent: 100)], layout: .scrolling), keepLayout: true))
         fresh.layout = nil
         fresh.setPercent(90, at: 0)
-        #expect(WorkspacePageDrafts.save(fresh, workspace: "3", hadPreset: false) == .refused("Sizes add up to 90 %, not 100 %"))
+        #expect(WorkspacePageDrafts.save(fresh, workspace: "3", hadPreset: false) == .refused("The sizes add up to 90 %, and they need to add up to 100 %"))
     }
 
     @Test("A workspace's name: blank or Workspace and a number is no name, so the page shows the number; the edits waiting are listed")

@@ -16,7 +16,7 @@ final class FavouriteBook {
     private let store: FavouritesStore
     private let readable: Bool
 
-    static let unreadable = "Pilot can not read favourites.json, so it saves nothing over it; fix or move that file."
+    static let unreadable = "Pilot can't read favourites.json, so it won't save over it. Fix or move that file first."
 
     init(store: FavouritesStore) {
         self.store = store

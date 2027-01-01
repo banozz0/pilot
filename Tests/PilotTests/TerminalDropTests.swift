@@ -224,7 +224,7 @@ extension TerminalSuites {
             let (drops, drop) = Self.drop(make: { dead }, tips: { tips.append($0) })
             drop.toggle()
             #expect(!drops.isOpen(.terminal) && drops.window(.terminal) == nil, "a blank drop opened")
-            #expect(tips == ["The terminal did not start; Pilot's log says why"])
+            #expect(tips == ["The terminal did not start. Pilot's log says why"])
             drop.toggle()
             #expect(dead.tries == 2 && tips.count == 2 && !drops.isOpen(.terminal))
         }

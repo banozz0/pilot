@@ -244,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if url.isFileURL {
                 // Not a picture: Pilot opens no other file, so say where to pick the app that should.
                 log.error("not opened: \(url.lastPathComponent, privacy: .private)")
-                HUD.tip("Pilot opens pictures only. Pick the app for \(url.pathExtension.isEmpty ? "this file" : ".\(url.pathExtension) files") in \(AppPlace(.openWith).path).")
+                HUD.tip("Pilot can only open pictures. Pick an app for \(url.pathExtension.isEmpty ? "this file" : ".\(url.pathExtension) files") in \(AppPlace(.openWith).path).")
                 continue
             }
             switch url.host {

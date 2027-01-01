@@ -39,7 +39,7 @@ import Testing
     @Test func whatStaysIsSaidByNameNeverByPath() throws {
         let left = #"[{"name":"ExtensionData/news/preferences.json","why":"noOwner","place":"file:support/ExtensionData/news/preferences.json"},{"name":"WidgetData/desk-clock/settings.json","why":"noOwner","place":"file:support/WidgetData/desk-clock/settings.json"},{"name":"a.b","why":"unmarked","place":"setting:a.b"},{"name":"c.d","why":"unmarked","place":"field:support/x.json#c.d"},{"name":"Old/list.json","why":"unmarked","place":"file:support/Old/list.json"},{"name":"Your notes folder","why":"missing","place":"file:notes"}]"#
         let rows = SaveSetupSheet.staying(try JSONDecoder().decode(JSONValue.self, from: Data(left.utf8)).items) { $0 == "news" ? "News" : nil }
-        #expect(rows.map { "\($0.title): \($0.detail)" } == ["Not there right now: Your notes folder", "Settings of extensions and widgets you removed: News, desk clock", "Things Pilot does not know: list.json, 2 settings"])
+        #expect(rows.map { "\($0.title): \($0.detail)" } == ["Not there right now: Your notes folder", "Settings of extensions and widgets you removed: News, desk clock", "Things Pilot doesn't know: list.json, 2 settings"])
     }
 
     /// Every reason at once made the popup higher than a laptop's screen.

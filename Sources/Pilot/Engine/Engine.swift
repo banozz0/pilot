@@ -1071,7 +1071,7 @@ final class Engine {
         if tap.isRunning { applyLayerKey() }
     }
 
-    private static let mappingFailed = "Could not set Pilot's key mapping."
+    private static let mappingFailed = "Pilot could not set up your Hyper key."
 
     /// The layer keys' conflict tip, and Pilot's one mapping set written: Caps Lock to F18 (a modifier layer key needs
     /// none) and the swaps. Never fights another tool's mapping.

@@ -139,7 +139,7 @@ struct ExtensionCatalogueTests {
         }
         #expect(throws: ExtensionCatalogue.Problem.unreadable("does not read")) { try ExtensionCatalogue.index(Data("<html>".utf8)) }
         #expect(throws: ExtensionCatalogue.Problem.newerSchema(3)) { try ExtensionCatalogue.index(Self.data([], schema: 3)) }
-        #expect(ExtensionCatalogue.Problem.newerSchema(3).reason == "The catalogue is in format 3, newer than this Pilot reads; update Pilot.")
+        #expect(ExtensionCatalogue.Problem.newerSchema(3).reason == "The catalogue needs a newer Pilot (format 3). Update Pilot first.")
     }
 
     @Test("A path stays inside its folder: subfolders yes; absolute, dot, dot-dot and empty parts no")
@@ -652,7 +652,7 @@ struct ExtensionCatalogueTests {
         await #expect(throws: ExtensionCatalogue.Problem.folderTaken(id: "ports", why: "is not an extension (no extension.json)")) { try await installer.install(entry) }
         #expect(bin.moved.withLock { $0 }.isEmpty && Extension.find(in: exts).extensions.isEmpty)
         #expect(ExtensionCatalogue.Problem.folderTaken(id: "ports", why: "is not an extension (no extension.json)").reason
-                == "Extensions already has a folder named ports that is not an extension (no extension.json); move it away first.")
+                == "Extensions already has a folder named ports that is not an extension (no extension.json). Move it away first.")
     }
 
     @Test("What arrives must read as an extension with the entry's id")
@@ -684,7 +684,7 @@ struct ExtensionCatalogueTests {
         #expect(try installer.remove("ports") == "Ports")
         #expect(bin.moved.withLock { $0 } == ["p"] && Extension.find(in: exts).extensions.isEmpty)
         #expect(throws: ExtensionCatalogue.Problem.notInstalled("ports")) { try installer.remove("ports") }
-        #expect(ExtensionCatalogue.removedLine("Ports") == "Ports moved to the Trash. Its settings are kept.")
+        #expect(ExtensionCatalogue.removedLine("Ports") == "Ports moved to the Trash. Pilot keeps its settings.")
     }
 
     // MARK: The page's place

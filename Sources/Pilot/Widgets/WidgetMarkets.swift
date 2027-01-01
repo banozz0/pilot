@@ -161,7 +161,7 @@ enum WidgetMarkets {
         board.quotes = board.symbols.reduce(into: [:]) { $0[$1.key] = quotes[$1.key] }
         board.errors = board.symbols.reduce(into: [:]) { $0[$1.key] = errors[$1.key] }
         board.lines = drawn
-        board.message = board.symbols.isEmpty ? "No symbols yet: right-click it › Edit widget to add some."
+        board.message = board.symbols.isEmpty ? "There are no symbols yet. Right-click and pick Edit widget to add some."
             : board.quotes.isEmpty ? problem ?? board.symbols.compactMap({ errors[$0.key] }).first : nil
     }
 
@@ -179,11 +179,11 @@ enum WidgetMarkets {
     /// is missing, too old, or its run failed.
     private static func run(_ context: JSONValue) async -> [String: JSONValue]? {
         guard let ext = await markets() else {
-            problem = "Install Markets on the Extensions page: this widget reads its prices."
+            problem = "This widget gets its prices from Markets. Install it on the Extensions page."
             return nil
         }
         guard let command = ext.commands.first(where: { $0.name == command }) else {
-            problem = "Update Markets on the Extensions page: this widget needs Markets 1.4."
+            problem = "This widget needs Markets 1.4. Update it on the Extensions page."
             return nil
         }
         var said: String?

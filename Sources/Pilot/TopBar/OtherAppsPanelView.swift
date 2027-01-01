@@ -422,7 +422,7 @@ struct OtherAppsFooter: View {
             Spacer(minLength: 8)
             if model.style == .list {
                 hint("Return", picked?.press == .open ? "open it" : "its menu")
-                hint("Cmd+Return", picked?.inBar == true ? "move back" : "show in bar")
+                hint("Cmd+Return", picked?.inBar == true ? "move back" : "show in the bar")
                 hint("Cmd+Q", "quit")
             } else {
                 hint("Return", "its menu")

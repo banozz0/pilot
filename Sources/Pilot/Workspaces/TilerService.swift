@@ -119,7 +119,7 @@ final class TilerService {
         if otherTilerWatch == nil {
             otherTilerWatch = AppWatcher(OtherTiler.bundleId, launched: { [weak self] _ in
                 wslog.notice("tiler: \(OtherTiler.name, privacy: .public) launched")
-                self?.tip("\(OtherTiler.name) started: quit it, or the two tilers fight over every window")
+                self?.tip("\(OtherTiler.name) is running too. Quit it, or it fights with Pilot over every window")
             }, ended: { [weak self] in
                 guard let self, !engine.isRunning else { return }
                 Task { await self.startEngine(settings, beforeStart: beforeStart) }
@@ -137,7 +137,7 @@ final class TilerService {
             tip(String(describing: OtherTilerRunning()))
         } catch {
             wslog.error("tiler: start failed: \(String(describing: error), privacy: .public)")
-            tip("Pilot's tiler did not start: \(error)")
+            tip("Tiling did not start: \(error)")
         }
     }
 
@@ -263,7 +263,7 @@ final class TilerService {
     }
 
     struct FocusNotSettled: Error, CustomStringConvertible {
-        var description: String { "The tiler's focused window is not the frontmost app's, nothing done" }
+        var description: String { "Nothing was done, because tiling and macOS don't agree on which window is in front" }
     }
 
     /// Runs one tiler action and logs one public line: what, in how many milliseconds, or why not.
@@ -284,7 +284,7 @@ final class TilerService {
 
     /// The not-running tip for `id`: the tiler is stopped, or Tiling is off.
     func notRunning(_ id: String) {
-        let what = isWanted() ? "\(tilerName) is not running" : "Tiling is off: turn it on in Windows › Tiling"
+        let what = isWanted() ? "\(tilerName) is not running" : "Tiling is off. Turn it on in Windows › Tiling"
         wslog.error("\(id, privacy: .public): \(what, privacy: .public)")
         tip(what)
     }

@@ -463,7 +463,7 @@ struct GalleryView: View {
         if let problem = model.problem {
             note(problem)
         } else if shown.isEmpty {
-            note(model.items.isEmpty ? "This folder is empty." : "No file name holds “\(model.query)”.")
+            note(model.items.isEmpty ? "This folder is empty." : "No file name contains “\(model.query)”.")
         } else {
             let width = model.cardWidth
             ScrollView(.vertical) {
@@ -489,7 +489,7 @@ struct GalleryView: View {
 
     private var status: some View {
         HStack(spacing: 8) {
-            Text(model.picksWallpaper ? wallpaperLine : "Click to preview, right-click for actions")
+            Text(model.picksWallpaper ? wallpaperLine : "Click a picture to preview it, or right-click it for actions")
                 .font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(1)
             Spacer(minLength: 8)
             let shown = model.shown.count

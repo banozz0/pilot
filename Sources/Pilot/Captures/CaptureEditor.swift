@@ -150,8 +150,8 @@ enum CaptureEditor {
     static var askSave: (URL, _ replaceable: Bool) -> SaveChoice = { file, replaceable in
         let alert = NSAlert()
         alert.messageText = "Save your mark-up?"
-        alert.informativeText = replaceable ? "Save a Copy keeps \(file.lastPathComponent) as it is and saves the mark-up beside it."
-            : "\(file.lastPathComponent) can’t be replaced in its own format, so the mark-up is saved beside it."
+        alert.informativeText = replaceable ? "Save a Copy leaves \(file.lastPathComponent) as it is and saves your marked-up version next to it."
+            : "Pilot can’t save over a file like \(file.lastPathComponent), so it saves your marked-up version next to it."
         alert.addButton(withTitle: "Save a Copy")
         if replaceable { alert.addButton(withTitle: "Replace Original") }
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
@@ -197,7 +197,7 @@ enum CaptureEditor {
                 CaptureThumbnails.dismiss(showing: file)
             }
         }
-        guard let image = await model.export() else { return capture.tell("The marked-up capture could not be drawn.", nil) }
+        guard let image = await model.export() else { return capture.tell("Pilot could not draw your marked-up capture.", nil) }
         let scale = model.scale, folder = capture.store.folder(.capture), still = Unchecked(image)
         let besides = outcome == .saveCopy || copyInstead
         let written: (png: Data?, url: URL?) = await Task.detached(priority: .userInitiated) {
@@ -211,7 +211,7 @@ enum CaptureEditor {
             }
             return (png, PilotCapture.write(png, near: nil, in: folder, suffix: ""))
         }.value
-        guard let png = written.png else { return capture.tell("The marked-up capture could not be encoded.", nil) }
+        guard let png = written.png else { return capture.tell("Pilot could not turn your marked-up capture into a picture file.", nil) }
         if let url = written.url {
             if !original { CaptureHistoryStore.shared.note(url, madeFrom: file) }
             ImageViewer.changed(url)

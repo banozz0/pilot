@@ -89,7 +89,7 @@ struct ExportButton: View {
     var body: some View {
         Button("Export  ⌘E", action: model.export).buttonStyle(InstrumentButtonStyle(kind: .primary))
             .disabled(!model.loaded || model.cropping || model.length <= 0)
-            .help("Export beside the recording, as the Export tab says  ⌘E")
+            .help("Saves the video next to the recording, with the settings of the Export tab  ⌘E")
     }
 }
 
@@ -111,7 +111,7 @@ struct ExportProgress: View {
             Button("Cancel", action: model.cancelExport).buttonStyle(InstrumentButtonStyle(kind: .ghost))
         }
         .fixedSize()
-        .help("Cancel stops the export  Esc")
+        .help("Stop the export  Esc")
     }
 }
 
@@ -365,7 +365,7 @@ struct VideoCropStrip: View {
             Button("Whole frame", action: model.wholeFrame).buttonStyle(.pilot)
             Spacer(minLength: 8)
             ToolButtons(primary: "Done", run: { model.finishCrop(keep: true) }, cancel: { model.finishCrop(keep: false) })
-                .help("Done keeps the crop  ↩ · Cancel  Esc")
+                .help("Keep the crop  ↩ · Cancel  Esc")
         }
     }
 }
@@ -649,7 +649,7 @@ struct VideoTimeline: View {
                 .overlay { shape.strokeBorder(style.color(\.line), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
                 .overlay(alignment: .leading) {
                     if model.edit.blurs.isEmpty {
-                        Text("Click to blur a part of the screen for a time").styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(.leading, 10)
+                        Text("Click to blur a part of the screen for a while").styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(.leading, 10)
                     }
                 }
                 .frame(width: width, height: Self.zooms).offset(x: Self.lead, y: y)
@@ -827,7 +827,7 @@ struct VideoClipTab: View {
         VStack(alignment: .leading, spacing: 0) {
             if let (blur, index, count) = model.pickedBlur {
                 InspectorGroup(title: "Blur \(index) of \(count) · \(VideoTransport.time(blur.start)) – \(VideoTransport.time(blur.end))") {
-                    Text("Drag the box on the preview over what to hide, and the block on the Blur lane to time it.")
+                    Text("Drag the box on the preview over what you want to hide. Drag the block on the Blur lane to choose when.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                     Button(action: model.deleteSelected) { Label("Delete blur  ⌫", systemImage: "trash") }
                         .buttonStyle(.pilot).help("Delete this blur  ⌫")
@@ -845,7 +845,7 @@ struct VideoClipTab: View {
             InspectorGroup(title: "Speed") {
                 InspectorSegments(options: VideoEdit.speeds.map { ($0, VideoTransport.times($0)) }, label: "Speed",
                              selection: Binding(get: { model.edit.speed }, set: model.setSpeed))
-                Text("Every part without its own. Kept: \(VideoTransport.time(model.length))").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("For every part that has no speed of its own. What you keep lasts \(VideoTransport.time(model.length))").styleText(\.caption).foregroundStyle(style.color(\.text3))
             }
             VideoPointerGroup(model: model)
             InspectorGroup(title: "Crop") {
@@ -860,7 +860,7 @@ struct VideoClipTab: View {
                 }
                 if model.edit.crop != nil, !model.cropping {
                     Button("Whole frame", action: model.uncrop).buttonStyle(.pilot)
-                        .help("Undo the crop: the whole frame again")
+                        .help("Undo the crop and show the whole frame again")
                 }
             }
             InspectorGroup(title: "Export · next tab", rule: false) {
@@ -871,7 +871,7 @@ struct VideoClipTab: View {
                     }
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain).help("Set them on the Export tab")
+                .buttonStyle(.plain).help("Change these on the Export tab")
             }
         }
     }
@@ -902,21 +902,21 @@ struct VideoPartGroup: View {
                     .buttonStyle(.pilot).help(part.cut ? "Keep this part in the export  X" : "Cut this part out of the export  X")
             }
             if part.cut {
-                Text("Cut: the export goes straight past it.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("You cut this part, so it is not in the export.").styleText(\.caption).foregroundStyle(style.color(\.text3))
             } else {
                 InspectorSegments(options: [(0.0, "Clip")] + ClipPart.speeds.map { ($0, VideoTransport.times($0)) }, label: "Part speed",
                                   selection: Binding(get: { part.speed ?? 0 }, set: { model.setPartSpeed($0 == 0 ? nil : $0) }))
-                Text(part.speed == nil ? "At the clip's speed, \(VideoTransport.times(model.edit.speed))." : "Its own speed: only this part.")
+                Text(part.speed == nil ? "It plays at the speed of the clip, \(VideoTransport.times(model.edit.speed))." : "Only this part has this speed.")
                     .styleText(\.caption).foregroundStyle(style.color(\.text3))
             }
             let still = model.stillParts
             if !still.isEmpty {
                 InspectorRow(name: "\(still.count) still part\(still.count == 1 ? "" : "s") · \(VideoTransport.time(still.reduce(0) { $0 + $1.upperBound - $1.lowerBound }))") {
                     Button("Cut them", action: model.cutStillParts).buttonStyle(.pilot)
-                        .help("Cut where the pointer stood still or left the frame, as dashed under the clip")
+                        .help("Cuts the parts where the pointer stood still or left the frame. They have a dashed line under the clip")
                 }
             } else if model.pointer != nil {
-                Text("No still parts left to cut.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("There are no still parts left to cut.").styleText(\.caption).foregroundStyle(style.color(\.text3))
             }
         }
     }
@@ -934,20 +934,20 @@ struct VideoPointerGroup: View {
         InspectorGroup(title: "Pointer") {
             Group {
                 Toggle("Smooth", isOn: Binding(get: { drawn && look.smooth }, set: { on in model.setPointer { $0.smooth = on } }))
-                    .toggleStyle(.pilotSwitchRow(info: "Shaky movement comes out steady; it still lands on every click."))
+                    .toggleStyle(.pilotSwitchRow(info: "Makes shaky movement steady. The pointer still lands on every click."))
                 Text("SIZE").styleText(\.eyebrow).foregroundStyle(style.color(\.text3))
                 InspectorSegments(options: PointerLook.sizes.map { ($0, VideoTransport.times($0)) }, label: "Pointer size",
                                   selection: Binding(get: { drawn ? look.size : 1 }, set: { size in model.setPointer { $0.size = size } }))
                 Toggle("Hide when still", isOn: Binding(get: { drawn && look.hideStill }, set: { on in model.setPointer { $0.hideStill = on } }))
-                    .toggleStyle(.pilotSwitchRow(info: "The pointer fades once it stops, and is back just before it moves."))
+                    .toggleStyle(.pilotSwitchRow(info: "The pointer fades away when it stops, and comes back just before it moves."))
             }
             .disabled(!drawn)
             Toggle("Click ring", isOn: Binding(get: { clicks && look.clickRing }, set: { on in model.setPointer { $0.clickRing = on } }))
-                .toggleStyle(.pilotSwitchRow(info: "A ring in your theme's halo colour on every click."))
+                .toggleStyle(.pilotSwitchRow(info: "Shows a ring on every click, in the halo colour of your theme."))
                 .disabled(!clicks)
             if !drawn {
-                Text(model.pointer == nil ? "This recording has no pointer track, so Pilot can't draw its pointer."
-                     : "This recording has its pointer in the picture. New recordings let Pilot draw it: smooth, bigger, hidden when still.")
+                Text(model.pointer == nil ? "Pilot doesn't know where the pointer was in this recording, so it can't draw it."
+                     : "The pointer is part of the picture in this recording. In new recordings Pilot draws it, so you can make it smooth, make it bigger or hide it when it is still.")
                     .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -966,7 +966,7 @@ struct VideoZoomTab: View {
             picked
             InspectorGroup(title: "Every zoom", rule: false) {
                 Toggle("Motion blur", isOn: Binding(get: { model.edit.motionBlur }, set: model.setMotionBlur))
-                    .toggleStyle(.pilotSwitchRow(info: "Fast zooms and a moving frame come out soft, as a camera blurs them."))
+                    .toggleStyle(.pilotSwitchRow(info: "Makes fast zooms and a moving frame look soft, like a real camera does."))
             }
         }
     }
@@ -986,7 +986,7 @@ struct VideoZoomTab: View {
                     if zoom.focus != nil {
                         FocusPicker(focus: zoom.focus, set: model.setFocus)
                     } else if model.pointer == nil {
-                        Text("This recording has no pointer to follow: the zoom holds the middle.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                        Text("This recording has no pointer to follow, so the zoom stays in the middle.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     }
                     Text(about(zoom)).styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                     Button(action: model.deleteSelected) {
@@ -997,15 +997,15 @@ struct VideoZoomTab: View {
             }
         } else {
             InspectorGroup(title: model.edit.zooms.isEmpty ? "No zooms" : "\(model.edit.zooms.count) zoom\(model.edit.zooms.count == 1 ? "" : "s")") {
-                Text("Pick a zoom on the zoom lane to set it. Click the lane's empty room, or press Z, to add one at the playhead.")
+                Text("Click a zoom on the zoom lane to change it. To add one, click an empty spot on the lane, or press Z to add it at the playhead.")
                     .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func about(_ zoom: ZoomSegment) -> String {
-        let made = model.click(in: zoom).map { "Made from your click at \(VideoTransport.time($0)). " } ?? ""
-        return made + "Drag it on the lane to move it, drag an edge to stretch it."
+        let made = model.click(in: zoom).map { "Pilot made this from your click at \(VideoTransport.time($0)). " } ?? ""
+        return made + "Drag it on the lane to move it, or drag an edge to make it longer."
     }
 }
 
@@ -1029,10 +1029,10 @@ struct VideoExportTab: View {
                 MonoChip(text: model.loaded ? "\(Int(px.width)) × \(Int(px.height)) · \(VideoTransport.time(model.length))\(model.format == .gif ? " · \(VideoFormat.gifFPS) fps" : "")" : "—")
             }
             InspectorGroup(title: "File", rule: false) {
-                Text("Saved beside the recording as “\(model.url.deletingPathExtension().lastPathComponent) edited.\(model.format.fileExtension)”; Show in the tip opens it.")
+                Text("Pilot saves it next to the recording as “\(model.url.deletingPathExtension().lastPathComponent) edited.\(model.format.fileExtension)”. Click Show in the tip to find it.")
                     .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                 if let format = model.exportingFormat {
-                    Text("Exporting \(format.title): its progress and Cancel are in the bar.").styleText(\.caption)
+                    Text("Exporting \(format.title). You see how far it is in the bar, and can cancel it there.").styleText(\.caption)
                         .foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                 } else {
                     ExportButton(model: model)

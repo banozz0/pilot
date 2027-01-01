@@ -224,7 +224,7 @@ struct PanelMoreMenu: View {
         let shape = RoundedRectangle(cornerRadius: style.radii.pop, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(areas, id: \.self) { row($0) }
-            Text("The area you open takes this tab's name.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("This tab takes the name of the area you open.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                 .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { InstrumentRule().padding(.horizontal, 4) }

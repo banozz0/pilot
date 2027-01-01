@@ -156,7 +156,7 @@ public final class SetupApply {
         if waiting.isBegun { return resume() }
         guard waiting.isLetGo else { try? waiting.drop(); return nil }
         let change: SetupWaiting
-        do { change = try read(SetupWaiting.self, waiting.file) } catch { return stop(.init(end: .unchanged, how: .open, title: "", why: "The waiting setup does not read.")) }
+        do { change = try read(SetupWaiting.self, waiting.file) } catch { return stop(.init(end: .unchanged, how: .open, title: "", why: "Pilot can't read the setup that is waiting.")) }
         do { return try begin(change) } catch is SetupHalt { return .init(end: .unchanged, how: change.how, title: change.title) } catch {
             if waiting.isBegun { return resume() }
             return stop(.init(end: .unchanged, how: change.how, title: change.title, why: error.localizedDescription, kept: change.kept))
@@ -177,7 +177,7 @@ public final class SetupApply {
             plan = try SetupImport.make(store: store, here: here, file: SetupFile.read(store.setups.appending(path: file)), kinds: waiting.kinds, hasApp: hasApp)
         } else if let on = waiting.on {
             plan = try SetupTurnOn.make(store: store, here: here, names: on.isEmpty ? nil : Set(on))
-        } else { throw SetupError("The waiting setup does not read.") }
+        } else { throw SetupError("Pilot can't read the setup that is waiting.") }
         // Notes and canvases are in no copy, so none of them can be in a change.
         for change in plan.changes where !kept.speaks(for: change.place, holding: change.before) { throw SetupError("\(SetupFile.name(change.place)) is not in the copy of this Mac's setup") }
 
@@ -201,13 +201,13 @@ public final class SetupApply {
     /// steps may not be written again, so it stays until every step is known to be there or back.
     private func resume(_ begun: KeptCopy? = nil) -> SetupResult {
         guard let data = try? Data(contentsOf: waiting.ledger) else {
-            return .init(end: .partly, how: .open, title: "", why: "The list of steps could not be read now. Pilot tries again when it starts.")
+            return .init(end: .partly, how: .open, title: "", why: "Pilot can't read its list of steps right now. It tries again when it starts.")
         }
         guard var ledger = try? JSONDecoder().decode(Ledger.self, from: data) else {
             // Nobody can go on with it, this start or the next. It is put aside, and what was off stays off.
             let aside = store.setups.appending(path: "Steps that do not read \(UUID().uuidString.prefix(4)).json")
-            guard (try? FileManager.default.moveItem(at: waiting.ledger, to: aside)) != nil else { return .init(end: .partly, how: .open, title: "", why: "The list of steps does not read.") }
-            return stop(.init(end: .partly, how: .open, title: "", why: "The list of steps does not read. The kept copy in Setups holds this Mac's setup."))
+            guard (try? FileManager.default.moveItem(at: waiting.ledger, to: aside)) != nil else { return .init(end: .partly, how: .open, title: "", why: "Pilot can't read its list of steps.") }
+            return stop(.init(end: .partly, how: .open, title: "", why: "Pilot can't read its list of steps. The kept copy in Setups still has the setup of this Mac."))
         }
         ledger.tries += 1
         turnsOn = ledger.result.how == .on
@@ -228,7 +228,7 @@ public final class SetupApply {
                 do {
                     try take(ledger, kept: kept())
                     if ledger.result.how == .open, (try? read(SetupWaiting.self, waiting.file))?.kinds.contains(.notes) == true {
-                        do { try store.leaveNotes(waiting, before: ledger.kept) } catch { ledger.result.left.append("Notes and canvases did not come: open the setup again") }
+                        do { try store.leaveNotes(waiting, before: ledger.kept) } catch { ledger.result.left.append("Your notes and canvases did not come over. Open the setup again") }
                     }
                     return stop(ledger.result)
                 } catch let error where !(error is SetupHalt) { ledger.result.why = error.localizedDescription }
@@ -353,7 +353,7 @@ public final class SetupApply {
         var result = ledger.result
         (result.after, result.counts) = (SetupAfter(), [:])
         result.end = changed.isEmpty && limits.isEmpty ? .unchanged : .partly
-        result.left = changed.map { "\($0) is not as it was: the kept copy holds it" } + limits
+        result.left = changed.map { "\($0) is not as it was before. The kept copy still has it" } + limits
         return stop(result)
     }
 

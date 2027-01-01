@@ -123,7 +123,7 @@ enum RemoveApp {
         await withCheckedContinuation { answer in
             var answered = false
             func say(_ yes: Bool) { if !answered { answered = true; answer.resume(returning: yes) } }
-            let force = MenuEntry(title: "Force quit \(name)", target: .action("install.forceQuit"), detail: "Unsaved work in it is lost")
+            let force = MenuEntry(title: "Force quit \(name)", target: .action("install.forceQuit"), detail: "You lose any unsaved work in it")
             PilotMenu.shared.pick([force, MenuEntry(title: "Cancel", target: .action("install.cancel"))], title: "\(name) didn't quit",
                                   cancelled: { say(false) }) { say($0 == force) }
         }
@@ -189,7 +189,7 @@ final class LeftoversModel {
         }
         ilog.notice("\(self.app, privacy: .public) leftovers: \(chosen.count - failed.count) of \(chosen.count) to the Trash")
         guard !failed.isEmpty else { return "\(app)'s \(chosen.count == 1 ? "leftover is" : "\(chosen.count) leftovers are") in the Trash" }
-        return "\(failed.count) of \(app)'s leftovers did not go to the Trash: " + failed.joined(separator: "; ")
+        return "\(failed.count) of the leftovers of \(app) could not be moved to the Trash: " + failed.joined(separator: "; ")
     }
 }
 
@@ -203,7 +203,7 @@ struct LeftoversView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(model.app)'s leftovers").font(ink.ui(16, .semibold))
-            Text("\(model.app) is in the Trash. Tick what of its files in your Library goes too; everything goes to the Trash.")
+            Text("\(model.app) is in the Trash. It left these files in your Library. Tick the ones you want to move to the Trash too.")
                 .font(ink.ui(12)).foregroundStyle(ink.muted).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

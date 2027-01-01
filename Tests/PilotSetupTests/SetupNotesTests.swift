@@ -112,7 +112,7 @@ import PilotCore
         #expect(bert.apply.run()?.end == .done)
         bert.apply.halt = { [bert] in if $0 == "half notes/anna.md" { bert.write("notes/anna.md", "theirs") } }
         let came = try #require(try bert.apply.addNotes())
-        #expect(bert.text("notes/anna.md") == "theirs" && came.left.contains { $0.hasPrefix("anna.md: did not come") } && !names(came).contains("notes/anna.md"), "\(came)")
+        #expect(bert.text("notes/anna.md") == "theirs" && came.left.contains { $0.hasPrefix("anna.md did not come over") } && !names(came).contains("notes/anna.md"), "\(came)")
         #expect(try stays(bert, change.kept).count == 5)
     }
 
@@ -161,7 +161,7 @@ import PilotCore
         for (place, value) in setup.values {
             guard let (root, path) = place.path, root != .support else { continue }
             let isIn = try here.contains(plain(value.data())), name = (path as NSString).lastPathComponent
-            let isNamed = came.left.contains { $0.contains(name) || $0.contains("Your \(root.rawValue) folder") || $0.contains("Pinned notes") && ["pins.json", ".style.json"].contains(name) }
+            let isNamed = came.left.contains { $0.contains(name) || $0.contains("Your \(root.rawValue) folder") || $0.contains("pinned notes") && ["pins.json", ".style.json"].contains(name) }
             #expect(isIn || isNamed, "\(root.rawValue)/\(name.prefix(20)) is not in and not named: \(came.left)")
         }
         if state == .clockWasAhead { #expect(try stays(mac, change.kept).count == new.count) }

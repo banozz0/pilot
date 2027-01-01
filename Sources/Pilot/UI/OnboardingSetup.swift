@@ -179,32 +179,32 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     /// What it gives; a helper's is its feature's (Q555).
     @MainActor var detail: String {
         switch self {
-        case .tiling: "Pilot's tiler lays your windows out, in workspaces"
-        case .focusFollowsMouse: "the window under the pointer takes focus, no click · ticks Tiling too"
+        case .tiling: "Pilot arranges your windows side by side, in workspaces"
+        case .focusFollowsMouse: "the window under the pointer is ready to type in, without a click · ticks Tiling too"
         case .windowBorder: "a border around the focused window"
-        case .defocus: "blurs and dims every window but the one in front"
+        case .defocus: "blurs and dims every window except the one in front"
         case .dragToMove: "hold Option and drag anywhere in a window to move it"
-        case .swipeWorkspaces: "a three-finger swipe changes workspace"
-        case .shelfPictures: "pictures of the windows on the Window shelf · asks Screen Recording · ticks Tiling too"
+        case .swipeWorkspaces: "swipe with three fingers to go to another workspace"
+        case .shelfPictures: "shows a picture of each window on the Window shelf · asks for Screen Recording · ticks Tiling too"
         case .topBar: "Pilot's bar along the top of each screen, in place of the menu bar"
-        case .dock: "Pilot's dock in place of macOS's"
+        case .dock: "Pilot's dock in place of the macOS one"
         case .notifications: "other apps' notifications as Pilot cards"
         case .brightnessKeys: "the brightness keys change the screen the front window is on"
-        case .launcher: "opens the Pilot menu, to find apps and files and run anything Pilot does · asks Full Disk Access"
-        case .clipboard: "keeps what you copy, to find and paste again"
-        case .imageText: "file search finds your images by the words in them, read on this Mac"
-        case .bookmarks: "your browsers' bookmarks in Hyper+Space · asks Full Disk Access"
-        case .browserHistory: "the pages you visited, in Hyper+Space's search"
-        case .snippets: "type a keyword and Pilot writes out its text"
-        case .dmgInstall: "a downloaded DMG's app goes into Applications and the DMG to the Bin; anything else asks first · asks for Downloads"
-        case .cursorHalo: "a ring on the pointer that hides after 3 s still"
-        case .wallpaperRotation: "steps through your wallpapers on its own"
+        case .launcher: "opens the Pilot menu, where you find apps and files and run anything Pilot can do · asks for Full Disk Access"
+        case .clipboard: "keeps what you copy, so you can find it and paste it again"
+        case .imageText: "finds your images by the words in them, which Pilot reads on this Mac"
+        case .bookmarks: "the bookmarks of your browsers in Hyper+Space · asks for Full Disk Access"
+        case .browserHistory: "the pages you visited show up when you search in Hyper+Space"
+        case .snippets: "type a keyword and Pilot writes the whole text"
+        case .dmgInstall: "puts the app from a downloaded DMG into Applications and the DMG in the Bin, and asks first for anything else · asks for Downloads"
+        case .cursorHalo: "a ring around the pointer that hides after 3 seconds without moving"
+        case .wallpaperRotation: "goes through your wallpapers by itself"
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: SetupFeature.allCases.first { $0.helpers.contains(self) }?.detail ?? ""
         case .notesKey: "the Notes key opens Pilot's quick notes instead of an app"
         case .dictation: "\(OnboardingSetup.speech.size) · \(OnboardingSetup.speech.note)"
-        case .voices: "Kokoro's natural English voices, US and UK, run on this Mac · \(KokoroModel.size)"
-        case .launchAtLogin: "so Pilot is there after a restart"
-        case .command: "lets a terminal or an AI agent read and change Pilot; links ~/.local/bin/pilot"
+        case .voices: "natural English voices from Kokoro, US and UK, that run on this Mac · \(KokoroModel.size)"
+        case .launchAtLogin: "Pilot is there again after a restart"
+        case .command: "lets a terminal or an AI agent read and change Pilot, with a link at ~/.local/bin/pilot"
         }
     }
 
@@ -361,8 +361,8 @@ final class LiveSetupSystem: SetupSystem {
     func linkCommand(_ on: Bool) -> String? {
         let link = CommandLineLink.shared
         if on { link.makeLink() } else { link.removeLink() }
-        if link.state == .noCommand { return "this copy of Pilot carries no pilot command" }
-        return (link.state == .linked) == on ? nil : link.problem ?? "~/.local/bin/pilot belongs to something else"
+        if link.state == .noCommand { return "this copy of Pilot comes without the pilot command" }
+        return (link.state == .linked) == on ? nil : link.problem ?? "~/.local/bin/pilot belongs to something other than Pilot"
     }
 
     var statusPath: String {
@@ -486,8 +486,8 @@ final class OnboardingSetup {
     static let quietLimit: TimeInterval = 30 * 60
     /// The quiet limit's marks (reviewer, T54): not final. `refresh` at launch and as the run's list shows looks again,
     /// so a helper that installed once its password was typed shows done, with its Undo.
-    static let quietReason = "nothing heard for 30 minutes; Pilot looks again when this list shows, or install it from \(AppPlace(.helpers).path)"
-    static let stillReason = "still on this Mac; the Terminal window says why"
+    static let quietReason = "no news for 30 minutes. Pilot looks again when you open this list, or you can install it from \(AppPlace(.helpers).path)"
+    static let stillReason = "still on this Mac. The Terminal window says why"
     static let ledgerKey = "setup.ledger"
     /// Set by Run setup again, cleared by a run's start: the fork shows at the next launch, the record kept (Q848).
     static let againKey = "setup.again"
@@ -807,7 +807,7 @@ final class OnboardingSetup {
     }
 
     /// A helper's failure line names where to try again: onboarding never reruns one (reviewer, T54).
-    private static func retry(_ why: String) -> String { "\(why); install it from \(AppPlace(.helpers).path)" }
+    private static func retry(_ why: String) -> String { "\(why). You can install it from \(AppPlace(.helpers).path)" }
 
     private func isRunning(_ item: SetupItem) -> Bool { if case .running? = ledger[item]?.state { true } else { false } }
 
@@ -824,7 +824,7 @@ final class OnboardingSetup {
     }
 
     /// What Undo asks first: removing Homebrew removes everything installed through it.
-    static let homebrewWarning = "Removing Homebrew also removes every app and tool installed through it, not only Pilot's helpers."
+    static let homebrewWarning = "If you remove Homebrew, every app and tool that you installed with it goes too, not only Pilot's helpers."
 
     /// Puts each back: a helper is removed in Terminal (Homebrew by its own uninstaller, which takes the rest with it), a
     /// key goes back to its pick or Automatic, a file kind to its app, a download is deleted, launch at login goes off,

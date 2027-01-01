@@ -39,12 +39,12 @@ enum ScriptsModule {
                         terminal: (String, String) -> Void = { VisibleTerminal.run($0, title: $1, onSuccess: VisibleRun.waitForReturn) },
                         hud: (String) -> Void = { HUD.tip($0) }) async {
         guard let script = ScriptCommand.named(file, in: folder) else { return hud("No script \(file) in Scripts.") }
-        if script.takesPassword { return hud("\(script.title) takes a password; Pilot does not ask for one yet.") }
+        if script.takesPassword { return hud("\(script.title) asks for a password, and Pilot can't pass one on yet.") }
         let values = arguments ?? []
         if script.lacksArguments(values) { return ask("\(script.title) ") }
         let line = ScriptCommand.line(path: folder.appending(path: file).path, arguments: values)
         if script.mode == .terminal { return terminal(line, script.title) }
-        guard let output = await shell(line) else { return hud("\(script.title) failed; Pilot's log says why.") }
+        guard let output = await shell(line) else { return hud("\(script.title) failed. Pilot's log says why.") }
         guard let line = script.mode == .hud ? ScriptCommand.hudLine(output, title: script.title) : ScriptCommand.lastLine(output) else { return }
         // The tip in the log, so a live check proves it without a screen; its words stay private, a script may print anything.
         dlog.notice("script \(file, privacy: .public): tip \(line, privacy: .private)")

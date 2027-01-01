@@ -163,7 +163,7 @@ final class CollectionsAITests {
         ai.provider = .anthropicAPI
         let failed = await object("ai", ["test"])
         #expect(failed["id"] == .string("anthropicAPI") && failed["ok"] == .bool(false))
-        #expect(failed["problem"] == .string("No Anthropic API key set") && failed["hint"] != nil)
+        #expect(failed["problem"] == .string("You haven't added a key for Anthropic") && failed["hint"] != nil)
         ai.provider = .openAI
         try ai.setKey(Self.secret, for: .openAI)
         let works = await object("ai", ["test"])

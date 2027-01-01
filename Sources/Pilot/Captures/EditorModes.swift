@@ -39,7 +39,7 @@ struct ModeSwitch: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(frame ? "Frame: looks, fills, padding, shadow, corners and ratio  B" : "Mark up: the tools  M")
+        .help(frame ? "Frame, with looks, fills, padding, shadow, corners and ratio  B" : "Mark up, with all the tools  M")
         .accessibilityLabel(title).accessibilityAddTraits(lit ? .isSelected : [])
     }
 }
@@ -184,7 +184,7 @@ struct FrameStrip: View {
         case .blurred:
             ForEach(Backdrop.Blur.allCases.filter { $0 != .off }, id: \.self) { blur in
                 let lit = backdrop.map { $0.fill.picture && $0.blur == blur } ?? false
-                tile(blur.name, lit: lit, help: backdrop?.fill.picture == true ? "Blur the picture: \(blur.name)" : "The capture itself, blurred: \(blur.name)") {
+                tile(blur.name, lit: lit, help: backdrop?.fill.picture == true ? "Blur the picture: \(blur.name)" : "Uses the capture itself as a blurred backdrop: \(blur.name)") {
                     FramePreview(backdrop: blurred(blur, toggling: false), subject: read.thumb, thumbs: library.thumbs)
                 } run: { set(blurred(blur, toggling: true)) }
             }
@@ -201,7 +201,7 @@ struct FrameStrip: View {
     /// saved one (C1, C11).
     @ViewBuilder private var looks: some View {
         let current = library.look(matching: backdrop), every = library.everyCapture, saved = Set(library.presets.map(\.id))
-        tile("None", lit: backdrop == nil, help: "No backdrop: the capture as it is") {
+        tile("None", lit: backdrop == nil, help: "No backdrop, just the capture") {
             FramePreview(backdrop: nil, subject: read.thumb)
         } run: { set(nil) }
         ForEach(library.looks) { look in
@@ -235,7 +235,7 @@ struct FrameStrip: View {
         var b = base
         b.balance = true
         let balanced = b.resolved(edge: read.edge)
-        return tile("Auto balance", lit: backdrop?.balance == true, help: "Auto balance: the padding takes the capture's edge colour") {
+        return tile("Auto balance", lit: backdrop?.balance == true, help: "Auto balance gives the padding the colour of the capture's edge") {
             FramePreview(backdrop: balanced, subject: read.thumb)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "wand.and.stars").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
@@ -329,7 +329,7 @@ struct FrameStrip: View {
                 } else if let every {
                     Button("Stop Framing Every Capture in \(every.name)") { library.setEveryCapture(nil) }
                 } else {
-                    Text("Pick a look to frame every capture in it")
+                    Text("To frame every capture in a look, pick the look first")
                 }
             }
         } label: {
@@ -345,7 +345,7 @@ struct FrameStrip: View {
             .contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("Ratio, size for a place, and the look every capture gets")
+        .help("Pick a ratio, a size for a website or app, and the look that every capture gets")
         .accessibilityLabel("Ratio, \(title)")
     }
 

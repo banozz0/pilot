@@ -47,7 +47,7 @@ struct CaptureHistoryTests {
         var told: [String] = [], images: [CGImage] = []
         let capture = Self.capture(told: { told.append($0) }, delivered: { images.append($0) })
         capture.run(.repeatArea)
-        #expect(told == ["No area captured yet: drag one with Hyper+S first."])
+        #expect(told == ["You haven't captured an area yet. Drag one with Hyper+S first."])
         capture.run(.area)
         await CaptureGrabTests.settle { capture.overlay != nil }
         capture.overlay?.close(.area(CaptureGrabTests.grab, CGRect(x: 10, y: 20, width: 50, height: 30)))

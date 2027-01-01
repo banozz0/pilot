@@ -19,7 +19,7 @@ struct LayerKeyConfirm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Make \(keys.label) the Hyper key?").font(.system(size: 15, weight: .semibold))
-            Text("Caps Lock goes back to Caps Lock and a tap no longer sends Escape. Hyper is \(keys.label) until you change it again on \(AppPlace(.hyperKey).path).")
+            Text("Caps Lock works as Caps Lock again, and tapping it no longer sends Escape. Your Hyper key is \(keys.label) until you change it on \(AppPlace(.hyperKey).path).")
                 .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -67,7 +67,7 @@ final class LayerKeyListener {
 
     static let hint = "Any F key, F1 to F20, a keypad key or right Shift"
     /// What it says while it listens, or said of the last press. Caps Lock is named: while it is Hyper the tap takes it.
-    var note: String? { said ?? (isListening ? "Press the key to use as Hyper. Esc cancels. For Caps Lock, click it." : nil) }
+    var note: String? { said ?? (isListening ? "Press the key you want as Hyper, or Esc to cancel. For Caps Lock, click it instead." : nil) }
     var line: String { note ?? Self.hint }
     var button: String { isListening ? "Cancel" : "Choose your Hyper…" }
 

@@ -66,7 +66,7 @@ struct ExtensionsModuleTests {
         #expect(await shown("ext.demo.go", in: dir, .hud(nil)).hud == ["Say hello ran"])
         #expect(await shown("ext.demo.go", in: dir, .error("No token set")).hud == ["Demo: No token set"])
         #expect(await shown("ext.demo.go", in: dir, .timedOut).hud == ["Say hello took longer than 30 s and was stopped."])
-        #expect(await shown("ext.demo.go", in: dir, .failed("boom")).hud == ["Say hello failed; Pilot's log says why."])
+        #expect(await shown("ext.demo.go", in: dir, .failed("boom")).hud == ["Say hello failed. Pilot's log says why."])
     }
 
     @Test("A command gone from the folder runs nothing and says so; a list command opens its list")

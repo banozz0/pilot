@@ -121,7 +121,7 @@ import PilotCore
         let later = next(bert)
         later.halt = { if $0 == "taken" { throw SetupError("made up") } }
         let result = try #require(later.run())
-        #expect(result.end == .partly && result.left == ["How many copies Pilot keeps: a lower limit would delete what Pilot holds, so it stays"])
+        #expect(result.end == .partly && result.left == ["How many copies Pilot keeps. This stays, because a lower limit would delete things Pilot keeps"])
         #expect(bert.settings.held["clipboard.keepCount"] as? Int == 500_000)
     }
 

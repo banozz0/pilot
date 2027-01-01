@@ -506,7 +506,7 @@ struct NotesScratchInvite: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Write anything.").font(Font(markdown.h1.font)).tracking(markdown.h1.tracking).foregroundStyle(Color(markdown.muted))
                 .frame(height: markdown.h1.line, alignment: .leading).padding(.bottom, 4)
-            Text("The first words become a note of their own; Scratch stays empty for the next one.")
+            Text("What you write becomes its own note, and Scratch stays empty for the next one.")
                 .font(Font(markdown.body)).lineSpacing(markdown.line - markdown.body.pointSize * 1.2).foregroundStyle(Color(markdown.muted))
                 .frame(maxWidth: 460, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             NotesKeyHints(hints: NotesText.scratchKeys).padding(.top, 16)
@@ -612,9 +612,9 @@ enum NotesText {
         return "trashed \(when(note.trashed)) · \(ExtensionsPageView.plural(days, "day")) left"
     }
 
-    static let scratchStays = "Scratch stays on top, empty, and never goes to the Trash"
+    static let scratchStays = "Scratch always stays on top. You can't move it to the Trash"
     /// ⌘P on Scratch: it is never pinned; what is written in it becomes a note ⌘P pins.
-    static let scratchUnpinned = "Scratch stays on top: write in it, then ⌘⇧P pins it as a note"
+    static let scratchUnpinned = "Scratch already stays on top. Write something in it, then press ⌘⇧P to pin that as a note"
 
     /// "1 word", "49 words".
     static func count(_ words: Int) -> String { "\(words) \(words == 1 ? "word" : "words")" }

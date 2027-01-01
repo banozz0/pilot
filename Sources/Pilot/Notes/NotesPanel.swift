@@ -843,7 +843,7 @@ final class NotesPanel {
     /// The menu's Move to Trash on a note (notes round 2): the shared model moves it at once, with Undo's tip, so the
     /// panel and the Notes page drop it too. Scratch never goes.
     func trash(_ id: String) {
-        guard id != NoteStore.scratch else { return HUD.tip("Scratch stays: clear it instead.") }
+        guard id != NoteStore.scratch else { return HUD.tip("You can't delete Scratch. Clear it instead.") }
         let model = currentModel()
         model.reload()
         model.trash(id)

@@ -43,10 +43,10 @@ final class KeyboardLockController {
     /// tap is locked at once, and the lock screen shows on the next turn.
     func lock() {
         guard !isLocked else { return }
-        guard !secureInput() else { return Self.tipLater("A password field has the keyboard, so Pilot can't lock it") }
+        guard !secureInput() else { return Self.tipLater("Pilot can't lock the keyboard while you're in a password field") }
         let now = ProcessInfo.processInfo.systemUptime
         let lock = KeyboardLock(since: now, heldModifiers: CGEventSource.flagsState(.combinedSessionState).rawValue, heldKeys: Self.keysDown())
-        guard tap.lockKeyboard(lock) else { return Self.tipLater("Pilot's keyboard tap is off, so it can't lock the keyboard") }
+        guard tap.lockKeyboard(lock) else { return Self.tipLater("Pilot can't lock the keyboard, because it can't see your keys right now") }
         generation &+= 1
         let generation = generation
         slog.notice("keyboard locked")
@@ -97,7 +97,7 @@ final class KeyboardLockController {
     private func screenshot() {
         let capture = PilotCapture.shared
         guard capture.permitted() else {
-            model?.screenshot = "Screen Recording is off for Pilot: allow it once unlocked"
+            model?.screenshot = "Screen Recording is off for Pilot. Allow it after you unlock"
             return
         }
         model?.screenshot = nil
@@ -106,7 +106,7 @@ final class KeyboardLockController {
         capture.holdAfter = { [weak self] follow in
             if let self, self.isLocked, self.heldCaptures != nil { self.heldCaptures?.append(follow) } else { follow() }
         }
-        capture.run(.fullScreen) { [weak self] in self?.model?.screenshot = "Screenshot taken: it shows once you unlock" }
+        capture.run(.fullScreen) { [weak self] in self?.model?.screenshot = "The screenshot is taken. You see it when you unlock" }
     }
 
     /// The lock screen on every display, made anew when the displays change; with none shown, the lock ends.
@@ -181,11 +181,11 @@ final class KeyboardLockController {
     static func tip(_ end: KeyboardLock.End) -> String? {
         switch end {
         case .escape, .button: nil
-        case .safety: "Keyboard unlocked: 2 minutes are up"
-        case .tapOff: "Keyboard unlocked: Pilot's keyboard tap went off"
-        case .screenLocked: "Keyboard unlocked as the screen locked"
-        case .secureInput: "Keyboard unlocked: a password field took the keyboard"
-        case .noOverlay: "Keyboard unlocked: Pilot could not show its lock screen"
+        case .safety: "The keyboard is unlocked, because 2 minutes are up"
+        case .tapOff: "The keyboard is unlocked, because Pilot can't see your keys right now"
+        case .screenLocked: "The keyboard is unlocked, because the screen locked"
+        case .secureInput: "The keyboard is unlocked, because a password field opened"
+        case .noOverlay: "The keyboard is unlocked, because Pilot could not show its lock screen"
         }
     }
 }

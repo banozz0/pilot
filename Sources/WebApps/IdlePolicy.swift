@@ -25,8 +25,8 @@ public enum IdlePolicy {
     /// The Modes section's line for a setting.
     public static func summary(sleepAfter: Int, mayNotify: Bool) -> String {
         guard let seconds = seconds(sleepAfter: sleepAfter, mayNotify: mayNotify) else {
-            return sleepAfter == 0 ? "Never sleeps" : "Stays awake: the site may send notifications"
+            return sleepAfter == 0 ? "Never sleeps" : "Stays awake, because the site may send notifications"
         }
-        return "Sleep after \(Int(seconds) / 60) min · no badges or alerts while asleep"
+        return "Sleeps after \(Int(seconds) / 60) min, with no badges or alerts while it sleeps"
     }
 }

@@ -83,7 +83,7 @@ final class TalkMarkup: ScreenPausing {
     func toggle() { if isLive { finish() } else { start() } }
 
     private func start() {
-        guard !PilotDictation.shared.isLive else { return HUD.tip("Finish your dictation first, then press again.") }
+        guard !PilotDictation.shared.isLive else { return HUD.tip("Finish your dictation first, then press the key again.") }
         guard let model = SpeechModels.shared.active else {
             return HUD.tip("Download a speech model first, in Voice › Dictation", seconds: 4, action: PilotDictation.openVoice)
         }
@@ -106,7 +106,7 @@ final class TalkMarkup: ScreenPausing {
 
     /// The display he is on, without sound: what he says is written down. Never over a recording of his own.
     private func record(_ display: CGDirectDisplayID, _ store: CaptureSettingsStore, _ take: Take) {
-        guard !Recorder.shared.isActive else { return HUD.tip("You are already recording, so Pilot starts no second recording.", seconds: 4) }
+        guard !Recorder.shared.isActive else { return HUD.tip("You are already recording your screen, so Pilot doesn't start a second recording.", seconds: 4) }
         var settings = store.settings
         (settings.audio, settings.countdown) = (.none, 0)
         Recorder.shared.start(.display(display), settings: settings, folder: store.folder(.recording), talk: take)
@@ -143,7 +143,7 @@ final class TalkMarkup: ScreenPausing {
         if cancelled { overlay.close() } else { overlay.writing() }
         // The model normally loads while he speaks; nothing by now means it is being prepared, which can take minutes.
         slow?.cancel()
-        slow = cancelled ? nil : Watch.after(4) { if !take.answered { HUD.tip("Pilot is still writing down what you said. It follows when it is ready.", seconds: 5) } }
+        slow = cancelled ? nil : Watch.after(4) { if !take.answered { HUD.tip("Pilot is still writing down what you said. It pastes the text when it is ready.", seconds: 5) } }
         Self.log.notice("talk and mark up: \(cancelled ? "cancelled" : "stop", privacy: .public), \(take.entries.count) marks")
     }
 
@@ -163,7 +163,7 @@ final class TalkMarkup: ScreenPausing {
                 if now - take.entries[i].at < .milliseconds(1500) { take.entries[i].heard = take.words }
             }
         case .inputLost:
-            HUD.tip("The microphone went away. Pilot kept what you said and drew.", seconds: 4)
+            HUD.tip("The microphone was disconnected. Pilot kept what you said and drew.", seconds: 4)
             if take === self.take { finish() }
         case .typed(let answer): take.answer = answer
         case .text(let text): deliver(take.answer?.typed ?? PilotDictation.shared.vocabulary.taught.replaced(text), take)
@@ -218,7 +218,7 @@ final class TalkMarkup: ScreenPausing {
     func clicked() {
         guard let take, !take.clickTold else { return }
         take.clickTold = true
-        HUD.tip("Drag to draw. To use your apps, press Click on the toolbar.", seconds: 4)
+        HUD.tip("Drag to draw. To use your apps, pick Click on the toolbar.", seconds: 4)
     }
 
     func undo() {
@@ -239,7 +239,7 @@ final class TalkMarkup: ScreenPausing {
         if page == nil, let png = await Task.detached(priority: .userInitiated, operation: { PilotCapture.png(shot.image, scale: shot.scale) }).value {
             take.pages.append(Page(display: shot.display, size: shot.size, scale: shot.scale, look: shot.look, png: png))
             page = take.pages.count - 1
-            if take.pages.count == Self.mostPictures { HUD.tip("That was the last new picture. Your next marks go on this one.", seconds: 5) }
+            if take.pages.count == Self.mostPictures { HUD.tip("That was the last picture Pilot can add. Your next marks go on this one.", seconds: 5) }
         }
         if let i = take.entries.firstIndex(where: { $0.id == id }) { take.entries[i].page = page }
         if take === self.take { overlay.refresh() }
@@ -293,7 +293,7 @@ final class TalkMarkup: ScreenPausing {
                 })
             } else if !words.isEmpty || !pictures.isEmpty {
                 await paste(words, pictures, take.target)
-            } else if !failed { HUD.tip("Nothing was said or drawn.") }
+            } else if !failed { HUD.tip("You didn't say or draw anything.") }
         }
     }
 

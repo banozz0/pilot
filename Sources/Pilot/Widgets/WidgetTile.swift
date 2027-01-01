@@ -849,7 +849,7 @@ struct WidgetTrustCard: View {
                 Spacer(minLength: 4)
                 Image(systemName: "lock.fill").foregroundStyle(ink.muted).accessibilityLabel("Locked")
             }
-            Text("Locked until you trust it. It asks to:").font(.caption).foregroundStyle(ink.text2)
+            Text("This widget is locked until you trust it. It wants to do this:").font(.caption).foregroundStyle(ink.text2)
             // Every line whole, scrolled when long: the card lists everything the widget asks for (ADR 0016).
             ScrollView(.vertical) { WidgetAskingView(asking: asking, font: .caption2) }
             Spacer(minLength: 0)

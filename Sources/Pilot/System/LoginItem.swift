@@ -29,7 +29,7 @@ final class LoginItem {
     }
 
     struct LoginItemRefused: LocalizedError {
-        var errorDescription: String? { "Only an installed Pilot.app launches at login; this run leaves the login items alone." }
+        var errorDescription: String? { "Only an installed Pilot can open at login. This copy isn't installed, so it changes nothing." }
     }
 
     /// A launch probe (off-until-onboarding T4) shares the bundle id's login item with the installed Pilot: hands off.

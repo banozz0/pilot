@@ -144,7 +144,7 @@ struct PowerError: LocalizedError {
     case "https":
         let (bytes, response) = try await URLSession.shared.bytes(from: url)
         defer { bytes.task.cancel() }  // whatever is left of a refused body is never fetched
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PowerError("\(url.host() ?? "") did not send it") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PowerError("\(url.host() ?? "") did not send the file") }
         guard let data = try await ContentBlocking.capped(bytes, expected: response.expectedContentLength, maxBytes: maxBytes) else { throw tooBig }
         return data
     case "file" where headless:

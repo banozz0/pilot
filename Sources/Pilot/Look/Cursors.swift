@@ -552,9 +552,9 @@ enum CursorEngine {
     /// `com.apple.coregraphics.*` name the backup does not hold keeps macOS's cursor. Returns the page's line.
     static func apply(_ set: CursorSetID, colours: CursorColours, theme: String, custom: CursorCustom? = nil, resolved: PilotTheme? = nil,
                       size: CursorSize = .small, system: (any CursorSystem)?, place: CursorPlace, folder: URL? = CursorCatalogue.folder) -> String {
-        guard let system else { return "This macOS lacks the private calls Pilot needs to draw the cursor, so macOS keeps its own." }
+        guard let system else { return "Pilot can't draw the cursor on this version of macOS, so you keep the macOS cursor." }
         guard let folder, let catalogue = CursorCatalogue.load(folder), let art = catalogue.sets[set.rawValue] else {
-            return "The cursor shapes are missing from Pilot's Resources."
+            return "The cursor shapes are missing from this copy of Pilot."
         }
         let held: Set<String>
         do { held = try backUp(system, place: place).held } catch { return error.line }
@@ -600,9 +600,9 @@ enum CursorEngine {
         }
         system.dockOverride(true)
         cursorlog.notice("cursor: \(set.rawValue, privacy: .public) at \(Double(k))x applied, \(confirmed) of \(names) names confirmed, \(kept) kept macOS's")
-        let keptLine = kept == 0 ? "" : " \(kept) stay macOS's: Pilot could not back them up first."
+        let keptLine = kept == 0 ? "" : " \(kept) of them stay as macOS draws them, because Pilot could not back them up first."
         return arrow ? "\(set.title) is on: \(confirmed) of \(names) cursor names confirmed.\(keptLine)"
-            : "\(set.title) went in, but macOS did not confirm the arrow.\(keptLine) Turn Pilot draws it off to bring macOS's back."
+            : "\(set.title) is set, but macOS did not confirm the arrow.\(keptLine) Turn off Pilot draws it to go back to the macOS cursor."
     }
 
     /// The backup `apply` registers against. While Pilot's art is registered in this boot session nothing new can be
@@ -616,11 +616,11 @@ enum CursorEngine {
         let taken = CursorBackup(build: place.build, cursors: names.compactMap { name in system.read(name).flatMap { CursorBackup.Cursor(name, $0) } })
         guard !taken.cursors.isEmpty else {
             cursorlog.error("cursor: macOS gave none of its \(names.count) cursors to back up, nothing applied")
-            throw BackupFailure(line: "macOS would not hand over its own cursors to back up, so Pilot changed nothing.")
+            throw BackupFailure(line: "Pilot could not back up the macOS cursors first, so it changed nothing.")
         }
         do { try taken.save(place.backupURL) } catch {
             cursorlog.error("cursor: backup failed, nothing applied: \(String(describing: error), privacy: .public)")
-            throw BackupFailure(line: "Pilot could not save macOS's cursors first, so it changed nothing.")
+            throw BackupFailure(line: "Pilot could not save a backup of the macOS cursors first, so it changed nothing.")
         }
         cursorlog.notice("cursor: backed up \(taken.cursors.count) of macOS's \(names.count) cursors")
         return taken
@@ -632,7 +632,7 @@ enum CursorEngine {
     /// numbered names removed, then CoreCursor's own reset and the Dock override off. The stamp clears only when every
     /// backed-up cursor went back, so a later backup never saves Pilot's art as macOS's.
     static func restore(system: (any CursorSystem)?, place: CursorPlace) -> String {
-        guard let system else { return "This macOS lacks the private calls, so Pilot changed nothing. A restart brings macOS's cursor back." }
+        guard let system else { return "Pilot can't change the cursor on this version of macOS, so it changed nothing. Restart your Mac to get the macOS cursor back." }
         let applied = place.applied
         // Nothing of Pilot's is registered in this boot: only the harmless resets, never the backup over macOS's own.
         let backup = applied ? CursorBackup.load(place.backupURL, build: place.build) : nil
@@ -642,10 +642,10 @@ enum CursorEngine {
         let unregistered = system.resetCoreCursors()
         system.dockOverride(false)
         cursorlog.notice("cursor: restored \(back) of \(restorable.count) from the backup, CoreCursorUnregisterAll \(unregistered)")
-        if !applied { return "macOS's cursor is on." }
-        guard backup != nil else { return "macOS's cursor is back, but its backup is gone: a restart brings back its arrow and I-beam." }
+        if !applied { return "You have the macOS cursor." }
+        guard backup != nil else { return "The macOS cursor is back, but its backup is gone. Restart your Mac to get its arrow and text cursor back." }
         guard let backup, back == backup.cursors.count else {
-            return "\(back) of macOS's \(backup?.cursors.count ?? 0) backed-up cursors came back. A restart brings back the rest."
+            return "\(back) of the \(backup?.cursors.count ?? 0) macOS cursors came back. Restart your Mac to get the rest back."
         }
         place.stamp(false)
         return "macOS's cursor is back."

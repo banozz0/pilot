@@ -271,11 +271,11 @@ public enum Activity {
     public static func refusal(_ row: Row, force: Bool) -> String? {
         if case .none(let reason) = row.rights {
             return switch reason {
-            case .pilot: "That is Pilot itself; quit it from its menu bar menu"
-            case .macOS: "macOS needs \(row.name); Pilot never quits it"
-            case .system: "\(row.name) is the system's or another user's; Pilot cannot quit it"
+            case .pilot: "That is Pilot itself. Quit it from its menu in the menu bar"
+            case .macOS: "macOS needs \(row.name), so Pilot never quits it"
+            case .system: "\(row.name) belongs to macOS or another user, so Pilot can't quit it"
             }
         }
-        return force && !row.rights.canForce ? "macOS starts \(row.name) again, so Pilot never forces it; Return asks it to quit" : nil
+        return force && !row.rights.canForce ? "macOS starts \(row.name) again, so Pilot never forces it. Press Return to ask it to quit" : nil
     }
 }

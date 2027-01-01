@@ -234,7 +234,7 @@ final class MicrophoneGrant {
     static let noInputTip = "No microphone connected"
 
     /// The tip for a take the grant stops, with the pane one click away.
-    static let offTip = "Not listening: Microphone is off for Pilot"
+    static let offTip = "Pilot can't listen, because Microphone is off for it"
     static let open = HUD.TipAction(title: "Open") { openSettings() }
 
     static func hasInput() -> Bool {
@@ -939,8 +939,8 @@ final class PilotDictation {
 
     /// Put back what I said: the last take in his own words, in its place.
     func putBackSaid() async {
-        guard let take = last.current else { return tell("There is no last take to put back", 3, nil) }
-        guard take.text != take.said else { return tell("Your last take already reads the way you said it", 3, nil) }
+        guard let take = last.current else { return tell("You haven't dictated anything to put back yet", 3, nil) }
+        guard take.text != take.said else { return tell("Your last dictation is already in your own words", 3, nil) }
         let outcome = await last.change(to: take.said, take: take.id)
         guard outcome == .sent else { return tellChanged(outcome, to: take.said) }
         copy(take.said)
@@ -950,7 +950,7 @@ final class PilotDictation {
     /// Paste last take: the take he said last once more, as it was typed.
     func pasteLast() {
         if let take = last.current, !take.text.isEmpty { type(take.text, said: take.said, hasClipboard: take.hasClipboard); return }
-        guard let take = takes.takes.first(where: { !($0.typed ?? $0.text).isEmpty }) else { return tell("There is no take to paste yet", 3, nil) }
+        guard let take = takes.takes.first(where: { !($0.typed ?? $0.text).isEmpty }) else { return tell("You haven't dictated anything to paste yet", 3, nil) }
         let said = vocabulary.taught.replaced(take.text)
         type(take.typed ?? said, said: said)
     }
@@ -979,7 +979,7 @@ final class PilotDictation {
             whisperLog.notice("pilot dictation: last take still written down (\(take.loaded ? "model loaded" : "model loading", privacy: .public), \(take.ms(since: take.stopped)) ms after its stop), it goes on in the background")
             detach()
             guard start() else { show.ended(); return false }
-            tell("Listening. Your last take is typed once it is written down", 3, nil)
+            tell("Listening. Your last words are typed as soon as they are ready", 3, nil)
             return true
         }
         return start()
@@ -1058,7 +1058,7 @@ final class PilotDictation {
     /// Up until the take is written down.
     private func tellWaiting() {
         waitingTip = true
-        tell("\(modelName) is still getting ready, which can take minutes. Your recording is safe, and your words follow.", .infinity, nil)
+        tell("\(modelName) is still getting ready, which can take a few minutes. Your recording is safe, and your words will follow.", .infinity, nil)
     }
 
     private var modelName: String { models.active?.choice.name ?? "The speech model" }
@@ -1074,19 +1074,19 @@ final class PilotDictation {
             take.byMacOS = false
             guard take === current else { return }
             if state == .writing { return tellWaiting() }
-            tell("Listening. \(modelName) is getting ready, which can take minutes. Your words follow.", 5, nil)
+            tell("Listening. \(modelName) is getting ready, which can take a few minutes. Your words will follow.", 5, nil)
         case .byMacOS: take.byMacOS = true
         case .standIn(let language):
             whisperLog.notice("pilot dictation: model not ready \(take.ms(since: take.started)) ms after the start, macOS writes this take down")
             // The next take has the model back.
             models.active?.prepareInBackground()
             guard take === current else { return }
-            tell("\(state == .writing ? "" : "Listening. ")\(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)).", 5, nil)
+            tell("\(state == .writing ? "" : "Listening. ")\(modelName) is still getting ready, so macOS writes down your words this time, in \(Translate.name(language)).", 5, nil)
         case .loaded:
             take.loaded = true
             whisperLog.notice("pilot dictation: model loaded \(take.ms(since: take.started)) ms after the start")
         case .inputLost:
-            tell("The microphone went away: writing down what you said", 3, nil)
+            tell("The microphone was disconnected. Pilot is writing down what you said so far", 3, nil)
             stop()
         case .levels(let levels): show.levels(levels)
         // Replacements once, on the helper's own words: Undo's words come back through deliver already replaced.
@@ -1131,7 +1131,7 @@ final class PilotDictation {
         take.run = nil
         whisperLog.notice("pilot dictation: helper ended \(status), \(take.ms(since: take.stopped)) ms after the stop\(take === self.current ? "" : ", in the background", privacy: .public)")
         if !take.answered, !take.cancelled, status != 0 {
-            tell("Dictation stopped: the speech helper quit (exit \(status)). Press again to dictate.", 4, nil)
+            tell("Dictation stopped because its helper quit (exit \(status)). Press again to dictate.", 4, nil)
         }
         if status != 0 { soundBack() }
         if take.quiets { (take.quiets, soundHolds) = (false, soundHolds - 1) }
@@ -1227,7 +1227,7 @@ final class PilotDictation {
         }
         takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
         whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
-        tell(writer.map { "\($0) wrote down a take. Find it in Voice › More" } ?? "A take Pilot could not type is in Voice › More",
+        tell(writer.map { "\($0) has written down what you said. Find it in Voice › More" } ?? "Pilot could not type what you said. Find it in Voice › More",
              5, Self.openTakes)
     }
 
@@ -1269,12 +1269,12 @@ final class PilotDictation {
     /// What a change to the last take came to. `instead`: what a refusal offers, for a command he said.
     func tellChanged(_ outcome: DictationLastTake.Outcome, to text: String, instead: HUD.TipAction? = nil) {
         switch outcome {
-        case .changed: tell(text.isEmpty ? "Your last take is gone" : "Your last take is changed", 6, HUD.TipAction(title: "Undo") { [weak self] in
+        case .changed: tell(text.isEmpty ? "Your last dictation is removed" : "Your last dictation is changed", 6, HUD.TipAction(title: "Undo") { [weak self] in
             Task { await self?.undo() }
         })
-        case .copied(let why) where text.isEmpty: tell("Nothing was taken back: \(why.rawValue)", 8, instead)
-        case .copied(let why): tell("Copied, not typed: \(why.rawValue). Press ⌘V to paste it.", 8, instead)
-        case .password: tell("Nothing was changed: a password field has the keyboard", 4, nil)
+        case .copied(let why) where text.isEmpty: tell("Nothing was taken back, because \(why.rawValue)", 8, instead)
+        case .copied(let why): tell("Copied instead, because \(why.rawValue). Press ⌘V to paste it.", 8, instead)
+        case .password: tell("Nothing was changed, because you're in a password field", 4, nil)
         case .sent: break
         }
     }
@@ -1321,7 +1321,7 @@ final class PilotDictation {
         }
     }
 
-    private func tellSecure() { tell("Not typed: a password field has the keyboard", 3, nil) }
+    private func tellSecure() { tell("Nothing was typed, because you're in a password field", 3, nil) }
 
     /// `text` into the app in front, which must be `target` when that is known; else copied. `stays`: Copy to clipboard may
     /// leave it on the clipboard. False when it was not typed.
@@ -1331,7 +1331,7 @@ final class PilotDictation {
         let front = frontApp()
         if let target, front != target {
             copy(text)
-            tell("Dictation copied: the app you spoke to is no longer in front", 4, nil)
+            tell("Your words are copied, because you switched to another app", 4, nil)
             return false
         }
         let spaced = cleansUp && last.wantsSpace(before: text, into: front) ? " " + text : text, keeps = copiesText && stays

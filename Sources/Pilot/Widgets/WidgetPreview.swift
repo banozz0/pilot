@@ -45,13 +45,13 @@ final class WidgetPreviews {
         if WidgetAsks.runsOnShow(widget), !store.trust(of: widget).runs { model.locked = widget; return model }
         if widget.draw == .html {
             model.message = ReadyWidgets.isDesk(widget) && drawsUnplaced(widget) ? "Drawing its preview…"
-                : "Its page draws once it is on the desktop."
+                : "You see its page when it is on the desktop."
             return model
         }
         if widget.id == ReadyWidgets.folder { model.folder = WidgetFolder.sample() }
         switch widget.data {
-        case .command: model.message = "It shows what its command prints, once it is on the desktop."
-        case .extensionPage(let id): model.message = "It shows extension \(id)'s page, once it is on the desktop."
+        case .command: model.message = "It shows what its command prints when it is on the desktop."
+        case .extensionPage(let id): model.message = "It shows the page of extension \(id) when it is on the desktop."
         case .markets: WidgetMarkets.preview(model, values: defaults(widget))
         case .none where model.grid.isEmpty && model.tiles.isEmpty: model.message = widget.description
         default: break

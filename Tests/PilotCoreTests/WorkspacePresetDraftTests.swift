@@ -35,7 +35,7 @@ struct WorkspacePresetDraftTests {
         draft.setPercent(25, at: 1)
         draft.setPercent(15, at: 2)
         #expect(draft.total == 90)
-        #expect(draft.problem == "Sizes add up to 90 %, not 100 %" && draft.preset == nil)
+        #expect(draft.problem == "The sizes add up to 90 %, and they need to add up to 100 %" && draft.preset == nil)
         draft.setPercent(25, at: 2)
         #expect(draft.problem == nil)
         #expect(draft.preset == WorkspacePreset(name: "Workspace 2", apps: [

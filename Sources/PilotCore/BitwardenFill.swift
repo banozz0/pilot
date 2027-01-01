@@ -39,7 +39,7 @@ public enum BitwardenFill {
         public let username: String
     }
 
-    public static let locked = "Bitwarden CLI is locked"
+    public static let locked = "Bitwarden's command line tool is locked"
 
     /// Whether to type nothing: the focused element, by its Accessibility role, is a password field, so the username would
     /// go into it and the password into whatever Tab reaches, a field that shows it perhaps. macOS's secure input names no
@@ -111,25 +111,25 @@ public enum BitwardenFill {
             guard !running else { return }
             running = true
             defer { running = false }
-            guard let host = await frontURL()?.host?.lowercased(), !host.isEmpty else { return say("No web address in front") }
+            guard let host = await frontURL()?.host?.lowercased(), !host.isEmpty else { return say("The window in front has no web address") }
             var status: Status
             do { status = try await vault.currentStatus() } catch {
                 log("fill: bw status failed (\(Swift.type(of: error)))")
-                return say("Bitwarden CLI did not answer")
+                return say("Bitwarden's command line tool did not answer")
             }
             if status == .locked, await vault.unlock() { status = .unlocked }
             switch status {
             case .locked: log("fill: locked"); return say(BitwardenFill.locked)
-            case .loggedOut: log("fill: logged out"); return say("Bitwarden CLI is not logged in: run bw login in a terminal first")
+            case .loggedOut: log("fill: logged out"); return say("Bitwarden's command line tool is not logged in. Run bw login in a terminal first")
             case .unlocked: break
             }
             let found: [Login]
             do { found = BitwardenFill.matches(try await vault.logins(for: host), host: host) } catch {
                 log("fill: bw list failed (\(Swift.type(of: error)))")
-                return say("Bitwarden CLI could not list logins")
+                return say("Bitwarden's command line tool could not list your logins")
             }
             log("fill: \(found.count) logins for \(host)")
-            guard !found.isEmpty else { return say("No Bitwarden login for \(host)") }
+            guard !found.isEmpty else { return say("Bitwarden has no login for \(host)") }
             var chosen = found[0]
             if found.count > 1 {
                 guard let id = await pick(found.map { Choice(id: $0.id, name: $0.name, username: $0.username) }),
@@ -137,7 +137,7 @@ public enum BitwardenFill {
                 chosen = picked
             }
             type(chosen.username, chosen.password)
-            say("Filled the login for \(host)")
+            say("Your login for \(host) is filled in")
         }
     }
 }

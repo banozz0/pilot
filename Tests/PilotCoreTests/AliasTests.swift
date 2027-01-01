@@ -109,7 +109,7 @@ struct AliasTests {
         #expect(aliases.alias(for: picker) == "wp")
         #expect(aliases.set("Wp", for: safari, title: "Safari") != nil)
         #expect(aliases.set("w p", for: safari, title: "Safari") != nil)
-        #expect(aliases.set("wp", for: safari, title: "Safari") == "wp is Web app picker's alias; pick another.")
+        #expect(aliases.set("wp", for: safari, title: "Safari") == "wp is already the alias of Web app picker. Pick another.")
         #expect(aliases.set("web2", for: picker, title: "Web app picker") == nil)
         #expect(aliases.all.map(\.alias) == ["web2"])
         #expect(aliases.key(for: "wp") == nil)

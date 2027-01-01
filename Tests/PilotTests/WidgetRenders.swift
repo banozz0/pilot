@@ -638,7 +638,7 @@ struct WidgetRenders {
                     let fresh = shownSizes.map { tile(.init(calendar: calendar), $0.1) }
                     let failing = [tile(.init(calendar: old, problem: .loggedOut), .init(width: 380, height: 165)), tile(.init(problem: .missing), .init(width: 260, height: 160)),
                                    tile(.init(problem: .noUser("nobody-x")), .init(width: 170, height: 170)), tile(.init(problem: .loggedOut), .init(width: 340, height: 70)),
-                                   tile(.init(note: "Read by gh once placed"), .init(width: 380, height: 165))]
+                                   tile(.init(note: "Shows when it is on the desktop"), .init(width: 380, height: 165))]
                     let ink = look.theme.dark ? Color.white : Color.black
                     let row = VStack(alignment: .leading, spacing: 10) {
                         Text("\(look.theme.name) · \(style.title) · \(glass ? "Glass" : "Solid")   (Large, Wide, Square, Strip; then a kept read beside a failure, gh missing, no such user, logged out, the preview)")
@@ -839,7 +839,7 @@ struct WidgetRenders {
         // No Markets extension in the moved home: the tile says what to install, and nothing ran.
         let missing = MarketsBoard(symbols: WidgetMarkets.symbols(.array([.string("pair:FX:EURUSD")])), range: .day)
         await WidgetMarkets.draw(missing)
-        #expect(missing.message?.hasPrefix("Install Markets") == true, "\(missing.message ?? "nothing")")
+        #expect(missing.message?.hasPrefix("This widget gets its prices from Markets") == true, "\(missing.message ?? "nothing")")
         let one = ["stock:NASDAQ:AAPL"]
         let boards: [(String, MarketsBoard)] = [("One symbol, 1D", Self.board(one)), ("One symbol, 1M", Self.board(["pair:BITSTAMP:BTCUSD"], range: .month)),
                                                 ("One symbol, 1M, no free history", Self.board(["pair:SP:SPX"], range: .month)),

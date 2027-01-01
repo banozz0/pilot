@@ -104,7 +104,7 @@ struct SelectionBoxView: View {
         HStack(spacing: 8) {
             action("Replace", key: "⌘↩", primary: true, run: replace)
             action("Copy", run: copy)
-            action("Re-prompt", run: reprompt).help("Puts the instruction back in the input to edit and run again")
+            action("Re-prompt", run: reprompt).help("Puts your instruction back in the box, so you can change it and run it again")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(height: 48)

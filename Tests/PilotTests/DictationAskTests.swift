@@ -114,14 +114,14 @@ struct DictationAskTests {
         Self.ai(copied, .success("Friday."), notice: notice) { copied.front = 8 }
         try Self.take(copied, Self.shorter)
         await Self.until { copied.pilot.state == .idle }
-        #expect(copied.copied == ["Friday."] && copied.tips == ["\(notice.line) Dictation copied: the app you spoke to is no longer in front"])
+        #expect(copied.copied == ["Friday."] && copied.tips == ["\(notice.line) Your words are copied, because you switched to another app"])
 
         let long = try Rig().onDisk()
         Self.ai(long, .success("Fix it.\n\nContext:\n- It crashes."), notice: notice)
         try await Self.typed(long, shares: false)
         try Self.take(long, Self.onLast)
         await Self.until { !long.tips.isEmpty }
-        #expect(long.last.copied.count == 1 && long.tips.last?.hasPrefix("\(notice.line) Copied, not typed") == true, "\(long.tips)")
+        #expect(long.last.copied.count == 1 && long.tips.last?.hasPrefix("\(notice.line) Copied instead") == true, "\(long.tips)")
     }
 
     @Test("A take whose audio waits for the model, macOS having written it down, gets its turn once the AI is done or stopped")
@@ -192,7 +192,7 @@ struct DictationAskTests {
         let elsewhere = try Rig().onDisk()
         try Self.take(elsewhere, Self.shorter) { elsewhere.front = 8 }
         #expect(elsewhere.copied == ["Move it to Friday, the hall is taken."] && elsewhere.pasted.isEmpty)
-        #expect(elsewhere.tips == ["\(DictationAsk.noAI). Dictation copied: the app you spoke to is no longer in front"])
+        #expect(elsewhere.tips == ["\(DictationAsk.noAI). Your words are copied, because you switched to another app"])
 
         let off = try Rig().onDisk()
         #expect(off.pilot.asksAI)

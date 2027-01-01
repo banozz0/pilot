@@ -58,14 +58,14 @@ extension MenuBranch {
     private static let looks: [MenuBranch: (symbol: String, colour: Int, hint: String)] = [
         .apps: ("square.grid.2x2", 0, "open any app"), .learn: ("book", 1, "every bind"),
         .trigger: ("bolt", 2, "captures, media, timer"), .install: ("arrow.down.circle", 3, "apps, fonts, web apps"),
-        .remove: ("trash", 5, "apps you added"), .update: ("arrow.clockwise", 4, "what can upgrade"),
+        .remove: ("trash", 5, "apps you added"), .update: ("arrow.clockwise", 4, "what can be updated"),
         .clean: ("sparkles", 2, "caches, with a preview"), .system: ("power", 5, "lock, sleep, Wi-Fi"),
         .extensions: ("puzzlepiece.extension", 3, "yours, and the catalogue"), .keybindings: ("command", 1, ""), .capture: ("camera.viewfinder", 2, ""),
         .homebrew: ("text.magnifyingglass", 3, ""), .translate: ("character.bubble", 3, ""), .define: ("character.book.closed", 3, ""), .reminders: ("bell", 4, ""),
         .snippets: ("text.quote", 1, ""),
         .notes: ("note.text", 1, ""), .canvases: ("scribble.variable", 2, ""), .qr: ("qrcode", 0, ""),
         .stickers: ("face.smiling", 2, ""), .emoji: ("face.smiling", 2, ""),
-        .activity: ("gauge.with.dots.needle.67percent", 5, "what runs, quit it"),
+        .activity: ("gauge.with.dots.needle.67percent", 5, "see what runs and quit it"),
         .bookmarks: ("bookmark", 3, "by browser"), .history: ("clock.arrow.circlepath", 4, "pages you visited"),
         .about: ("info.circle", 0, "this Mac and Pilot"),
     ]

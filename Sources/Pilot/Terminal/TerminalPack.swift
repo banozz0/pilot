@@ -38,10 +38,10 @@ enum TerminalPack {
         init(_ message: String) { self.message = message }
         var description: String { message }
 
-        static let unsigned = Failure("This Pilot is not signed with a certificate, so it loads no terminal pack")
-        static let offline = Failure("No connection: the terminal downloads when you're online")
-        static let oversized = Failure("The terminal download ran past its pinned size; Pilot stopped it")
-        static let short = Failure("The terminal file is shorter than its pinned size; Pilot refuses it")
+        static let unsigned = Failure("This copy of Pilot is not signed, so it can't open the terminal")
+        static let offline = Failure("You're offline. Try again when you're online, and the terminal downloads")
+        static let oversized = Failure("The terminal download is bigger than it should be, so Pilot stopped it")
+        static let short = Failure("The terminal file is smaller than it should be, so Pilot won't open it")
     }
 
     static let identifier = "dev.banozz.pilot.terminal"
@@ -104,20 +104,20 @@ enum TerminalPack {
     static func verify(_ dylib: URL, sha256: String, requirement: String) throws {
         let path = dylib.path(percentEncoded: false)
         guard isPlainFile(dylib), isPlainDirectory(dylib.deletingLastPathComponent()) else {
-            throw Failure("The terminal pack is not a plain file; Pilot refuses it")
+            throw Failure("The terminal is not an ordinary file, so Pilot won't open it")
         }
-        guard !isQuarantined(dylib) else { throw Failure("The terminal pack is quarantined; Pilot loads only the pack it fetched and checked") }
-        guard try hash(path) == sha256 else { throw Failure("The terminal pack does not match this Pilot's pin; Pilot refuses it") }
+        guard !isQuarantined(dylib) else { throw Failure("The terminal did not come from Pilot's own download, so Pilot won't open it") }
+        guard try hash(path) == sha256 else { throw Failure("The terminal is not the version this Pilot expects, so Pilot won't open it") }
         var code: SecStaticCode?
         var wanted: SecRequirement?
         guard SecStaticCodeCreateWithPath(dylib as CFURL, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(requirement as CFString, [], &wanted) == errSecSuccess, let wanted else {
-            throw Failure("The terminal pack's signature cannot be read")
+            throw Failure("Pilot can't read the signature of the terminal")
         }
         let status = SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures), wanted)
         guard status == errSecSuccess else {
             let why = SecCopyErrorMessageString(status, nil) as String? ?? "status \(status)"
-            throw Failure("The terminal pack is not signed as Pilot is (\(why)); Pilot refuses it")
+            throw Failure("The terminal is not signed by the maker of Pilot (\(why)), so Pilot won't open it")
         }
     }
 
@@ -126,7 +126,7 @@ enum TerminalPack {
     static func load(_ dylib: URL, sha256: String, requirement: String) throws -> GhosttyAPI {
         try verify(dylib, sha256: sha256, requirement: requirement)
         guard let handle = dlopen(dylib.path(percentEncoded: false), RTLD_NOW | RTLD_LOCAL) else {
-            throw Failure("The terminal pack did not load: \(dlerror().map { String(cString: $0) } ?? "no reason given")")
+            throw Failure("The terminal could not be opened: \(dlerror().map { String(cString: $0) } ?? "no reason given")")
         }
         return try GhosttyAPI(handle: handle)
     }
@@ -140,20 +140,20 @@ enum TerminalPack {
         if PilotFolder.refuses(folder, "the terminal's install") { throw Failure(PilotFolder.mainAppsOnly) }
         let size = (try? FileManager.default.attributesOfItem(atPath: zip.path(percentEncoded: false))[.size] as? Int) ?? -1
         guard size == pin.bytes, try hash(zip.path(percentEncoded: false)) == pin.sha256 else {
-            throw Failure("The terminal download did not match its checksum")
+            throw Failure("The terminal download is not the file Pilot expected")
         }
         // Pilot's own downloads carry no quarantine flag (no LSFileQuarantineEnabled); one is cleared only now, past the pin.
         removexattr(zip.path(percentEncoded: false), quarantine, XATTR_NOFOLLOW)
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard isPlainDirectory(folder) else { throw Failure("Pilot's Terminal folder is not a plain folder; Pilot refuses it") }
+        guard isPlainDirectory(folder) else { throw Failure("The Terminal folder inside Pilot's folder is not an ordinary folder, so Pilot won't use it") }
         let stage = folder.appending(path: ".staging-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? fm.removeItem(at: stage) }
         _ = try await ChildProcess.run("/usr/bin/ditto", ["-x", "-k", "--noqtn", zip.path(percentEncoded: false), stage.path(percentEncoded: false)],
                                        timeout: .seconds(60))
         let staged = stage.appending(path: dylibName)
         guard try fm.contentsOfDirectory(atPath: stage.path(percentEncoded: false)) == [dylibName] else {
-            throw Failure("The terminal download holds something other than its pack")
+            throw Failure("The terminal download contains something that doesn't belong there")
         }
         // ditto --noqtn carries no quarantine flag over; verify refuses one all the same.
         try verify(staged, sha256: pin.dylibSHA256, requirement: requirement)
@@ -164,7 +164,7 @@ enum TerminalPack {
             if (try? verify(target, sha256: pin.dylibSHA256, requirement: requirement)) != nil { return target }
             try? fm.removeItem(at: place)
             guard rename(stage.path(percentEncoded: false), place.path(percentEncoded: false)) == 0 else {
-                throw Failure("The terminal pack could not be put in place: \(String(cString: strerror(errno)))")
+                throw Failure("The terminal could not be installed: \(String(cString: strerror(errno)))")
             }
         }
         return target
@@ -269,7 +269,7 @@ enum TerminalPack {
                 done?.resume(throwing: oversized ? Failure.oversized : code == .cancelled ? CancellationError()
                     : offline.contains(code) ? Failure.offline : Failure(error.localizedDescription))
             } else {
-                done?.resume(with: moved ?? .failure(Failure("The terminal download ended empty")))
+                done?.resume(with: moved ?? .failure(Failure("The terminal download was empty")))
             }
             done = nil
         }
@@ -280,7 +280,7 @@ enum TerminalPack {
     /// SHA-256 in hex, read through a descriptor that follows no link.
     static func hash(_ path: String) throws -> String {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw Failure("The terminal pack cannot be read: \(String(cString: strerror(errno)))") }
+        guard fd >= 0 else { throw Failure("Pilot can't read the terminal: \(String(cString: strerror(errno)))") }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var sha = SHA256()
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty { sha.update(data: chunk) }

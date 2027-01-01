@@ -32,7 +32,7 @@ struct KeyboardLockView: View {
                 HStack(spacing: 8) {
                     Button("Unlock", action: unlock).buttonStyle(PilotButtonStyle(primary: true)).allowsWindowActivationEvents(true)
                     Button(action: screenshot) { Label("Screenshot", systemImage: "camera") }.buttonStyle(PilotButtonStyle())
-                        .help("Save a still of this screen; the keyboard stays locked").allowsWindowActivationEvents(true)
+                        .help("Save a picture of this screen. The keyboard stays locked.").allowsWindowActivationEvents(true)
                 }
                 if let note = model.screenshot {
                     Text(note).styleText(\.caption).foregroundStyle(style.color(\.text3))

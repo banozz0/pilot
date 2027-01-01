@@ -85,7 +85,7 @@ enum WallpaperSwitch {
                 guard let pick else {
                     // One short line, never every path (wallpaper-paths: three raw paths filled Sven's screen).
                     let name = urls.count == 1 ? WallpaperSettings.chipName(urls[0].path) : "the \(urls.count) picked sources"
-                    if !quiet { HUD.tip("No wallpapers in \(name) · Desktop › Wallpapers") }
+                    if !quiet { HUD.tip("There are no wallpapers in \(name). Pick others in Desktop › Wallpapers") }
                     return
                 }
                 guard displays.map(settings.urls(for:)) == lists,
@@ -127,14 +127,14 @@ enum WallpaperSwitch {
     /// owns a screen keeps owning it and the next cycle steps on from the pick. While the workspace shown on a screen cycles
     /// its own folders, also as that workspace's image. `chosen`: ThemeCoordinator.cycleWallpaper's.
     private static func assign(_ url: URL, to screens: [NSScreen], chosen: Bool, settings: WallpaperSettings, how: String) {
-        guard !screens.isEmpty else { return HUD.tip("No screen to set the wallpaper on") }
+        guard !screens.isEmpty else { return HUD.tip("There is no screen to put the wallpaper on") }
         enqueue {
             for screen in screens {
                 let display = DisplayIdentity.uuid(of: screen), current = current(on: screen)
                 guard WallpaperCycle.moves(to: url, from: current) else { continue }
                 guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path, chosen: chosen,
                                                       show: { show(url, on: screen, replacing: current, quiet: false) }) else {
-                    return HUD.tip("\(url.deletingPathExtension().lastPathComponent) was not set")
+                    return HUD.tip("\(url.deletingPathExtension().lastPathComponent) could not be set as your wallpaper")
                 }
                 picked(url, on: screen, workspace: display.flatMap(settings.ownWorkspace(on:)), settings: settings, how: how, screens: screens.count)
             }

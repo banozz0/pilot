@@ -147,7 +147,7 @@ struct OverlayFooter: View {
                     Spacer(minLength: 16)
                     if let edit {
                         AccentLink(title: "Edit what shows", action: edit).allowsWindowActivationEvents(true)
-                            .help("Binds › Overlay: pick the binds holding Hyper shows")
+                            .help("Opens Binds › Overlay, where you pick which binds show while you hold Hyper")
                     }
                 }
                 .lineLimit(1)

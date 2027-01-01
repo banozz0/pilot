@@ -43,12 +43,12 @@ struct WidgetSpec: Equatable {
         var files: [String: (text: String, executable: Bool)] = [:]
         switch source {
         case .reading:
-            guard !picked.isEmpty else { return .failure(.init(reasons: ["pick a reading"])) }
+            guard !picked.isEmpty else { return .failure(.init(reasons: ["pick at least one reading"])) }
             manifest["data"] = .object(["reading": picked.count == 1 ? .string(picked[0].rawValue) : .array(picked.map { .string($0.rawValue) })])
         case .program, .web:
-            if source == .program, !program.hasPrefix("/") { return .failure(.init(reasons: ["the program is its full path, like /bin/date"])) }
+            if source == .program, !program.hasPrefix("/") { return .failure(.init(reasons: ["type the full path of the program, such as /bin/date"])) }
             if source == .web, !(url.hasPrefix("https://") || url.hasPrefix("http://")) || URL(string: url)?.host() == nil {
-                return .failure(.init(reasons: ["the address starts https:// and names a site"]))
+                return .failure(.init(reasons: ["type the whole address of a site, starting with https://"]))
             }
             manifest["data"] = .object(["command": .array(["/usr/bin/osascript", "-l", "JavaScript", "./feed.js"].map(JSONValue.string)),
                                         "every": .number(Double(max(every, Widget.fewestSeconds)))])
@@ -164,13 +164,13 @@ struct WidgetBuilderSheet: View {
                         Toggle(reading.rawValue.capitalized, isOn: Binding(get: { spec.readings.contains(reading) },
                                                                            set: { if $0 { spec.readings.insert(reading) } else { spec.readings.remove(reading) } }))
                     }
-                    Text("Pilot draws its readings in its own look.").font(.caption).foregroundStyle(ink.muted)
+                    Text("Pilot shows these in its own look.").font(.caption).foregroundStyle(ink.muted)
                 case .program:
                     TextField("Program (full path)", text: $spec.program)
-                    TextField("Arguments, one a line", text: $spec.arguments, axis: .vertical).lineLimit(2...4)
+                    TextField("Arguments, one on each line", text: $spec.arguments, axis: .vertical).lineLimit(2...4)
                 case .web:
                     TextField("Address", text: $spec.url)
-                    TextField("Field (dotted, like current.temperature)", text: $spec.field)
+                    TextField("Field, such as current.temperature", text: $spec.field)
                 }
                 if spec.source != .reading {
                     Picker("Look", selection: $spec.look) { ForEach(WidgetSpec.Look.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
@@ -178,7 +178,7 @@ struct WidgetBuilderSheet: View {
                     Picker("Colour", selection: $spec.colour) { ForEach(WidgetSpec.Colour.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
                     Picker("Every", selection: $spec.every) { ForEach(WidgetSpec.everies, id: \.self) { Text($0 < 60 ? "\($0) s" : "\($0 / 60) min").tag($0) } }
                 }
-                Text("Glass follows Themes › Glass.").font(.caption).foregroundStyle(ink.muted)
+                Text("You set the glass look on Themes › Glass.").font(.caption).foregroundStyle(ink.muted)
             }
             .formStyle(.grouped).frame(width: 360)
             VStack(alignment: .leading, spacing: 10) {
@@ -211,7 +211,7 @@ struct WidgetBuilderSheet: View {
         Task {
             switch await Self.trial(files) {
             case .blocks(let blocks): tried = blocks; showPreview()
-            case .data: problem = "It answered data, which only a page draws"
+            case .data: problem = "It sent data, which only a widget with a page can show"
             case .error(let reason, let said): problem = [reason, said].compactMap { $0 }.joined(separator: ": ")
             }
             trying = false
@@ -233,7 +233,7 @@ struct WidgetBuilderSheet: View {
     /// through the import's checks into Pilot's staging copy and moved into Widgets whole (WidgetStore.importStaged), so a
     /// folder that does not read never lands there; off the main thread.
     private func save() {
-        guard Widget.isTitle(spec.title) else { return problem = "The title is plain text of 1 to 60 characters, without №" }
+        guard Widget.isTitle(spec.title) else { return problem = "Type a title of 1 to 60 characters, without №" }
         let letters = String(spec.title.lowercased().map { ("a"..."z").contains($0) || ("0"..."9").contains($0) ? $0 : "-" })
         var slug = String(letters.split(separator: "-").map(String.init).joined(separator: "-").prefix(50))
         while slug.hasSuffix("-") { slug.removeLast() }   // a cut that lands on a hyphen

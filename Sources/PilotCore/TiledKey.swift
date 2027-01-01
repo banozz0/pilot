@@ -38,7 +38,7 @@ public enum TiledKey: Equatable, Sendable {
         case (.focus(let d), true, _): return .tiler(.focus(d))
         case (.focusRing(let next), true, _): return .tiler(.focusRing(next: next))
         case (.focusMonitor(let d), true, _): return .tiler(.focusMonitor(d))
-        case (_, true, nil): return .unavailable("No window to act on")
+        case (_, true, nil): return .unavailable("There is no window to use this on")
         case (_, true, let window?): return route(on: window)
         }
     }
@@ -67,12 +67,12 @@ public enum TiledKey: Equatable, Sendable {
         case .focusRing(let next): return .tiler(.focusRing(next: next))
         case .swap(let d): return window.isFloating ? .pilot : .tiler(.swap(id: window.id, d))
         case .resize(let axis, let step): return window.isFloating ? .pilot : .tiler(.resize(id: window.id, axis, by: step))
-        case .flipSplit: return window.isFloating ? .unavailable("A floating window has no split") : .tiler(.flipSplit(id: window.id))
+        case .flipSplit: return window.isFloating ? .unavailable("A floating window has no split to change") : .tiler(.flipSplit(id: window.id))
         case .toggleScrolling: return .tiler(.toggleScrolling(workspace: window.workspace))
         case .cycleColumnWidth, .centreColumn, .maximiseColumn, .leaveStack:
-            if window.isFloating { return .unavailable("A floating window has no column") }
+            if window.isFloating { return .unavailable("A floating window is not in a column") }
             return .tiler(columnCommand(window.id))
-        case .join(let d): return window.isFloating ? .unavailable("A floating window joins no group") : .tiler(.joinWith(id: window.id, d))
+        case .join(let d): return window.isFloating ? .unavailable("A floating window can't join a group") : .tiler(.joinWith(id: window.id, d))
         case .balance: return .tiler(.balanceSizes(workspace: window.workspace))
         case .resetLayout: return .tiler(.flatten(workspace: window.workspace))
         case .closeOthers: return .tiler(.closeAllButCurrent)

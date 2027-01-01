@@ -45,7 +45,7 @@ public enum WebAppStamper {
         let app = folder.appending(path: fileName)
         if fm.fileExists(atPath: app.path) {
             guard WebAppDirectory.read(app) != nil else {
-                throw WebAppError.stampFailed("\(app.path) is not a Pilot web app, so it was kept; pick another name")
+                throw WebAppError.stampFailed("\(app.path) is not a web app made by Pilot, so Pilot left it alone. Pick another name")
             }
             _ = try fm.replaceItemAt(app, withItemAt: staging)
         } else {
@@ -81,7 +81,7 @@ extension WebAppStamper {
         let stored = (NSDictionary(contentsOf: app.location.appending(path: "Contents/Info.plist"))?[WebAppKey.dataStoreID] as? String)
         // No stored id means the app uses WebKit's default store; giving it one would leave its logins behind too.
         guard spec.bundleID == app.bundleID, stored == spec.dataStoreID.uuidString else {
-            throw WebAppError.stampFailed("\(app.name) would come back with another bundle id or data store and lose its logins; it was not rebuilt")
+            throw WebAppError.stampFailed("\(app.name) was not rebuilt, because it would lose its logins (its bundle id or data store would change)")
         }
         let folder = app.location.deletingLastPathComponent()
         let target = folder.appending(path: fileName)
@@ -96,7 +96,7 @@ extension WebAppStamper {
         // The stamp replaces an earlier web app at its path: never another one, whose own copy would be gone.
         if moving, FileManager.default.fileExists(atPath: target.path) {
             let other = WebAppDirectory.read(target)
-            throw WebAppError.stampFailed("\(fileName) is already \(other.map { "the web app \($0.name)" } ?? "an app Pilot did not stamp"), so it was kept; pick another name")
+            throw WebAppError.stampFailed("\(fileName) is already \(other.map { "the web app \($0.name)" } ?? "an app that Pilot did not make"), so Pilot left it alone. Pick another name")
         }
         let stamped = try stamp(spec, template: template, into: folder, icon: icon, signingIdentity: signingIdentity, fileName: fileName)
         if moving { try FileManager.default.removeItem(at: app.location) }

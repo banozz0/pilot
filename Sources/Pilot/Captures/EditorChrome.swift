@@ -35,7 +35,7 @@ struct EditorTopBar: View {
         ZStack {
             WindowDragArea().frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: Self.gap(style)) {
-                Button("Cancel", action: cancel).buttonStyle(PilotButtonStyle(ghost: true)).help("Leave the capture as taken  Esc")
+                Button("Cancel", action: cancel).buttonStyle(PilotButtonStyle(ghost: true)).help("Leave the capture as you took it  Esc")
                 EditorRule().padding(.horizontal, 4)
                 history
                 Spacer(minLength: 16)
@@ -43,10 +43,10 @@ struct EditorTopBar: View {
                 if let drag {
                     ActionCap(symbol: "hand.point.up.left", label: "Drag into an app")
                         .onDrag(drag)
-                        .help("Drag the capture, as marked up, into any app")
+                        .help("Drag the capture with your marks into any app")
                 }
                 Button(action: copy) { worded("Copy", symbol: "doc.on.doc") }.buttonStyle(.pilot).help("Copy  ⌘C")
-                Button("Done", action: done).buttonStyle(.pilotPrimary).help("Done copies it and saves over the capture  ↩")
+                Button("Done", action: done).buttonStyle(.pilotPrimary).help("Copies it and saves your marks in the capture  ↩")
             }
             ModeSwitch(model: model)
         }
@@ -82,7 +82,7 @@ struct EditorTopBar: View {
             worded("More", symbol: "ellipsis.circle")
         }
         .menuStyle(.button).buttonStyle(PilotButtonStyle(ghost: true)).menuIndicator(.hidden).fixedSize()
-        .help("Save a copy, pin, read text, redact, ask AI, or add a capture")
+        .help("Save a copy, pin it, read its text, redact it, ask AI or add a capture")
     }
 
     /// Add a capture (C8): History's newest captures by name, then Choose…; the one picked joins this one in a new capture.
@@ -219,7 +219,7 @@ struct EditorStrip: View {
                         .overlay { Circle().strokeBorder(Color(hex: style.dark ? 0xFFFFFF : 0x000000, opacity: 0.14)) }
                     Text(ColourAnswer.hex(rgb)).font(Font(mono(11.5))).foregroundStyle(style.color(\.text)).monospacedDigit().fixedSize()
                 }
-                Text("Click a pixel: it becomes the colour, its hex is copied").styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize()
+                Text("Click a pixel to use its colour and copy its hex").styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize()
             }
         case .text:
             TextOptions(model: model)
@@ -240,7 +240,7 @@ struct EditorStrip: View {
                 if tool == .blur {
                     rule
                     Toggle("Text only", isOn: Binding(get: { model.textOnly }, set: model.setTextOnly)).toggleStyle(.pilotSwitchRow).fixedSize()
-                        .help("Blur only the text in the area, and leave the rest")
+                        .help("Blurs only the text in the area and leaves the rest")
                     if model.finding { ProgressView().controlSize(.small) }
                 }
                 if tool == .step {
@@ -315,7 +315,7 @@ struct CropStrip: View {
 
     private var hint: String {
         // As long as the plain hint, so the strip still fits the smallest window with As taken in it.
-        if model.screen != nil { return "Past the edge brings the screen back" }
+        if model.screen != nil { return "Drag past the edge to bring back more of the screen" }
         return model.cropEdit == nil ? "Drag the part to keep" : "Drag the handles, or drag a new area"
     }
 }
@@ -485,7 +485,7 @@ struct ReadTip: View {
                 Text(CaptureText.said(lines)).styleText(\.strong).foregroundStyle(style.color(\.text)).lineLimit(1)
                 if !lines.isEmpty {
                     Button("Copy text", action: copy).buttonStyle(InstrumentButtonStyle(kind: .ghost))
-                    .help("Copy every line it read")
+                    .help("Copy all the text that Pilot read")
                     Button("Show text") { showing = true }.buttonStyle(InstrumentButtonStyle(kind: .raised))
                     .popover(isPresented: $showing, arrowEdge: .top) {
                         ScrollView {
@@ -532,7 +532,7 @@ struct ImageSizeChip: View {
                 .chipFace(style, lit: resized)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain).help("Image size: click to resize")
+        .buttonStyle(.plain).help("Image size. Click to change it")
         .accessibilityLabel("Image size \(Int(size.width)) by \(Int(size.height)), resize")
         .popover(isPresented: $open, arrowEdge: .top) { ImageSizePanel(model: model, target: model.resizeTarget) { open = false } }
     }

@@ -115,7 +115,7 @@ public enum PilotFolder {
     }
 
     /// What a control the settings process refuses says on its page.
-    public static let mainAppsOnly = "This runs in Pilot itself, not in the settings window's process."
+    public static let mainAppsOnly = "Only Pilot itself can do this, not its settings window."
 
     /// A store's save: its folder made and the file written whole, or in the settings process handed to the main app.
     public static func write(_ data: Data, to url: URL) throws {

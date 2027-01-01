@@ -234,24 +234,24 @@ final class OnboardingModel {
     /// Hyper's screen's head and line (Sven's critique, 2026-11-18, option B): ricing first, then the launcher.
     static let welcomeTitle = "Rice your Mac.", welcomeLine = "A launcher that does the rest."
     /// What Hyper is, in two short lines (Sven, 2026-11-19: shorter and plainer; option A of two).
-    static let hyperAbout = "Pick one key to be Hyper. Hold it and press another key to run a Pilot shortcut."
-    static let accessAbout = AccessPage.current.takesDrag ? "One switch in System Settings, and Pilot is ready."
+    static let hyperAbout = "Pick one key to be your Hyper key. Hold it and press another key to run a Pilot shortcut."
+    static let accessAbout = AccessPage.current.takesDrag ? "Turn on one switch in System Settings, and Pilot is ready."
         : "macOS asks you to confirm this a few times. After that, Pilot is ready."
     /// What Accessibility lets Pilot do, and what macOS keeps from it: each a fact of the code (the tap, the window binds,
     /// the menu's key; typed keys in password fields, hidden from the tap).
-    static let accessCan = ["read the Hyper key and run your binds", "snap or move a window when you press its key", "open the launcher on Hyper+Space"]
-    static let accessNever = "macOS hides what you type in password fields from it."
+    static let accessCan = ["see your Hyper key and run your shortcuts", "move and resize windows when you press a key", "open the launcher on Hyper+Space"]
+    static let accessNever = "Pilot never sees what you type in password fields, because macOS hides it."
     /// The later grants in one line (B): the first two named, the rest counted.
     static var laterLine: String {
         let names = later.map(\.short)
-        return "Later, only when a feature needs it: " + names.prefix(2).joined(separator: ", ") + (names.count > 2 ? " and \(names.count - 2) more." : ".")
+        return "Pilot asks for these later, only when a feature needs them: " + names.prefix(2).joined(separator: ", ") + (names.count > 2 ? " and \(names.count - 2) more." : ".")
     }
-    static let passwordNote = "Homebrew asks your Mac's password once, in Terminal."
+    static let passwordNote = "Homebrew asks for your Mac's password once, in Terminal."
     /// Says what Undo cannot do (reviewer, T54): it puts back what was there before Set up, over any change since, and
     /// Homebrew keeps what it installed with a helper.
-    static let undoNote = "Undo puts back what was there before Set up, even over a change you made since; removing a helper leaves what Homebrew brought with it, such as ffmpeg's libraries. Open a group to undo one line."
-    static let pickNote = "Each row says what it gives. Nothing changes until you press Set up these."
-    static let undoAfter = "Every change can be undone after."
+    static let undoNote = "Undo puts everything back as it was before Set up, even if you changed it since. If you remove a helper, the parts that Homebrew added for it stay, such as the libraries of ffmpeg. Open a group to undo just one line."
+    static let pickNote = "Each row says what you get. Nothing changes until you click Set up these."
+    static let undoAfter = "You can undo every change afterwards."
     static let ticksItself = "This step ticks itself"
 
     /// The recommended and optional grants, which Access's later line names (`laterLine`). The when-used ones stay with

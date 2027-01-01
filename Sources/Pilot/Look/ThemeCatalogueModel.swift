@@ -133,13 +133,13 @@ final class ThemeCatalogueModel {
 
     /// Why Get or Update of `theme` can't start, before anything is asked or fetched; nil when it can.
     func refusal(_ theme: ExtensionCatalogue.Theme) -> String? {
-        guard let owner = try? ThemeCoordinator.production() else { return "Pilot's themes did not open." }
+        guard let owner = try? ThemeCoordinator.production() else { return "Pilot could not open its themes." }
         // Its files are the applied theme's (wallpapers on the desktop now): replaced only once another is applied. A
         // ledger that does not read counts as applied, so nothing in use is replaced.
         let now: String?
         do { now = try owner.appliedTheme().id } catch { now = theme.id }
         if installed[theme.id] != nil, now == theme.id {
-            return "\(theme.id) is the theme applied now: apply another or restore first, then update it."
+            return "\(theme.id) is the theme you are using now. Apply another theme or restore first, then update it."
         }
         // An id Pilot's own themes or another pack root hold is refused first, so nothing starts bound to fail.
         do { try Self.installer(owner).refuseTaken(theme.id) } catch {
@@ -191,12 +191,12 @@ final class ThemeCatalogueModel {
     /// A tile's Get or Update: no Allow from Pilot's own window, as Extensions' Get; the HUD line it ended on.
     func get(_ theme: ExtensionCatalogue.Theme) async -> String {
         if PilotFolder.readOnly { return await getInMainApp(theme) }
-        if await restore(theme.id) { return "\(theme.title) is back in your themes. Nothing applied." }
+        if await restore(theme.id) { return "\(theme.title) is back in your themes. Your look has not changed." }
         let had = installed[theme.id]
         if let why = refusal(theme) { return failed(theme.id, why) }
         do {
             let loaded = try await install(theme, expecting: had)
-            return "\(loaded.pack.title) \(had == nil ? "is in your themes" : "updated"). Nothing applied."
+            return "\(loaded.pack.title) \(had == nil ? "is in your themes" : "updated"). Your look has not changed."
         } catch {
             return "\(theme.title) was not \(had == nil ? "installed" : "updated"): \(ExtensionCatalogue.Problem.reason(error))"
         }
@@ -215,8 +215,8 @@ final class ThemeCatalogueModel {
         do {
             let answer = try await MainApp.press("theme", ["get", id]).fields
             await readInstalled()
-            if answer["restored"] == .bool(true) { return "\(theme.title) is back in your themes. Nothing applied." }
-            return "\(answer["title"]?.string ?? theme.title) \(had == nil ? "is in your themes" : "updated"). Nothing applied."
+            if answer["restored"] == .bool(true) { return "\(theme.title) is back in your themes. Your look has not changed." }
+            return "\(answer["title"]?.string ?? theme.title) \(had == nil ? "is in your themes" : "updated"). Your look has not changed."
         } catch {
             await readInstalled()
             return failed(id, error.localizedDescription)

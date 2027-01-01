@@ -104,9 +104,9 @@ final class ClockCalendar {
     /// Adds `event` to the default calendar (Sven, 2026-10-23, Q420), asking for access first if never asked, as Show
     /// events does; the events shown are read again. Says what happened, for a tip.
     func add(_ event: QuickEvent) async -> String {
-        guard let store = await granted() else { return "No Calendar access: give it in Privacy & Security › Calendars" }
-        guard let calendar = newEventsCalendar else { return "No calendar to add to: pick a default one in Calendar's settings" }
-        do { try store.add(event) } catch { return "“\(event.title)” not added: \(error.localizedDescription)" }
+        guard let store = await granted() else { return "Pilot can't use your calendar. Allow it in Privacy & Security › Calendars" }
+        guard let calendar = newEventsCalendar else { return "You have no default calendar. Pick one in the settings of the Calendar app" }
+        do { try store.add(event) } catch { return "“\(event.title)” could not be added: \(error.localizedDescription)" }
         await refresh()
         return "Added “\(event.title)” to \(calendar), \(event.when())"
     }

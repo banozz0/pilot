@@ -58,7 +58,7 @@ struct BitwardenFillTests {
         await filler(vault, url: "https://github.com/login", record).run()
         #expect(record.picked.isEmpty)
         #expect(record.typed.count == 1 && record.typed[0] == (Self.username, Self.password))
-        #expect(record.said == ["Filled the login for github.com"])
+        #expect(record.said == ["Your login for github.com is filled in"])
     }
 
     @Test("Two matches ask with a pick list of names and usernames only; Escape fills nothing")
@@ -92,13 +92,13 @@ struct BitwardenFillTests {
         let vault = FakeVault(), record = Record()
         vault.status = .locked
         await filler(vault, url: "https://github.com", record).run()
-        #expect(record.said == ["Bitwarden CLI is locked"])
+        #expect(record.said == ["Bitwarden's command line tool is locked"])
         #expect(vault.asked == ["status", "unlock"])
         vault.status = .unlocked
         await filler(vault, url: nil, record).run()
-        #expect(record.said.last == "No web address in front")
+        #expect(record.said.last == "The window in front has no web address")
         await filler(vault, url: "https://nothing.example", record).run()
-        #expect(record.said.last == "No Bitwarden login for nothing.example")
+        #expect(record.said.last == "Bitwarden has no login for nothing.example")
         #expect(record.typed.isEmpty)
     }
 
@@ -115,7 +115,7 @@ struct BitwardenFillTests {
         vault.unlocking = nil
         await filler(vault, url: "https://github.com", record).run()
         #expect(record.typed.count == 1)
-        #expect(record.said.last == "Bitwarden CLI is locked")
+        #expect(record.said.last == "Bitwarden's command line tool is locked")
     }
 
     @Test("The session lives in the vault's memory or Pilot's own environment and reaches bw only through its environment")

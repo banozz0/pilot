@@ -147,3 +147,23 @@ struct DockNameBox: View {
         if problem == nil { done() }
     }
 }
+
+/// Asks before a named dock goes, in a popup like its name's.
+struct DockDeleteBox: View {
+    @Environment(\.style) private var style
+    let name: String
+    /// Whether to delete it.
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Delete “\(name)”?").styleText(\.title).foregroundStyle(style.color(\.text))
+            Text("Its apps stay on your Mac. You can't undo this.").styleText(\.body).foregroundStyle(style.color(\.text2))
+            HStack(spacing: 8) {
+                Button("Delete dock", role: .destructive) { answer(true) }
+                Button("Cancel") { answer(false) }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).frame(width: 270, alignment: .leading).padding(16)
+    }
+}

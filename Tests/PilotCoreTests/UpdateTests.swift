@@ -94,7 +94,7 @@ struct UpdateListTests {
         func row(_ name: String) -> MenuEntry? { e.first { $0.title == name } }
         #expect(row("atuin")?.detail == "18.22.0 → 18.23.0 · formula")
         #expect(row("atuin")?.home == .category("Command-line tools", in: .update))
-        #expect(row("beads")?.detail == "1.1.0 → 1.3.1 · formula · pinned by you · Return unpins")
+        #expect(row("beads")?.detail == "1.1.0 → 1.3.1 · formula · pinned by you · press Return to unpin")
         #expect(row("beads")?.target == .update(.unpin("formula:beads")))
         #expect(row("zed")?.target == .update(.row("cask:zed")))
         #expect(row("zed")?.home == .category("Apps", in: .update))
@@ -111,7 +111,7 @@ struct UpdateListTests {
         #expect(e.map(\.title) == ["Update all", "Apps that update themselves: Off", "Reports"])
         #expect(e.first?.detail == "everything is up to date")
         let macOS = UpdateList.entries(Self.more().filter { $0.category == .macOS }, includeSelfUpdating: false)
-        #expect(macOS.first?.detail == "only macOS updates or pinned formulae left, pick each one", "macOS is listed, so Update all does not say up to date")
+        #expect(macOS.first?.detail == "only macOS updates and formulae you pinned are left, so pick those one by one", "macOS is listed, so Update all does not say up to date")
     }
 
     /// Card agent-bo-95422979: a formula Sven pinned with brew pin (beads) has a way out from Update itself.

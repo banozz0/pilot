@@ -115,9 +115,9 @@ public enum StatusDots {
         }
     }
 
-    /// The item's tooltip and spoken label: "Status lights: nothing lit" or "1 waiting on you, 2 working".
+    /// The item's tooltip and spoken label: "No status lights are on" or "1 waiting on you, 2 working".
     public static func summary(_ lights: [StatusLight]) -> String {
-        guard !lights.isEmpty else { return "Status lights: nothing lit" }
+        guard !lights.isEmpty else { return "No status lights are on" }
         let counts = Dictionary(grouping: lights, by: \.state).sorted { $0.key < $1.key }
         return counts.map { "\($0.value.count) \($0.key.word)" }.joined(separator: ", ")
     }

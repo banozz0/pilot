@@ -21,7 +21,7 @@ struct WidgetsAddList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("Add puts one on the map, on its first free cells.").font(ink.ui(12)).foregroundStyle(ink.text2)
+                Text("Click Add to put one on the map, in the first free spot.").font(ink.ui(12)).foregroundStyle(ink.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 newWidget
@@ -56,7 +56,7 @@ struct WidgetsAddList: View {
             case .idle, .loading: EmptyView()
             case .failed(let why):
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("The catalogue is out of reach.").font(ink.ui(12.5, .medium)).foregroundStyle(ink.text)
+                    Text("Pilot can't reach the catalogue right now.").font(ink.ui(12.5, .medium)).foregroundStyle(ink.text)
                     FinePrint(text: ExtensionsPageView.why(why))
                     Button("Try again") { Task { await catalogue.open(refresh: true) } }.buttonStyle(.pilot)
                 }
@@ -66,9 +66,9 @@ struct WidgetsAddList: View {
                     ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) }
                 }
                 if offered.isEmpty {
-                    Text("You have every widget it lists.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.vertical, 6)
+                    Text("You have every widget in the catalogue.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.vertical, 6)
                 }
-                FinePrint(text: "Read from \(ExtensionCatalogue.home) only while this page shows. A widget from it arrives locked.")
+                FinePrint(text: "Pilot reads this from \(ExtensionCatalogue.home), only while this page is open. Widgets from it are locked until you trust them.")
                     .padding(.top, 8)
             }
         }
@@ -92,7 +92,7 @@ struct WidgetsAddList: View {
                 ProgressView().controlSize(.small).help(busy).accessibilityLabel("\(busy) \(entry.title)")
             } else {
                 Button(update ? "Update" : "Get") { get(entry) }.buttonStyle(.pilot)
-                    .help(update ? "Updates \(entry.title) to \(entry.version), locked until you trust it again" : "Installs \(entry.title) \(entry.version), locked, puts it on the desktop and opens its settings")
+                    .help(update ? "Updates \(entry.title) to \(entry.version). It is locked until you trust it again" : "Installs \(entry.title) \(entry.version), puts it on the desktop and opens its settings. It is locked until you trust it")
             }
         }
         .padding(.vertical, 2)
@@ -141,10 +141,10 @@ struct WidgetsAddList: View {
             }
             WidgetsTrust(trust: ready ? nil : trust)
             if !ready, trust == .locked, WidgetAsks.runsOnShow(widget) || WidgetAsks.acts(widget) {
-                Button("Trust…") { model.asking = widget.id }.buttonStyle(.pilot).help("Trust this widget: what it may do, then Trust")
+                Button("Trust…") { model.asking = widget.id }.buttonStyle(.pilot).help("Shows what this widget can do, and then you can trust it")
             }
             Button("Add") { add(widget) }.buttonStyle(.pilot)
-                .help(placed > 0 ? "Put another on the desktop, on the first free cells" : "Put it on the desktop, on the first free cells")
+                .help(placed > 0 ? "Put another one on the desktop, in the first free spot" : "Put it on the desktop, in the first free spot")
             Menu {
                 Button("Duplicate to edit") { model.duplicate(widget) }
                 if !ready {
@@ -178,9 +178,9 @@ struct WidgetsAddList: View {
     private var newWidget: some View {
         Menu {
             Button("Create with AI") { AIChatPanel.shared.show(typing: WidgetMaker.command + " ") }
-                .help("Opens the AI chat with /widget typed: describe the widget, or paste or drop a picture of one")
-            Button("New widget…") { model.building = true }.help("Pick a look and a source; no AI needed")
-            Button("Import…") { model.chooseFolder() }.help("A widget folder or .zip; or drop one on this page")
+                .help("Opens the AI chat with /widget already typed. Describe the widget, or paste or drop a picture of one")
+            Button("New widget…") { model.building = true }.help("Pick a look and where the data comes from, without AI")
+            Button("Import…") { model.chooseFolder() }.help("Import a widget folder or .zip, or drop one on this page")
             Divider()
             Button("Show folder") { model.showFolder() }
         } label: {

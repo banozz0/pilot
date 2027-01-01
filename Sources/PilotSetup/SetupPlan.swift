@@ -153,7 +153,7 @@ struct SetupImport {
     private mutating func set(_ place: SetupPlace, _ value: SetupValue, _ kind: SetupKind?, counted: Bool = true) {
         let spelled = places[place.folded] ?? place, old = here[spelled]
         guard old?.identity != value.identity else { return }
-        guard !here.isUnread(spelled) else { plan.left.append("\(SetupFile.name(spelled)): this Mac's own could not be read, so it stays"); return }
+        guard !here.isUnread(spelled) else { plan.left.append("\(SetupFile.name(spelled)) on this Mac stays, because Pilot could not read it"); return }
         do { try room(for: [spelled]) } catch { plan.left.append("\(SetupFile.name(spelled)): \(error.localizedDescription)"); return }
         next[spelled] = value
         folders.formUnion(spelled.above)
@@ -175,7 +175,7 @@ struct SetupImport {
     }
 
     private mutating func finish() {
-        if unreadSettings > 0 { plan.left.append("\(unreadSettings) \(unreadSettings == 1 ? "setting" : "settings"): Pilot does not read \(unreadSettings == 1 ? "it" : "them")") }
+        if unreadSettings > 0 { plan.left.append("\(unreadSettings) \(unreadSettings == 1 ? "setting" : "settings") that Pilot can't read \(unreadSettings == 1 ? "stays out" : "stay out")") }
         if !gate.isEmpty {
             if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
@@ -200,9 +200,9 @@ struct SetupImport {
     /// Two versions of one folder are never mixed: what is in it here and does not come goes. False when not all of it is known.
     private mutating func clear(_ folder: String, for files: [SetupPlace]) -> Bool {
         let coming = Set(files.map(\.folded))
-        guard here.isWhole(folder) else { plan.left.append("\(folder.dropLast()): this Mac's own could not be read, so it stays"); return false }
+        guard here.isWhole(folder) else { plan.left.append("\(folder.dropLast()) on this Mac stays, because Pilot could not read it"); return false }
         let old = held(in: folder).filter { !coming.contains($0.key) }.values
-        guard old.allSatisfy({ store.fits($0.path?.path ?? "") }) else { plan.left.append("\(folder.dropLast()): a name in this Mac's own is too long to move, so it stays"); return false }
+        guard old.allSatisfy({ store.fits($0.path?.path ?? "") }) else { plan.left.append("\(folder.dropLast()) on this Mac stays, because a name in it is too long to move"); return false }
         gone.formUnion(old)
         return true
     }
@@ -224,7 +224,7 @@ struct SetupImport {
          "clipboard.secretMinutes": "How long copied passwords stay", "capture.historyCap": "How much space captures may take"][key] ?? key
     }
 
-    static func tooLow(_ key: String) -> String { "\(limit(key)): a lower limit would delete what Pilot holds, so it stays" }
+    static func tooLow(_ key: String) -> String { "\(limit(key)). This stays, because a lower limit would delete things Pilot keeps" }
 
     private mutating func setting(_ key: String, _ value: SetupValue, _ kind: SetupKind) throws {
         let place = SetupPlace.setting(key), old = here[place]
@@ -234,10 +234,10 @@ struct SetupImport {
             return
         }
         guard old?.identity != value.identity else { return }
-        if store.marks.asks(key) { plan.left.append("An AI server's address: type it here again"); return }
+        if store.marks.asks(key) { plan.left.append("The address of an AI server. Type it again on this Mac"); return }
         guard let coming = try? value.setting(), store.marks.reads(coming, as: key), store.marks.fits(coming, as: key) else { unreadSettings += 1; return }
-        if let pick = coming as? String, !store.marks.picksByName(pick, key) { plan.left.append("An app picked by its place: pick it here again"); return }
-        guard store.marks.keepsEnough(value, over: old, key) else { plan.left.append("\(Self.limit(key)): this Mac keeps more"); return }
+        if let pick = coming as? String, !store.marks.picksByName(pick, key) { plan.left.append("An app you picked by its place. Pick it again on this Mac"); return }
+        guard store.marks.keepsEnough(value, over: old, key) else { plan.left.append("\(Self.limit(key)). This stays, because this Mac keeps more"); return }
         if store.marks.isUnion(key), let coming = coming as? [String] {
             let held = (try? old?.setting()) as? [String], mine = held ?? store.marks.unset[key] ?? [], new = coming.filter { !mine.contains($0) }
             if !new.isEmpty || held == nil && mine.isEmpty { set(place, try .setting(mine + new), kind) }
@@ -252,12 +252,12 @@ struct SetupImport {
             if key == SetupMerge.dock {
                 let dock = try SetupMerge.dock(mine, data, home: store.home)
                 next = dock.0
-                if dock.dropped > 0 { plan.left.append("\(dock.dropped) Dock \(dock.dropped == 1 ? "icon: it starts" : "icons: they start") a program from an odd place") }
+                if dock.dropped > 0 { plan.left.append("\(dock.dropped) Dock \(dock.dropped == 1 ? "icon that starts" : "icons that start") a program from an unusual place") }
             }
             if key == SetupMerge.captures {
                 let captures = try SetupMerge.captures(mine, data, home: store.home)
                 next = captures.0
-                if captures.kept > 0 { plan.left.append("Where captures are saved: that folder is not in the home folder, so this Mac's stays") }
+                if captures.kept > 0 { plan.left.append("Where captures are saved. This stays, because the other folder is not in the home folder") }
             }
             guard let reads = SetupMerge.settings[key] else { throw SetupError("nobody reads it") }
             try reads(next)
@@ -569,7 +569,7 @@ enum SetupRestore {
             guard SetupMarks.covered(place, by: facts.covers) else { continue }
             // Only half of it is known: what it was then, or what it is now.
             if here.isUnread(place) || SetupStore.Snapshot.isUnread(place, in: unread) {
-                if strange.insert(SetupFile.name(place)).inserted { plan.left.append("\(SetupFile.name(place)): not all of it could be read, so it stays as it is") }
+                if strange.insert(SetupFile.name(place)).inserted { plan.left.append("\(SetupFile.name(place)) stays as it is, because Pilot could not read all of it") }
                 continue
             }
             let kind: SetupKind?
@@ -603,7 +603,7 @@ enum SetupRestore {
                     if wears { continue }
                 }
                 do { try store.reachable(root, path) } catch { plan.left.append("\(path): \(error.localizedDescription)"); continue }
-                guard new != nil || store.fits(path) else { plan.left.append("\(path): its name is too long to move, so it stays"); continue }
+                guard new != nil || store.fits(path) else { plan.left.append("\(path) stays, because its name is too long to move"); continue }
             }
             if let kind, !kinds.contains(kind) { continue }
             plan.changes.append(.init(place: place, before: old, after: new))

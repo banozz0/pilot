@@ -110,11 +110,11 @@ struct PlanCLITests {
         #expect(await failure(Self.cli(.codex, lines: [failed], exit: 1, status: 1)) == .notConnected(.codex))
         #expect(await failure(Self.cli(.codex, lines: [failed], exit: 1)) == .api(.codex, "unexpected status 401 Unauthorized"))
         #expect(await failure(Self.cli(.codex, exit: 2)) == .api(.codex, "the last line"))
-        #expect(await failure(Self.cli(.codex, lines: Array(Self.codexAnswer.prefix(3)))) == .api(.codex, "the answer broke off"))
+        #expect(await failure(Self.cli(.codex, lines: Array(Self.codexAnswer.prefix(3)))) == .api(.codex, "the answer stopped halfway"))
         #expect(await failure(Self.cli(.codex, thrown: ChildProcess.TimedOut(tool: "codex"))) == .timedOut)
         #expect(await failure(Self.cli(.codex, thrown: CancellationError())) == .cancelled)
         #expect(QuickAI.Failure.notConnected(.codex).message == "Codex is not connected. Press Connect on the AI page to sign in with your ChatGPT account, then try again.")
-        #expect(QuickAI.Failure.notInstalled(.codex).message == "Codex is not installed. Pilot found no codex command; press Install on the AI page.")
+        #expect(QuickAI.Failure.notInstalled(.codex).message == "Codex is not installed. Pilot found no codex command. Press Install on the AI page.")
     }
 
     @Test("Login state: codex login status exits 0 signed in and 1 not, anything else cannot tell")
@@ -138,9 +138,9 @@ struct PlanCLITests {
             do throws(QuickAI.Failure) { try await cli.connect(); return nil } catch { return error }
         }
         #expect(await failure(Self.cli(.codex, status: 1)) == .notConnected(.codex))
-        #expect(await failure(Self.cli(.codex, exit: 1, status: 1)) == .api(.codex, "Sign-in did not finish: the last line"))
+        #expect(await failure(Self.cli(.codex, exit: 1, status: 1)) == .api(.codex, "The sign-in did not finish: the last line"))
         #expect(await failure(Self.cli(.codex, lines: [#"{"type":"turn.failed","error":{"message":"Authentication cancelled by user."}}"#],
-                                       exit: 1, status: 1)) == .api(.codex, "Sign-in did not finish: Authentication cancelled by user."))
+                                       exit: 1, status: 1)) == .api(.codex, "The sign-in did not finish: Authentication cancelled by user."))
         #expect(await failure(Self.cli(.codex, status: 1, thrown: CancellationError())) == .cancelled)
         #expect(await failure(Self.cli(.codex, status: 1, thrown: ChildProcess.TimedOut(tool: "codex"))) == .notConnected(.codex))
     }

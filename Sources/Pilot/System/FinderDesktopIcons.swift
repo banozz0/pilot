@@ -31,7 +31,7 @@ enum FinderDesktopIcons {
         Task {
             let restarted = await restartFinder()
             HUD.tip(restarted ? (show ? "Desktop icons are back." : "Desktop icons are hidden.")
-                              : "Finder did not quit, so the desktop icons change when it next starts.")
+                              : "Finder did not quit, so you see the change the next time it starts.")
         }
     }
 

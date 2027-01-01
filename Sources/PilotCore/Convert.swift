@@ -132,7 +132,7 @@ public struct Converter: Sendable {
     /// Converts `url` to `format` and returns the file written.
     public func convert(_ url: URL, to format: ConvertFormat) async throws -> URL {
         guard let kind = Convert.kind(of: url), Convert.formats(kind).contains(format) else {
-            throw ConvertError.unsupported("\(url.lastPathComponent) cannot become \(format.title)")
+            throw ConvertError.unsupported("\(url.lastPathComponent) can't be converted to \(format.title)")
         }
         guard ConvertFormat(of: url) != format else { throw ConvertError.unsupported("\(url.lastPathComponent) is already \(format.title)") }
         if let tool = format.tool, tools[tool] == nil { throw ConvertError.needs(tool) }
@@ -245,7 +245,7 @@ public struct Converter: Sendable {
 enum Images {
     static func read(_ url: URL, _ kind: Convert.Kind) throws -> CGImage {
         if kind == .pdf {
-            guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { throw ConvertError.failed("\(url.lastPathComponent) has no page") }
+            guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { throw ConvertError.failed("\(url.lastPathComponent) has no pages") }
             let box = page.getBoxRect(.cropBox), scale = 2.0
             let width = Int(box.width * scale), height = Int(box.height * scale)
             guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -266,7 +266,7 @@ enum Images {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                        kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
         guard let source, size > 0, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
-            throw ConvertError.failed("\(url.lastPathComponent) did not read as a picture")
+            throw ConvertError.failed("Pilot can't read \(url.lastPathComponent) as a picture")
         }
         return image
     }
@@ -275,7 +275,7 @@ enum Images {
     static func write(_ image: CGImage, as format: ConvertFormat, to output: URL) throws {
         let types: [ConvertFormat: UTType] = [.png: .png, .jpg: .jpeg, .heic: .heic, .pdf: .pdf]
         guard let type = types[format], let destination = CGImageDestinationCreateWithURL(output as CFURL, type.identifier as CFString, 1, nil) else {
-            throw ConvertError.unsupported("ImageIO writes no \(format.title)")
+            throw ConvertError.unsupported("Pilot can't save pictures as \(format.title)")
         }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationBackgroundColor: CGColor(gray: 1, alpha: 1)] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw ConvertError.failed("\(format.title) not written") }

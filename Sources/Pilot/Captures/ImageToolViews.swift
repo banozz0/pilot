@@ -18,7 +18,7 @@ struct ResizeOptions: View {
                     Image(systemName: target.locked ? "lock.fill" : "lock.open").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(style.color(target.locked ? \.accentText : \.text3)).frame(width: 22, height: 28).contentShape(.rect)
                 }
-                .buttonStyle(.plain).help(target.locked ? "Aspect locked: the other side follows" : "Aspect unlocked")
+                .buttonStyle(.plain).help(target.locked ? "The shape is locked, so the other side changes too" : "Aspect unlocked")
                 .accessibilityLabel("Lock aspect")
                 PixelField(title: "Height", value: target.height) { target.setHeight($0) }
                 Text("px").styleText(\.caption).foregroundStyle(style.color(\.text3)).frame(height: 28)
@@ -110,7 +110,7 @@ struct ImageToolCard: View {
         let name = files.count == 1 ? files[0].lastPathComponent : "\(files.count) images"
         ToolPanel(title: "Resize", subject: "\(name) · \(target.originalWidth) × \(target.originalHeight)") {
             ResizeOptions(target: $target)
-            if files.count > 1 { Text("The others change by the same amount.").styleText(\.caption).foregroundStyle(style.color(\.text3)) }
+            if files.count > 1 { Text("The other images change by the same amount.").styleText(\.caption).foregroundStyle(style.color(\.text3)) }
         } buttons: {
             Spacer()
             ToolButtons(primary: "Resize", disabled: !target.changed, run: { resize(target) }, cancel: cancel)

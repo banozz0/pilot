@@ -18,7 +18,7 @@ struct AliasBookTests {
         let book = AliasBook(store: store)
         #expect(book.aliases.all.isEmpty)
         #expect(book.set("wp", for: "action:apps.webAppPicker", title: "Web app picker") == nil)
-        #expect(book.set("wp", for: "app:com.apple.Safari", title: "Safari") == "wp is Web app picker's alias; pick another.")
+        #expect(book.set("wp", for: "app:com.apple.Safari", title: "Safari") == "wp is already the alias of Web app picker. Pick another.")
         #expect(AliasBook(store: store).aliases.key(for: "wp") == "action:apps.webAppPicker")
         #expect(book.set("", for: "action:apps.webAppPicker", title: "Web app picker") == nil)
         #expect(try store.load().all.isEmpty)

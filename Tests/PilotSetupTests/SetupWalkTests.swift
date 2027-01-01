@@ -33,7 +33,7 @@ import PilotCore
         #expect(bert.canaryState() == canaries)
         #expect(MadeUpMac.differs(before, bert.state()).count > 60)
         // Every list was read and merged: nothing is left but what never comes in.
-        #expect(result.left == ["An AI server's address: type it here again", "The theme worn is in use on this Mac, so it stays as it is", "Pinned notes and the look of canvases: this Mac's stay"])
+        #expect(result.left == ["The address of an AI server. Type it again on this Mac", "The theme worn is in use on this Mac, so it stays as it is", "The pinned notes and the look of canvases on this Mac stay"])
         // Every setting that goes arrived, but those that only ever grow and the ones never written.
         for key in MadeUpMac.settingNames {
             let held = try SetupValue.setting(#require(bert.settings.held[key])).identity

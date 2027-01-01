@@ -64,10 +64,10 @@ public enum Bitwarden {
             running = true
             defer { running = false }
             let password = (try? await generate())?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !password.isEmpty else { return say("Bitwarden's bw could not make a password") }
+            guard !password.isEmpty else { return say("Bitwarden's command line tool could not make a password") }
             Bitwarden.put(password, on: pasteboard)
             let written = pasteboard.changeCount
-            say("Password copied; it clears in \(clearAfter.components.seconds) s")
+            say("The password is copied. It leaves your clipboard in \(clearAfter.components.seconds) seconds")
             let board = pasteboard, wait = clearAfter
             clearing = Task { @MainActor in
                 try? await Task.sleep(for: wait)

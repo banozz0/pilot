@@ -56,7 +56,7 @@ extension BarSettings {
         let names = kinds.prefix(3).map(\.title) + (kinds.count > 3 ? ["\(kinds.count - 3) more"] : [])
         let list = spokenList(names)
         let one = kinds.count == 1
-        return "\(list) \(one ? "is" : "are") in the top bar only, which is off, so \(one ? "it shows" : "they show") nowhere."
+        return "\(list) \(one ? "is" : "are") only in the top bar, and that is off, so you don't see \(one ? "it" : "them")."
     }
 
     /// Clear all (Sven, Q411) for the placement the page shows: every item and the extensions' items in `ids` (one

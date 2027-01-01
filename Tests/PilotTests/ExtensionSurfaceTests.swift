@@ -190,7 +190,7 @@ struct ExtensionSurfaceTests {
         var i = BarInputs()
         let entry = BarSettings.defaults.entry(.extensions)
         #expect(entry.on && entry.placement == .topBar && entry.side == .right && BarKind.extensions.topBarOnly)
-        #expect(BarParts.parts(entry, i) == nil && BarTooltip.text(.extensions, i) == "No extension shows anything here")
+        #expect(BarParts.parts(entry, i) == nil && BarTooltip.text(.extensions, i) == "No extension shows anything here yet")
         let ai = ExtensionBarFace(id: "ai", title: "AI", answer: Extension.BarAnswer(text: "52%", tone: .fine))
         let ci = ExtensionBarFace(id: "ci", title: "CI", answer: Extension.BarAnswer(text: "2 red", tone: .alert))
         i.extensionBars = [ai, ci]

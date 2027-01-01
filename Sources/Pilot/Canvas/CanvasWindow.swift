@@ -344,13 +344,13 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
             style.picture = kept.name
             setStyle(style)
         } catch {
-            chrome.say("The picture was not added")
+            chrome.say("The picture could not be added")
         }
     }
 
     /// "Use for new canvases": the style kept beside the canvases.
     func keepStyle() {
-        do { try store.keep(canvas.style); chrome.say("New canvases use \(canvas.style.look.name)") } catch { chrome.say("Not kept") }
+        do { try store.keep(canvas.style); chrome.say("New canvases use \(canvas.style.look.name)") } catch { chrome.say("The style could not be saved") }
     }
 
     // MARK: Pictures
@@ -402,7 +402,7 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
         // A canvas that did not save keeps its window: closing would lose it. A Read-only one's drawing is kept aside.
         if save() { return true }
         if !file.writable { return saveForEnd() }
-        chrome.say("Not saved: the window stays open")
+        chrome.say("The canvas could not be saved, so the window stays open")
         return false
     }
 

@@ -111,7 +111,7 @@ struct DisplayNicknameUITests {
         try Self.type("Desk", into: panel)
         try Self.press("Save", in: root)
         #expect(Self.element("Name for Monitor", in: root) != nil)
-        #expect(SharedLook.BarPopoversTests.texts(in: root).contains { $0.contains("saved names were left unchanged") })
+        #expect(SharedLook.BarPopoversTests.texts(in: root).contains { $0.contains("it left the saved ones as they are") })
         #expect(defaults.string(forKey: "displays.nicknames") == "preserve")
     }
 

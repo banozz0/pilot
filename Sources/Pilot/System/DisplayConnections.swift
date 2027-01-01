@@ -209,7 +209,7 @@ final class DisplayConnections {
         catch {
             checkpoint = DisplayConnectionsCheckpoint()
             loadFailure = error
-            problem = "Display connections are unavailable: \(error.localizedDescription)"
+            problem = "Pilot can't turn displays on or off right now: \(error.localizedDescription)"
         }
     }
 
@@ -255,8 +255,8 @@ final class DisplayConnections {
             do {
                 let screen = try await current(id, binding: binding)
                 target = screen
-                guard screen.state == .on, !screen.asleep else { throw ConnectionFailure.refused("That display is not awake and connected") }
-                guard canDisconnect(screen) else { throw ConnectionFailure.refused("Pilot will not disconnect the last awake display") }
+                guard screen.state == .on, !screen.asleep else { throw ConnectionFailure.refused("That display is asleep or not connected") }
+                guard canDisconnect(screen) else { throw ConnectionFailure.refused("Pilot never turns off the last display that is awake") }
                 calibrationLayout = screens.filter { $0.state == .on }
                 if checkpoint.recoveryLayout.isEmpty { checkpoint.recoveryLayout = screens; temporaryBaseline = true }
                 checkpoint.managedOffIdentities.insert(screen.identity)
@@ -299,10 +299,10 @@ final class DisplayConnections {
                 let screen = try await current(id, binding: binding)
                 target = screen
                 guard screen.supported, !screen.asleep, screen.state == .on || screen.state == .off else {
-                    throw ConnectionFailure.refused("That display is unavailable")
+                    throw ConnectionFailure.refused("Pilot can't turn that display on or off right now")
                 }
-                guard connected || canDisconnect(screen) else { throw ConnectionFailure.refused("Pilot will not disconnect the last awake display") }
-                guard connected || !validationNeeded(screen) else { throw ConnectionFailure.refused("Validate this display in person before turning it off") }
+                guard connected || canDisconnect(screen) else { throw ConnectionFailure.refused("Pilot never turns off the last display that is awake") }
+                guard connected || !validationNeeded(screen) else { throw ConnectionFailure.refused("Use Test connection on this display first, while you are at your Mac") }
                 guard (connected && screen.state == .off) || (!connected && screen.state == .on) else {
                     throw ConnectionFailure.refused("That display is already \(connected ? "on" : "off")")
                 }
@@ -408,8 +408,8 @@ final class DisplayConnections {
         }
         checkpoint.remembered = screens
         guard expected != nil || screens.filter({ $0.id == id }).count <= 1 else { throw ConnectionFailure.refused("Ambiguous display id; select its physical identity") }
-        guard let screen = screens.first(where: { expected == nil ? $0.id == id : $0.binding == expected }) else { throw ConnectionFailure.refused("Display identity changed; refresh before trying again") }
-        guard screens.filter({ $0.identity == screen.identity }).count == 1 else { throw ConnectionFailure.refused("Duplicate display identity; reconnect a uniquely identified display") }
+        guard let screen = screens.first(where: { expected == nil ? $0.id == id : $0.binding == expected }) else { throw ConnectionFailure.refused("That display has changed. Refresh, then try again") }
+        guard screens.filter({ $0.identity == screen.identity }).count == 1 else { throw ConnectionFailure.refused("Two of your displays look the same to macOS. Disconnect one of them and try again") }
         return screen
     }
 

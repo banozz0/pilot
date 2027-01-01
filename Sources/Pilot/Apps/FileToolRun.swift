@@ -40,7 +40,7 @@ enum FileToolRun {
     private static func convert(_ urls: [URL], to format: ConvertFormat) {
         let converter = Converter.installed()
         guard let option = converter.options(for: urls).first(where: { $0.format == format }) else {
-            return HUD.tip(urls.count == 1 ? "\(urls[0].lastPathComponent) cannot become \(format.title)" : "These files cannot become \(format.title)")
+            return HUD.tip(urls.count == 1 ? "\(urls[0].lastPathComponent) can't be converted to \(format.title)" : "These files can't be converted to \(format.title)")
         }
         if let tool = option.needs, let package = tool.package { return InstallModule.pick(package.key) }
         ConvertFiles.start(urls, to: format, with: converter)

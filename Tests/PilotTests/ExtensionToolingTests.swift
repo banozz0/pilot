@@ -597,7 +597,7 @@ struct ExtensionToolingTests {
         let updated = await rig.ask("ext", "get", "cat")
         #expect(Self.field(updated, "updatedFrom") == .string("1.0.0") && Self.field(updated, "version") == .string("1.1.0"))
         #expect(rig.asked.last?.detail.contains("updates 1.0.0 at") == true)
-        #expect(await rig.ask("ext", "get", "dog").error?.message.contains("no extension dog") == true)
+        #expect(await rig.ask("ext", "get", "dog").error?.message.contains("no extension named dog") == true)
 
         // A version the kept index (ten minutes) has not seen yet: get reads the catalogue again before it says nothing
         // changed (live bug, Sven 2026-12-13: the settings window's Update said 3.12.1, the main app kept 3.12.0).
@@ -637,7 +637,7 @@ struct ExtensionToolingTests {
         try rig.offer(version: "1.0.0")
         rig.shelf.files.withLock { $0["extensions/cat/extension.json"] = Data("{}".utf8) }
         let swapped = await rig.ask("ext", "get", "cat")
-        #expect(swapped.error?.code == .badValue && swapped.error?.message.contains("checksum") == true, "\(swapped)")
+        #expect(swapped.error?.code == .badValue && swapped.error?.message.contains("not the file the catalogue lists") == true, "\(swapped)")
         #expect(rig.asked.isEmpty && rig.installedIDs().isEmpty)
     }
 

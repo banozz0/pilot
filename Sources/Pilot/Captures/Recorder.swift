@@ -197,7 +197,7 @@ final class Recorder {
         guard phase == .idle else { camera?.close(); return }
         guard Self.free(at: folder) ?? Self.minimumFree >= Self.minimumFree else {
             camera?.close()
-            return tell("Not recording: less than 1 GB is free where recordings go.", nil)
+            return tell("Pilot can't record, because the disk for recordings has less than 1 GB free.", nil)
         }
         session += 1
         let id = session
@@ -294,7 +294,7 @@ final class Recorder {
             if await askMic() { return true }
         default: break
         }
-        tell("Not recording: Microphone is off for Pilot. Allow it, or pick another sound on Captures.",
+        tell("Pilot can't record, because Microphone is off for it. Allow it, or pick another sound on Captures.",
              MicrophoneGrant.open)
         return false
     }
@@ -404,7 +404,7 @@ final class Recorder {
             guard live(id) else { return }
             Self.log.error("recording did not start: \(String(describing: error), privacy: .public)")
             end()
-            tell((error as? SCStreamError)?.code == .userDeclined ? "Screen Recording is off for Pilot. Allow it in Privacy & Security, then press again."
+            tell((error as? SCStreamError)?.code == .userDeclined ? "Screen Recording is off for Pilot. Allow it in Privacy & Security, then press the key again."
                  : "The recording did not start: \(error.localizedDescription)", nil)
         }
     }
@@ -441,7 +441,7 @@ final class Recorder {
                 // recording still in a folder Pilot saved one to: a drawn track is its only pointer.
                 let folders = CaptureHistoryStore.shared.recordingFolders()
                 if talk == nil { await Task.detached(priority: .userInitiated) { try? pointer.save(for: url, in: VideoEditor.pointerFolder, alsoIn: folders) }.value }
-                let head = reason.map { "Recording stopped (\($0)) and saved" } ?? (error == nil ? "Recording saved" : "Recording stopped and saved")
+                let head = reason.map { "Recording stopped because \($0), and saved" } ?? (error == nil ? "Recording saved" : "Recording stopped and saved")
                 // The thumbnail, the editor or the copy says it was saved; a recording that stopped on its own says why.
                 if reason != nil || error != nil {
                     tell("\(head) · \(RecordingClock.label(seconds))", HUD.TipAction(title: "Edit video") { VideoEditor.open(url) })
@@ -514,7 +514,7 @@ final class Recorder {
 
     private func checkDisk(_ folder: URL) {
         guard let free = Self.free(at: folder), free < Self.minimumFree else { return }
-        finish(reason: "less than 1 GB free")
+        finish(reason: "less than 1 GB is free")
     }
 
     /// The recorded display unplugged: stop and keep what was recorded, rather than wait on the stream's own error.
@@ -523,7 +523,7 @@ final class Recorder {
                                                              queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard !NSScreen.screens.contains(where: { $0.displayID == id }) else { return }
-                self?.finish(reason: "its display went away")
+                self?.finish(reason: "its display is gone")
             }
         }
     }

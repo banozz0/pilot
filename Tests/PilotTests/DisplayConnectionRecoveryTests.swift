@@ -172,7 +172,7 @@ struct DisplayConnectionRecoveryTests {
         await model.validateConnection(id: selected.id, binding: selected.binding)
         if relocated {
             #expect(hardware.calls.isEmpty)
-            #expect(model.problem?.contains("identity changed") == true)
+            #expect(model.problem?.contains("has changed") == true)
         } else {
             #expect(model.problem == nil)
             #expect(hardware.calls == ["false:B", "true:B", "restore"])
@@ -251,7 +251,7 @@ struct DisplayConnectionRecoveryTests {
         let model = DisplayConnections(backend: hardware, store: Store(), makeBackend: { hardware }, settle: {})
         await model.refresh(); await model.validateConnection(id: 1)
         #expect(hardware.calls.isEmpty)
-        #expect(model.problem?.contains("Duplicate display identity") == true)
+        #expect(model.problem?.contains("look the same to macOS") == true)
     }
 
     @Test("Restore All tries later OFF screens after an earlier enable failure")
@@ -307,7 +307,7 @@ struct DisplayConnectionRecoveryTests {
         let model = DisplayConnections(backend: hardware, store: Store(), makeBackend: { hardware }, settle: {})
         await model.refresh(); await model.validateConnection(id: 1)
         #expect(hardware.calls.isEmpty)
-        #expect(model.problem?.contains("last awake") == true)
+        #expect(model.problem?.contains("last display that is awake") == true)
     }
 
     @Test("an asleep target is refused before any private call")
@@ -317,7 +317,7 @@ struct DisplayConnectionRecoveryTests {
         let hardware = Hardware(state), model = DisplayConnections(backend: hardware, store: Store(), makeBackend: { hardware }, settle: {})
         await model.refresh(); await model.validateConnection(id: 2)
         #expect(hardware.calls.isEmpty)
-        #expect(model.problem?.contains("not awake") == true)
+        #expect(model.problem?.contains("asleep or not connected") == true)
     }
 
     @Test("Unknown and unavailable targets fail before a native call")
@@ -330,7 +330,7 @@ struct DisplayConnectionRecoveryTests {
             let model = DisplayConnections(backend: hardware, store: Store(), makeBackend: { hardware }, settle: {})
             await model.refresh(); await model.setConnected(true, id: 2)
             #expect(hardware.calls.isEmpty)
-            #expect(model.problem?.contains("unavailable") == true)
+            #expect(model.problem?.contains("on or off right now") == true)
         }
     }
 

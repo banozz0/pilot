@@ -252,7 +252,7 @@ public enum ZedThemeAdapter {
         guard let settings else { throw ThemeFailure("Zed settings missing; choose an existing explicit settings file; installation unknown") }
         let document = try ThemeJSONC(settings)
         guard let node = try document.node(["theme"]) else {
-            if absentFollows { return ([.jsonValue(path: ["theme"])], ["Zed had no theme chosen; Pilot sets one and Restore takes it back out"]) }
+            if absentFollows { return ([.jsonValue(path: ["theme"])], ["Zed had no theme chosen. Pilot sets one, and Restore removes it again"]) }
             throw ThemeFailure("unsupported absent/inherited Zed theme selection; select an explicit static or complete dynamic theme first")
         }
         var warnings = ["Zed should update by itself. If it doesn't, reopen it", "Zed: fonts, icons and workspace settings stay. A workspace or profile can still override the theme"]

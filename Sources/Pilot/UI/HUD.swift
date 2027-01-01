@@ -268,6 +268,8 @@ enum HUD {
     /// name for it (ADR 0008): a HUD unless it is the menu, the clipboard panel or the overlay. A surface restyled in the
     /// picked style draws its own pop-up chrome (PopSurface) and is opaque, whatever the Panels material. `shadow`
     /// false: no drawn shadow either, as the menu has none (the tip, Sven 2026-10-09).
+    /// Once for every content (SharedForEach's way), not once per panel: 13 copies were 12 KB.
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     static func makePanel(_ content: some View, surface: StyleSurface = .hud, look: Look = .shared, shadow: Bool = true,
                           ownFace: Bool = false, activates: Bool = false) -> KeyPanel {
         // The style's pop face in its shadow's margins (PopSurface), but a menu that says it draws its own (`ownFace`: Line,

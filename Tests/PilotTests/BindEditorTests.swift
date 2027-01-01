@@ -578,7 +578,7 @@ struct BindEditorTests {
         #expect(none.asking == nil, "new words drop the old answer's status")
         let failed = BindFinder(query: "make coffee", sources: Self.aiSources, ai: Self.ai(failure: .noKey(.anthropicAPI)))
         failed.ask("make coffee") { _ in Issue.record("a failure applies nothing") }
-        #expect(failed.listing { _ in nil }.lines.first?.detail == "No Anthropic API key set")
+        #expect(failed.listing { _ in nil }.lines.first?.detail == "You haven't added a key for Anthropic")
         #expect(try Data(contentsOf: file) == before)
     }
 

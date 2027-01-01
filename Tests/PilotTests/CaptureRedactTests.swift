@@ -58,7 +58,7 @@ struct CaptureRedactTests {
         model.redactSensitive()
         await Self.settle(model)
         #expect(Self.boxes(model).count == 2)
-        #expect(model.hint == "All covered already")
+        #expect(model.hint == "Everything sensitive is already covered")
 
         // One away with a click and ⌫; the rest stay. Undo brings it back, a second undo takes both.
         let email = CaptureFixture.run("maya.lind@northwind.studio").rect

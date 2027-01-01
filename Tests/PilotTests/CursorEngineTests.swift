@@ -86,7 +86,7 @@ struct CursorEngineTests {
     func full() {
         let rig = Rig(), fake = FakeCursors()
         let line = rig.apply(fake)
-        #expect(line.hasPrefix("Quiet is on") && !line.contains("stay macOS's"), "\(line)")
+        #expect(line.hasPrefix("Quiet is on") && !line.contains("stay as macOS draws them"), "\(line)")
         #expect(fake.readsBeforeRegister == CursorNames.coreGraphicsNames.count)
         #expect(CursorBackup.load(rig.backupURL, build: Self.build)?.complete == true)
         #expect(CursorNames.coreGraphicsNames.allSatisfy { fake.size($0) == 32 } && fake.size(CursorNames.numbered(13)) == 32)
@@ -100,7 +100,7 @@ struct CursorEngineTests {
     func partial() {
         let rig = Rig(), fake = FakeCursors(macOS: CursorNames.coreGraphicsNames.subtracting([Self.arrowS, Self.ibeamS]))
         let line = rig.apply(fake)
-        #expect(line.contains("2 stay macOS's"), "\(line)")
+        #expect(line.contains("2 of them stay as macOS draws them"), "\(line)")
         #expect(fake.registered[Self.arrowS] == nil && fake.registered[Self.ibeamS] == nil && fake.size(Self.arrow) == 32)
         #expect(CursorBackup.load(rig.backupURL, build: Self.build)?.cursors.count == CursorNames.coreGraphicsNames.count - 2)
         #expect(rig.restore(fake) == "macOS's cursor is back." && rig.stamp == nil)
@@ -120,7 +120,7 @@ struct CursorEngineTests {
     @Test("An empty backup refuses the apply: nothing registered, no stamp, no file")
     func empty() {
         let rig = Rig(), fake = FakeCursors(macOS: [])
-        #expect(rig.apply(fake) == "macOS would not hand over its own cursors to back up, so Pilot changed nothing.")
+        #expect(rig.apply(fake) == "Pilot could not back up the macOS cursors first, so it changed nothing.")
         #expect(fake.registered.isEmpty && !fake.log.contains { $0.hasPrefix("register") } && fake.dock == nil)
         #expect(rig.stamp == nil && !FileManager.default.fileExists(atPath: rig.backupURL.path))
     }
@@ -131,7 +131,7 @@ struct CursorEngineTests {
         try FileManager.default.createDirectory(at: rig.dir, withIntermediateDirectories: true)
         let file = rig.dir.appending(path: "a file")
         try Data("x".utf8).write(to: file)
-        #expect(rig.apply(fake, file.appending(path: "macOS backup.plist")) == "Pilot could not save macOS's cursors first, so it changed nothing.")
+        #expect(rig.apply(fake, file.appending(path: "macOS backup.plist")) == "Pilot could not save a backup of the macOS cursors first, so it changed nothing.")
         #expect(fake.registered.isEmpty && fake.dock == nil && rig.stamp == nil)
     }
 
@@ -151,7 +151,7 @@ struct CursorEngineTests {
         let rig = Rig(), fake = FakeCursors()
         try rig.saveBackup(build: Self.build, size: 99)
         rig.defaults.set("boot-before", forKey: CursorPlace.appliedKey)
-        #expect(rig.restore(fake) == "macOS's cursor is on.")
+        #expect(rig.restore(fake) == "You have the macOS cursor.")
         #expect(!fake.log.contains { $0.hasPrefix("register") } && rig.stamp == "boot-before")
         _ = rig.apply(fake)
         #expect(fake.readsBeforeRegister == 0 && CursorNames.coreGraphicsNames.allSatisfy { fake.size($0) == 32 } && rig.stamp == Self.session)
@@ -163,11 +163,11 @@ struct CursorEngineTests {
         _ = rig.apply(fake)
         fake.refuses = [Self.arrow]
         let line = rig.restore(fake)
-        #expect(line == "\(CursorNames.coreGraphicsNames.count - 1) of macOS's \(CursorNames.coreGraphicsNames.count) backed-up cursors came back. A restart brings back the rest.")
+        #expect(line == "\(CursorNames.coreGraphicsNames.count - 1) of the \(CursorNames.coreGraphicsNames.count) macOS cursors came back. Restart your Mac to get the rest back.")
         #expect(rig.stamp == Self.session)
         fake.refuses = []
         try FileManager.default.removeItem(at: rig.backupURL)
-        #expect(rig.restore(fake) == "macOS's cursor is back, but its backup is gone: a restart brings back its arrow and I-beam.")
+        #expect(rig.restore(fake) == "The macOS cursor is back, but its backup is gone. Restart your Mac to get its arrow and text cursor back.")
         #expect(rig.stamp == Self.session)
         // Still applied with no backup: the next apply touches no com.apple.coregraphics name.
         fake.log = []

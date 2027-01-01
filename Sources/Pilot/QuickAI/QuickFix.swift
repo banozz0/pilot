@@ -12,9 +12,9 @@ final class QuickFix {
     /// A fix's streamed pieces go unused.
     typealias Runner = QuickAI.Runner
 
-    static let working = "Fixing…", fixed = "Fixed · original in clipboard", copied = "Fix copied · ⌘V to paste"
+    static let working = "Fixing…", fixed = "Fixed. The original is in your clipboard", copied = "The fixed text is copied. Press ⌘V to paste it"
     static let unchanged = "Nothing to fix", nothingSelected = "No text selected"
-    static let password = "A password field has the keyboard, so Pilot leaves it alone."
+    static let password = "You're in a password field, and Pilot never reads those."
 
     /// A run's notice, when the fallback answered it (AIFallback); it joins the tip that ends the run.
     let heard = AIFallback.Heard()

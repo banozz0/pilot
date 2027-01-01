@@ -15,7 +15,7 @@ public enum AdminTrash {
     /// The password prompt was cancelled: nothing moved.
     public struct Cancelled: Error, LocalizedError, Equatable {
         public let name: String
-        public var errorDescription: String? { "\(name) stays where it is: the administrator password was cancelled" }
+        public var errorDescription: String? { "\(name) stays where it is, because you cancelled the password" }
     }
 
     /// The script: argv is the item, where it goes and the prompt's words, each quoted for the shell, never spliced in.
@@ -70,7 +70,7 @@ public enum AdminTrash {
     @concurrent public static func move(_ url: URL, into trash: URL? = nil, run: Run = osascript, now: Date = .now) async throws -> URL {
         let name = url.lastPathComponent
         guard let folder = trash ?? FileOps.volumeTrash(url.deletingLastPathComponent()) else {
-            throw Problem("\(name) could not go to the Trash: its volume has no Trash")
+            throw Problem("\(name) could not go to the Trash, because its disk has no Trash")
         }
         guard let before = FileOps.identity(of: url) else { throw Problem("\(name) is not there any more") }
         let target = free(name, in: folder, now: now), targetPath = target.path(percentEncoded: false)

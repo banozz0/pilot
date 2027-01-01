@@ -58,7 +58,7 @@ public enum BindsPage {
             guard self == .plain else { return nil }
             return "A plain combo is a bind without Hyper: hold Cmd, Ctrl or Alt and press a key, such as "
                 + "\(Key("h", .leftAlt, hyper: false).label) or \(Key("x", [.cmd, .ctrl], hyper: false).label). "
-                + "Left and right count apart, and Pilot takes the combo in every app."
+                + "A left and a right key make different combos, and Pilot takes the combo in every app."
         }
 
         /// A sublayer's heading names the modifiers, so its rows show the key alone.
@@ -194,7 +194,7 @@ public enum BindsPage {
     public static func clash(store: BindStore, actions: [ActionInfo], key: Key, for action: String, from old: String? = nil) -> String? {
         guard let other = store.clash(key, for: action, from: old) else { return nil }
         let name = label(other, in: actions)
-        return "\(key.label) already runs \(name). Replace leaves \(name) with no key."
+        return "\(key.label) already runs \(name). If you press Replace, \(name) has no key any more."
     }
 
     /// The key `action` gives up when it is bound to `key`: one action holds one key (BindStore.assign), so binding one
@@ -216,7 +216,7 @@ public enum BindsPage {
     public static func refusal(_ error: BindStore.BindError, actions: [ActionInfo]) -> String {
         switch error {
         case .triggerTaken(let key, let other):
-            "\(key.label) is taken by \(label(other, in: actions)); give that a new key first."
+            "\(key.label) already runs \(label(other, in: actions)). Give that a new key first."
         }
     }
 

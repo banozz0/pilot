@@ -121,7 +121,7 @@ struct TipTests {
         let saved = Look.shared.style
         defer { HUD.dismissTip(); Look.shared.style = saved }
         Look.shared.style = style
-        let panel = try #require(PanelTestSupport.hide(HUD.prepareTip("Fixed · original in clipboard", seconds: .infinity, action: nil)) as? KeyPanel)
+        let panel = try #require(PanelTestSupport.hide(HUD.prepareTip("Fixed. The original is in your clipboard", seconds: .infinity, action: nil)) as? KeyPanel)
         #expect(!panel.hasShadow && NSEdgeInsetsEqual(panel.margins, NSEdgeInsetsZero), "\(style): the tip has a shadow")
     }
 }

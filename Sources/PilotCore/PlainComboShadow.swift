@@ -24,15 +24,15 @@ public enum PlainComboShadow {
         if families.contains(.alt), families.isSubset(of: [.alt, .shift]) {
             let types = accents[key.keyCode].map { "the \($0) accent" } ?? "a character"
             switch (key.modifiers.contains(.leftAlt), key.modifiers.contains(.rightAlt)) {
-            case (true, true): return "\(key.label) types \(types); this takes it from both Alt keys."
+            case (true, true): return "\(key.label) types \(types). With this bind, neither Alt key types it any more."
             case (false, true): return "\(key.label) no longer types \(types)."
             default:
                 var right = key
                 right.modifiers.remove(.leftAlt); right.modifiers.insert(.rightAlt)
-                return "\(key.label) no longer types \(types); \(right.label) still does."
+                return "\(key.label) no longer types \(types), but \(right.label) still does."
             }
         }
-        if families == .cmd || families == [.cmd, .shift] { return "\(key.label) is a menu shortcut in most apps; this takes it everywhere." }
+        if families == .cmd || families == [.cmd, .shift] { return "\(key.label) is a menu shortcut in most apps. This bind takes it from all of them." }
         return nil
     }
 
