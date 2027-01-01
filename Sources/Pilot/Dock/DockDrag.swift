@@ -22,7 +22,7 @@ final class DockDrag: PanelDrag {
     @ObservationIgnored var row: CGRect = .zero
     @ObservationIgnored var slot: CGFloat = 0
     @ObservationIgnored var apps: [DockApp] = []
-    /// The icon places each app takes, its widget's beside it counted (DockRow, spec dock-widgets); one each when empty.
+    /// The icon places each app takes, a widget's in its icon's place counted (DockRow, spec dock-widgets); one each when empty.
     @ObservationIgnored var places: [Int] = []
     @ObservationIgnored var frames: [DockSlot: CGRect] = [:] { didSet { if frames != oldValue { measured() } } }
     /// Told of each piece laid out anew: the Dock page's own dock follows them.
@@ -71,7 +71,10 @@ final class DockDrag: PanelDrag {
     func pressed(at point: CGPoint) -> Bool {
         press = nil
         if let i = apps.firstIndex(where: { icons[$0.dragID]?.contains(point) == true }) {
-            if DockSettings.reach(of: apps[i].key, in: apps) != nil { press = (.app(key: apps[i].key, from: i), 0) }
+            if DockSettings.reach(of: apps[i].key, in: apps) != nil {
+                let middle = icons[apps[i].dragID]?.midX ?? point.x
+                press = (.app(key: apps[i].key, from: i), places.indices.contains(i) && places[i] > 1 ? point.x - middle : 0)
+            }
         } else if let hit = frames.first(where: { $0.value.contains(point) }) {
             press = (.widget(hit.key), point.x - hit.value.midX)
         }
@@ -146,7 +149,7 @@ final class DockDrag: PanelDrag {
         return CGFloat(DragGap.shift(.left, j: index, leaving: from, entering: appLanding ?? from, width: Double(span(of: from, slot: slot))))
     }
 
-    /// The width of the app at `index` with its widget, in places `slot` wide.
+    /// The width of the app at `index`, in places `slot` wide.
     private func span(of index: Int, slot: CGFloat? = nil) -> CGFloat {
         CGFloat(places.indices.contains(index) ? places[index] : 1) * (slot ?? self.slot)
     }

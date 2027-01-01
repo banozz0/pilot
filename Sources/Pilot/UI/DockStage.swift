@@ -135,7 +135,7 @@ struct DockStageView: View {
             }
             .padding(.bottom, Self.margin(settings.placement))
             .frame(width: room.size.width, height: room.size.height, alignment: .bottom)
-            .environment(\.dockHollow, hollow).environment(\.dockAppSaid, DockShownFaces.shared.shown.beside)
+            .environment(\.dockHollow, hollow).environment(\.dockAppSaid, DockShownFaces.shared.shown.apps)
         }
         .coordinateSpace(.named(DockPill.space))
     }

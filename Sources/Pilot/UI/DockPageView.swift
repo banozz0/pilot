@@ -298,10 +298,10 @@ final class DockPageView: DrawnPageView {
                 left += [kit.button("", symbol: "chevron.left", label: "Move \(name) left") { [weak self] in self?.move(item, by: -1) },
                          kit.button("", symbol: "chevron.right", label: "Move \(name) right") { [weak self] in self?.move(item, by: 1) }]
             } else { left.append(kit.text("Finder always comes first.", \.caption, colors.text3)) }
-            if let app, let kind = state.beside(app) {
+            if let app, let kind = state.appWidget(app) {
                 let now = state.settings.widgetSize(app)
-                left += [kit.text("Widget beside it", \.caption, colors.text3),
-                         kit.segments(DockAppWidgetSize.allCases.map { size in (size.title, size == now, { state.setBeside(size, kind, for: app) }) })]
+                left += [kit.text("Widget in its place", \.caption, colors.text3),
+                         kit.segments(DockAppWidgetSize.allCases.map { size in (size.title, size == now, { state.setAppWidget(size, kind, for: app) }) })]
             }
         }
         if moves { right = [kit.button("Take out", label: "Take \(name) out") { state.takeOut(item) }] }

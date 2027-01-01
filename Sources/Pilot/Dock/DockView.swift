@@ -65,11 +65,11 @@ struct DockView: View {
         let reach = size.reach(magnify)
         let byApp = Dictionary(grouping: tiler.windows, by: \.bundleId)
         let apps = DockController.apps(settings, pins: settings.pinned(dock.dockPins), running: dock.running, byApp: byApp, front: observers.focusedApp?.bundleIdentifier)
-        // And the readers the widgets beside the icons read (spec dock-widgets): Calendar followed, the weather extension
+        // And the readers the apps' own widgets read (spec dock-widgets): Calendar followed, the weather extension
         // asked, only while an app with one shows on some screen's dock.
-        let beside = main ? dock.widgetKindsShown : []
+        let inApps = main ? dock.widgetKindsShown : []
         let kinds = DockWidgetSources.kinds(ready, stats: options.stats)
-        let asked = DockWidgetSources.extensions(ready).union(beside.contains(.weather) ? ["weather"] : [])
+        let asked = DockWidgetSources.extensions(ready).union(inApps.contains(.weather) ? ["weather"] : [])
         // Each widget is a view of its own, so a reading's tick redraws its widget, not the pill.
         let left = settings.widgets(on: .left), right = settings.widgets(on: .right)
         // The notifications' bell at the right end while they show in the dock: it reads its own count, so a new one
@@ -106,11 +106,11 @@ struct DockView: View {
             .task(id: ahead) { await ahead?.draw() }
             .styled(.topBar)
             .pilotTheme()
-            .onAppear { hold(kinds, asked, ready, beside) }
-            .onChange(of: Set(ready)) { hold(kinds, asked, ready, beside) }
-            .onChange(of: beside) { hold(kinds, asked, ready, beside) }
+            .onAppear { hold(kinds, asked, ready, inApps) }
+            .onChange(of: Set(ready)) { hold(kinds, asked, ready, inApps) }
+            .onChange(of: inApps) { hold(kinds, asked, ready, inApps) }
             .onChange(of: widgets) { drag.frames = drag.frames.filter { widgets.contains($0.key) } }
-            .onChange(of: options) { hold(kinds, asked, ready, beside) }
+            .onChange(of: options) { hold(kinds, asked, ready, inApps) }
             // The wallpaper along the screen's foot, as high as the pill's room, for a Glass or Clear pill to tone.
             .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom, on: screen) }
             .onDisappear {
@@ -145,16 +145,16 @@ struct DockView: View {
 
     /// The widgets' readers held, their extensions asked for the dock even where no bar places them, and Calendar read
     /// (never asked) while a Calendar widget shows.
-    private func hold(_ kinds: Set<BarKind>, _ asked: Set<String>, _ widgets: [DockSlot], _ beside: Set<DockAppWidgetKind>) {
+    private func hold(_ kinds: Set<BarKind>, _ asked: Set<String>, _ widgets: [DockSlot], _ inApps: Set<DockAppWidgetKind>) {
         guard main else { return }
         sources.readings.hold(kinds, replacing: &held)
         extensionBar.hold(asked, for: Self.holder)
-        follow(widgets, beside)
+        follow(widgets, inApps)
         DockExtras.shared.follow(widgets, options: dock.stored.options)
     }
 
-    private func follow(_ widgets: [DockSlot], _ beside: Set<DockAppWidgetKind>) {
-        if widgets.contains(.widget(.nextEvent)) || widgets.contains(.widget(.timeline)) || beside.contains(.calendar) {
+    private func follow(_ widgets: [DockSlot], _ inApps: Set<DockAppWidgetKind>) {
+        if widgets.contains(.widget(.nextEvent)) || widgets.contains(.widget(.timeline)) || inApps.contains(.calendar) {
             calendar.follow(now: sources.readings.now)
         } else {
             calendar.stop()
@@ -247,7 +247,7 @@ struct DockStrip<Widgets: View>: View {
     var leftWidgets: AnyView? = nil
     /// Drag to rearrange (spec drag-reorder): the gap it opens, and magnification paused while it lasts; nil draws none.
     var drag: DockDrag? = nil
-    /// The widgets beside icons, by bundle id (DockSettings.appWidgets, spec dock-widgets).
+    /// The widgets in the place of icons, by bundle id (DockSettings.appWidgets, spec dock-widgets).
     var appWidgets: [String: DockAppWidget] = [:]
     @ViewBuilder let widgets: () -> Widgets
     /// The wallpaper along the foot of the screen, which a Glass or Clear pill tones and inks itself for, as the top bar
@@ -278,11 +278,11 @@ struct DockStrip<Widgets: View>: View {
     /// The hairline and the room either side of it.
     private static var hairline: CGFloat { 25 }
 
-    /// The widget beside each app's icon, in the apps' order; nil for none (a divider has none).
-    private var besides: [DockAppWidget?] { apps.map { app in app.divider ? nil : app.bundleID.flatMap { appWidgets[$0] } } }
+    /// The widget in each app's place, in the apps' order; nil for its icon (a divider has none).
+    private var inPlace: [DockAppWidget?] { apps.map { app in app.divider ? nil : app.bundleID.flatMap { appWidgets[$0] }.flatMap { $0.size == .none ? nil : $0 } } }
 
-    /// The icon places the row takes: an icon each, and its widget's beside it (DockRow).
-    private var places: [Int] { DockRow.places(besides) }
+    /// The icon places each app takes (DockRow).
+    private var places: [Int] { DockRow.places(inPlace) }
 
     /// The widest the widgets may be: what the icons leave at their smallest, and never under 40 % of the pill, so many
     /// widgets shrink the icons first, then scroll (Sven, 2026-11-13: never cut, the apps' rule).
@@ -391,9 +391,9 @@ struct DockStrip<Widgets: View>: View {
     @ViewBuilder
     private func icons(_ fit: DockFit) -> some View {
         let icon = CGFloat(fit.icon), gap = (icon * DockPill.gapRatio).rounded()
-        let besides = besides, places = DockRow.places(besides)
+        let inPlace = inPlace, places = DockRow.places(inPlace)
         let row = DockIconRow(apps: apps, icon: icon, gap: gap, magnifies: !fit.scrolls, hover: hover, magnify: magnify, windows: windows,
-                              tiler: tiler, dock: dock, tint: tint, tintPoints: DockTinter.points(size, magnify), drag: drag, widgets: besides)
+                              tiler: tiler, dock: dock, tint: tint, tintPoints: DockTinter.points(size, magnify), drag: drag, widgets: inPlace)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DockPill.space)) } action: { if drag?.dragging != true { drag?.row = $0 } }
         .onChange(of: places, initial: true) { if let drag, !drag.dragging { drag.places = places } }
         .onChange(of: apps, initial: true) {
@@ -468,25 +468,27 @@ struct DockIconRow: View {
     let tint: DockIconTint
     let tintPoints: CGFloat
     let drag: DockDrag?
-    /// The widget beside each app's icon, in the apps' order; nil for none (spec dock-widgets).
+    /// The widget in each app's place, in the apps' order; nil for its icon (spec dock-widgets).
     var widgets: [DockAppWidget?] = []
     /// Pilot's own icon: a click on it opens Settings, so the pointer on it or on the icon beside it says that may come.
     var pilot = Bundle.main.bundleIdentifier
+    /// What a click does in place of opening the app; a test's.
+    var opens: ((DockApp) -> Void)? = nil
     var mayOpenSettings: () -> Void = { SettingsProcess.shared.mayOpen("the pointer is by its dock icon") }
 
     var body: some View {
-        // Each icon's centre at rest, its widget's places counted: the bell is measured from them.
+        // The places each app takes at rest: the bell is measured from their middles.
         let centres = DockRow.centres(places: DockRow.places(apps.indices.map { widgets.indices.contains($0) ? widgets[$0] : nil }),
                                       icon: Double(icon), gap: Double(gap))
         // Each icon known by its app, so a drop slides it to its new place (spec drag-reorder).
         HStack(alignment: .bottom, spacing: gap) {
             ForEach(Array(apps.enumerated()), id: \.element.dragID) { i, app in
-                let scale = magnifies ? scale(at: CGFloat(centres[i])) : 1
+                let scale = magnifies ? scale(at: centres[i]) : 1
                 Group {
                     if app.divider { DockDividerView(app: app, icon: icon, scale: scale, dock: dock) }
                     else {
                         DockAppIcon(app: app, icon: icon, scale: scale, windows: windows(app), tiler: tiler, dock: dock, tint: tint,
-                                    tintPoints: tintPoints, widget: widgets.indices.contains(i) ? widgets[i] : nil, gap: gap)
+                                    tintPoints: tintPoints, widget: widgets.indices.contains(i) ? widgets[i] : nil, gap: gap, opens: opens)
                     }
                 }
                 .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
@@ -501,12 +503,15 @@ struct DockIconRow: View {
         if let pilot, let at = apps.firstIndex(where: { $0.bundleID == pilot }), abs(i - at) <= 1 { mayOpenSettings() }
     }
 
-    /// The Dock's bell: up to `magnify` at the pointer, falling to none three icons either side.
-    private func scale(at centre: CGFloat) -> CGFloat {
+    /// The Dock's bell: up to `magnify` at the pointer, falling to none three icons either side. A widget of several places
+    /// grows by their middle, so the row grows no wider than one of icons, which the box has room for (DockSize.reach).
+    private func scale(at places: [Double]) -> CGFloat {
         guard let x = hover.x, drag?.dragging != true else { return 1 }
-        let d = abs(x - centre) / (icon * CGFloat(DockSize.reachIcons))
-        guard d < 1 else { return 1 }
-        return 1 + CGFloat(magnify.scale - 1) * (cos(d * .pi) + 1) / 2
+        let grown = places.map { place in
+            let d = abs(x - CGFloat(place)) / (icon * CGFloat(DockSize.reachIcons))
+            return d < 1 ? (cos(d * .pi) + 1) / 2 : 0
+        }
+        return 1 + CGFloat(magnify.scale - 1) * grown.reduce(0, +) / CGFloat(places.count)
     }
 }
 
@@ -556,7 +561,7 @@ struct DockBacking: ViewModifier {
     }
 }
 
-/// One app: its icon on nothing (no tile behind any icon), an accent dot under it while it runs, the front app's a wider
+/// One app: its icon on nothing (no tile behind any icon), or its widget in the icon's place, an accent dot under it while it runs, the front app's a wider
 /// capsule. A click opens it, focuses its one window, lists its windows over it to pick one, or with every window
 /// minimized brings back the one minimized last (DockPress).
 struct DockAppIcon: View {
@@ -573,9 +578,11 @@ struct DockAppIcon: View {
     /// magnification draws it, so a magnified icon stays sharp.
     var tint: DockIconTint = .off
     var tintPoints: CGFloat = 0
-    /// The widget beside it (spec dock-widgets), `gap` from it; nil for none.
+    /// The widget in the icon's place (spec dock-widgets), its places `gap` apart; nil for the icon.
     var widget: DockAppWidget? = nil
     var gap: CGFloat = 0
+    /// What a click does in place of opening the app; a test's.
+    var opens: ((DockApp) -> Void)? = nil
     @State private var anchor = ScreenAnchor.Box()
 
     private var image: NSImage { Self.image(app, tint: tint, points: max(icon, tintPoints)) }
@@ -587,31 +594,26 @@ struct DockAppIcon: View {
     }
 
     var body: some View {
-        PressButton(action: open) {
-            HStack(alignment: .bottom, spacing: gap) {
-                iconAndDot
-                // On the icon's line, over the dot's lane; its click is the icon's, its right-click the app's menu.
-                if let widget {
-                    DockAppWidgetView(app: app, widget: widget, icon: icon, gap: gap).padding(.bottom, DockSize.laneGap + DockSize.lane)
-                }
-            }
-            .contentShape(Rectangle())
-        }
+        PressButton { if let opens { opens(app) } else { open() } } label: { iconAndDot.contentShape(Rectangle()) }
         .background(ScreenAnchor(box: anchor, rightClick: { showMenu() }))
         .help(app.name)
         .accessibilityLabel(app.front ? "\(app.name), in front" : app.running ? "\(app.name), open" : app.name)
         .modifier(DockAppWidgetWords(app: app, widget: widget))
     }
 
-    /// The icon over its dot's lane.
+    /// The icon, or the widget in its place, over its dot's lane.
     private var iconAndDot: some View {
         VStack(spacing: DockSize.laneGap) {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: icon * scale, height: icon * scale)
+            if let widget {
+                DockAppWidgetView(app: app, widget: widget, icon: icon * scale, gap: gap, image: image)
+            } else {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: icon * scale, height: icon * scale)
+            }
             // A fixed lane, drawn or not, so every icon stands on one baseline.
-            Color.clear.frame(width: icon, height: DockSize.lane).overlay {
+            Color.clear.frame(width: DockAppWidgetView.width(widget?.size ?? .none, icon: icon, gap: gap), height: DockSize.lane).overlay {
                 if app.running {
                     // In the theme's colour (rice round, Sven 2026-11-13); the front app's the wider capsule.
                     Capsule().fill(ink.accent).frame(width: app.front ? 16 : 5, height: DockSize.lane)
@@ -682,7 +684,7 @@ struct DockAppIcon: View {
         }
     }
 
-    /// The widget this app can have beside it: its saved one's, else by its bundle id or as the app playing now.
+    /// The widget this app can have in its icon's place: its saved one's, else by its bundle id or as the app playing now.
     private var widgetKind: DockAppWidgetKind? {
         widget?.kind ?? DockAppWidgetKind.of(app.bundleID, playing: NowPlaying.shared.track?.bundle)
     }

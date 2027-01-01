@@ -21,7 +21,7 @@ final class NowPlaying {
 
     struct Track: Equatable {
         var title: String, artist = "", album = "", app = "", playing = false
-        /// The bundle id of the app it plays in, as MediaRemote names it: the dock's widget beside that app's icon shows it.
+        /// The bundle id of the app it plays in, as MediaRemote names it: the dock's widget in that app's place shows it.
         var bundle: String?
         var duration: Double?, elapsed = 0.0
         /// When `elapsed` was read: the progress runs on from it while playing.

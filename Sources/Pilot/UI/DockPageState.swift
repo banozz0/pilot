@@ -47,10 +47,10 @@ final class DockPageFocus {
 @Observable @MainActor
 final class DockShownFaces {
     static let shared = DockShownFaces()
-    /// The widgets by name, the small ones beside icons by their app's bundle id, and the app playing now.
+    /// The widgets by name, the apps' own by their app's bundle id, and the app playing now.
     struct Shown: Equatable {
         var bodies: [String: DockWidgetBody] = [:]
-        var beside: [String: DockAppSaid] = [:]
+        var apps: [String: DockAppSaid] = [:]
         var playing: String?
     }
     private(set) var shown = Shown()
@@ -74,18 +74,17 @@ final class DockShownFaces {
         guard dock.isOn else { return Shown() }
         let sources = DockWidgetSources(sources: engine.barSources, options: stored.options)
         return Shown(bodies: Dictionary(stored.widgetsByWorkspace(picked: Array(dock.picks.values)).map { ($0.name, sources.body($0)) }) { a, _ in a },
-                     beside: Dictionary(uniqueKeysWithValues: stored.appWidgets.compactMap { id, widget in beside(id, widget).map { (id, $0) } }),
+                     apps: Dictionary(uniqueKeysWithValues: stored.appWidgets.compactMap { id, widget in said(id, widget).map { (id, $0) } }),
                      playing: NowPlaying.shared.track?.bundle)
     }
-    /// What the widget beside `id`'s icon shows now; nil with nothing going on.
-    private static func beside(_ id: String, _ widget: DockAppWidget) -> DockAppSaid? {
+    /// What the widget of the app `id` shows now; nil with nothing to show.
+    private static func said(_ id: String, _ widget: DockAppWidget) -> DockAppSaid? {
         let app = DockApp(bundleID: id, url: nil, name: "", pinned: true, pid: nil, windows: 0, front: false), player = NowPlaying.shared
+        guard DockAppWidgetView.shows(app, widget) else { return nil }
         var said = DockAppSaid(face: DockAppWidgetView.face(app, widget, now: .now))
         switch widget.kind {
-        case .calendar: if DockCalendar.shared.access != .granted { return nil }
-        case .music:
-            guard let track = player.track(in: app) else { return nil }
-            (said.share, said.art) = (track.share(at: .now), cover(track.art))
+        case .calendar: break
+        case .music: if let track = player.track(in: app) { (said.share, said.art) = (track.share(at: .now), cover(track.art)) }
         case .weather: said.symbol = DockAppFace.weather(ExtensionBar.shared.items.first { $0.id == "weather" }?.answer).symbol
         }
         return said
@@ -112,14 +111,14 @@ final class DockShownFaces {
         func sent(_ faces: [String: some Encodable]) -> JSONValue {
             .object(faces.compactMapValues { (try? JSONEncoder().encode($0)).map { .string(String(decoding: $0, as: UTF8.self)) } })
         }
-        return ["faces": sent(shown.bodies), "beside": sent(shown.beside), "playing": .string(shown.playing ?? "")]
+        return ["faces": sent(shown.bodies), "apps": sent(shown.apps), "playing": .string(shown.playing ?? "")]
     }
     func adopt(_ fields: [String: JSONValue]) {
         func taken<T: Decodable>(_ key: String) -> [String: T] {
             (fields[key]?.fields ?? [:]).compactMapValues { $0.string.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) } }
         }
         let playing = fields["playing"]?.string ?? ""
-        show(Shown(bodies: taken("faces"), beside: taken("beside"), playing: playing.isEmpty ? nil : playing))
+        show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: playing.isEmpty ? nil : playing))
     }
     private func show(_ now: Shown) { if now != shown { shown = now } }
 
@@ -281,11 +280,11 @@ final class DockPageState {
         edit { $0.land(.item(.widget(slot)), .widget(side, side == .left ? .max : 0)) }
     }
 
-    /// The small widget an app can have beside its icon, as its right click in the real dock offers it; nil for most apps.
-    func beside(_ app: DockApp) -> DockAppWidgetKind? {
+    /// The widget an app can have in its icon's place, as its right click in the real dock offers it; nil for most apps.
+    func appWidget(_ app: DockApp) -> DockAppWidgetKind? {
         app.divider ? nil : app.bundleID.flatMap { settings.appWidgets[$0]?.kind } ?? DockAppWidgetKind.of(app.bundleID, playing: DockShownFaces.shared.shown.playing)
     }
-    func setBeside(_ size: DockAppWidgetSize, _ kind: DockAppWidgetKind, for app: DockApp) {
+    func setAppWidget(_ size: DockAppWidgetSize, _ kind: DockAppWidgetKind, for app: DockApp) {
         withAnimation(Self.settle) { engine.dock.settings.setWidget(size, kind: kind, for: app) }
     }
 

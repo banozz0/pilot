@@ -1,9 +1,10 @@
-import Foundation
+import AppKit
 import PilotCore
+import SwiftUI
 import Testing
 @testable import Pilot
 
-/// The widgets beside dock icons (spec dock-widgets, review fixes): their readers are held only for the docks the
+/// The widgets in the place of dock icons (spec dock-widgets, review fixes): their readers are held only for the docks the
 /// standing screens show, and a `pilot dock` read stops a Calendar follow it started, never one the dock holds.
 @MainActor
 struct DockAppWidgetTests {
@@ -18,6 +19,66 @@ struct DockAppWidgetTests {
         let work = try settings.makeSet("Work", from: [])
         settings.pick(nil)
         return (settings, work.id)
+    }
+
+    /// The dock's row of `apps`, the first one with a widget of `size`, the pointer at `hover`.
+    static func row(_ size: DockAppWidgetSize, _ apps: [DockApp], drag: DockDrag? = nil, hover: CGFloat? = nil) -> DockIconRow {
+        DockIconRow(apps: apps, icon: 40, gap: 8, magnifies: hover != nil, hover: DockHover(x: hover), magnify: .medium, windows: { _ in [] }, tiler: nil, dock: nil,
+                    tint: .off, tintPoints: 0, drag: drag, widgets: apps.indices.map { $0 == 0 && size != .none ? DockAppWidget(kind: .calendar, size: size) : nil })
+    }
+    static func plain(_ count: Int) -> [DockApp] {
+        (0..<count).map { DockApp(bundleID: "test.app\($0)", url: nil, name: "App \($0)", pinned: true, pid: nil, windows: 0, front: false) }
+    }
+
+    /// Sven, 2027-01-01: "dock widgets should replace the app icon i think not sit beside it".
+    @Test func aWidgetStandsInItsAppsPlaceAndAllOfItOpensTheApp() throws {
+        for (size, places) in [(DockAppWidgetSize.box, 1), (.rectangle, 3)] {
+            for said in [[:], ["com.apple.iCal": DockAppSaid(face: DockAppFace(label: "Fri", value: "1"))]] {
+                let drag = DockDrag()
+                var opened: [String] = [], row = Self.row(size, [Self.calendarApp] + Self.plain(1), drag: drag)
+                row.opens = { opened.append($0.name) }
+                let window = hosted(row.coordinateSpace(.named(DockPill.space)).frame(width: 300, height: 80, alignment: .topLeading)
+                    .environment(\.dockAppSaid, said).environment(\.takesKeyboard, false))
+                defer { window.close() }
+                // SwiftUI takes clicks only in a window on the window list: this one is, far off every screen, and never key.
+                window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+                window.orderFrontRegardless()
+                PanelTestSupport.pump(0.2)
+                #expect(drag.icons["com.apple.iCal"]?.width == CGFloat(places * 40 + (places - 1) * 8), "\(size), \(said.isEmpty ? "nothing" : "something") to show")
+                let content = try #require(window.contentView)
+                for place in 0...places {
+                    let at = content.convert(CGPoint(x: place * 48 + 20, y: content.isFlipped ? 20 : Int(content.bounds.height) - 20), to: nil)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                        PanelTestSupport.pump(0.05)
+                    }
+                }
+                #expect(opened == Array(repeating: "Calendar", count: places) + ["App 0"])
+            }
+        }
+    }
+
+    /// Held by its middle, a rectangle jumped a place as it was picked up by an end.
+    @Test func aWideWidgetIsHeldWhereItWasGrabbed() throws {
+        let dock = DockController(defaults: try #require(UserDefaults(suiteName: testSuite())), readPins: { [] }, writeRoom: { _ in }, panels: DockNoWindow())
+        let place = dock.place(BarWallpapers.main), drag = DockDrag()
+        drag.dock = place
+        (drag.apps, drag.places, drag.slot) = ([Self.calendarApp] + Self.plain(1), [3, 1], 48)
+        drag.icons = ["com.apple.iCal": CGRect(x: 0, y: 0, width: 136, height: 40), "test.app0": CGRect(x: 144, y: 0, width: 40, height: 40)]
+        #expect(drag.pressed(at: CGPoint(x: 130, y: 20)))
+        drag.moved(to: CGPoint(x: 134, y: 20))
+        #expect(drag.appLanding == 0)
+    }
+
+    /// The box over the pill has room for a row of icons grown at the pointer, no more (DockSize.reach).
+    @Test func aWidgetGrowsTheRowAsTheIconsInItsPlacesWould() {
+        let width = { (row: DockIconRow) in NSHostingView(rootView: row.environment(\.dockAppSaid, [:])).fittingSize.width }
+        for x in stride(from: CGFloat(0), to: 330, by: 30) {
+            for (size, places) in [(DockAppWidgetSize.box, 1), (.rectangle, 3)] {
+                #expect(abs(width(Self.row(size, [Self.calendarApp] + Self.plain(4), hover: x)) - width(Self.row(.none, Self.plain(4 + places), hover: x))) < 1)
+            }
+        }
     }
 
     @Test func aWidgetIsReadOnlyWhileAStandingScreenShowsItsApp() throws {

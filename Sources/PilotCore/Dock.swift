@@ -141,7 +141,7 @@ public enum DockMenuItem: Equatable, Sendable {
     case addDivider, removeDivider
     /// The docks to switch to (DockSet), the shown one ticked.
     case docks([String], shown: String)
-    /// The widget beside the icon (spec dock-widgets): a submenu of the sizes, this one ticked.
+    /// The widget in the icon's place (spec dock-widgets): a submenu of the sizes, this one ticked.
     case widget(DockAppWidgetSize)
 
     public var title: String {
@@ -166,7 +166,7 @@ public enum DockMenuItem: Equatable, Sendable {
     /// `windows` are the app's own, from Pilot's tiler; `workspaces` the kept ones, none while Tiling is off, which leaves
     /// Move to workspace out, as does an app with no window to move. Finder can be neither taken out nor quit, as in the Dock.
     /// `docks` are every dock by name and `shown` the one shown: a Docks submenu ends the menu once there is more than All.
-    /// `widget` is the size of the widget beside the icon for an app that can have one (DockAppWidgetKind), a Widget
+    /// `widget` is the size of the widget in the icon's place for an app that can have one (DockAppWidgetKind), a Widget
     /// submenu after Add divider; nil leaves it out.
     public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = [], docks: [String] = [], shown: String = DockSet.all,
                             widget: DockAppWidgetSize? = nil) -> [[DockMenuItem]] {
@@ -441,7 +441,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// dock at a time (Sven, 2026-12-12: "a number chosen on 1 dock cant be chosen on another"). One not named here shows
     /// `active`, the dock on all workspaces.
     public var byWorkspace: [String: String] = [:]
-    /// The widget beside each app's icon (DockAppWidget, spec dock-widgets), by its bundle id: one choice per app, on every
+    /// The widget in each app's icon's place (DockAppWidget, spec dock-widgets), by its bundle id: one choice per app, on every
     /// dock. A key of its own, so a Pilot from before them reads the rest.
     public var appWidgets: [String: DockAppWidget] = [:]
     /// The dock shown over `active` on a workspace with one of its own (`standing`), nil anywhere else. Never saved: a switch
@@ -566,7 +566,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
         appWidgets = ((try? c.decodeIfPresent([String: Lenient<DockAppWidget>].self, forKey: .appWidgets)) ?? [:]).compactMapValues(\.value)
     }
 
-    /// The size of the widget beside `app`'s icon: none for a divider or an app with no widget.
+    /// The size of the widget in the place of `app`'s icon: none for a divider or an app with no widget.
     public func widgetSize(_ app: DockApp) -> DockAppWidgetSize {
         guard !app.divider, let id = app.bundleID else { return .none }
         return appWidgets[id]?.size ?? .none

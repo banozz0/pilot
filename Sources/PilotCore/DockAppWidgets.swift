@@ -1,8 +1,9 @@
 import Foundation
 
-/// A widget beside an app's icon in Pilot's dock (icon faces round 2, Sven 2026-12-19: "keep the icons, add widgets next
-/// to them", picked per app by right-click; spec Projects/Pilot/specs/dock-widgets.html): the icon stays as it is and a
-/// small box or a rectangle of the app's live reading stands beside it. What it reads follows from the app.
+/// A widget in the place of an app's icon in Pilot's dock (Sven, 2027-01-01: "dock widgets should replace the app icon i
+/// think not sit beside it"), picked per app by right-click: a small box or a rectangle of the app's live reading, which
+/// is still that app to a click, a right click and a drag. With nothing to show the icon stands there, in the same width.
+/// What it reads follows from the app.
 public enum DockAppWidgetKind: String, Codable, CaseIterable, Sendable {
     case calendar, music, weather
 
@@ -20,7 +21,7 @@ public enum DockAppWidgetKind: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// How big the widget beside an icon is: none, a small box the icon's size, or a rectangle three icon places wide.
+/// How big an app's widget is: none, which is its icon, a small box the icon's size, or a rectangle three icon places wide.
 public enum DockAppWidgetSize: String, Codable, CaseIterable, Sendable {
     case none, box, rectangle
 
@@ -33,12 +34,11 @@ public enum DockAppWidgetSize: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// The icon places (an icon and its gap) it adds beside the icon: the row fits, magnifies and drags by places, so a
-    /// widget's width never follows its words and the pill keeps its width as a reading changes.
+    /// The icon places (an icon and its gap) the app takes: the row fits, magnifies and drags by places, so a widget's
+    /// width never follows its words and the pill keeps its width as a reading changes or ends.
     public var places: Int {
         switch self {
-        case .none: 0
-        case .box: 1
+        case .none, .box: 1
         case .rectangle: 3
         }
     }
@@ -59,19 +59,18 @@ public struct DockAppWidget: Codable, Equatable, Sendable {
     public init(kind: DockAppWidgetKind, size: DockAppWidgetSize) { self.kind = kind; self.size = size }
 }
 
-/// The icon row with widgets beside some icons, measured in places: each app takes its icon's place and its widget's.
+/// The icon row, measured in places: an app takes one as its icon or a small box, three as a rectangle.
 public enum DockRow {
-    /// The places each app takes, its icon's and its widget's (nil for none).
-    public static func places(_ widgets: [DockAppWidget?]) -> [Int] { widgets.map { 1 + ($0?.size.places ?? 0) } }
+    /// The places each app takes, by its widget (nil for none).
+    public static func places(_ widgets: [DockAppWidget?]) -> [Int] { widgets.map { ($0?.size ?? .none).places } }
 
-    /// Each icon's centre from the row's left end: places `icon + gap` apart, an icon first in its own places.
-    public static func centres(places: [Int], icon: Double, gap: Double) -> [Double] {
-        var at = 0, centres: [Double] = []
-        for n in places {
-            centres.append(Double(at) * (icon + gap) + icon / 2)
-            at += n
+    /// The middle of each place each app takes, from the row's left end: places `icon + gap` apart.
+    public static func centres(places: [Int], icon: Double, gap: Double) -> [[Double]] {
+        var at = 0
+        return places.map { n in
+            defer { at += n }
+            return (at..<at + n).map { Double($0) * (icon + gap) + icon / 2 }
         }
-        return centres
     }
 }
 
@@ -94,7 +93,7 @@ extension DragGap {
     }
 }
 
-/// The words of a widget beside an icon (the mockups' Q214 B: a small capitals label over a value); `warn` draws the
+/// The words of an app's widget (the mockups' Q214 B: a small capitals label over a value); `warn` draws the
 /// label in the warning's amber, as the next event widget does for an event under way or starting within ten minutes.
 public struct DockAppFace: Equatable, Sendable, Codable {
     public var label: String
@@ -130,12 +129,17 @@ public struct DockAppFace: Equatable, Sendable, Codable {
     /// Weather's, from the weather extension's bar answer: the condition's word over the temperature, and its SF Symbol;
     /// with no answer, or its warn dash (no place found or set), Not set up and no symbol.
     public static func weather(_ answer: Extension.BarAnswer?) -> (face: DockAppFace, symbol: String?) {
-        guard let answer, !(answer.tone == .warn && DockFaces.plain(answer.text) == "–") else {
+        guard let answer, tells(answer) else {
             return (DockAppFace(label: "Weather", value: "Not set up"), nil)
         }
         let face = DockFaces.weather(answer)
         let symbol: String? = if case .symbol(let name, _) = face.glyph { name } else { nil }
         return (DockAppFace(label: face.label, value: face.value), symbol)
+    }
+
+    /// Whether the weather extension's answer is a reading: none yet, or its warn dash, is not.
+    public static func tells(_ answer: Extension.BarAnswer?) -> Bool {
+        answer.map { !($0.tone == .warn && DockFaces.plain($0.text) == "–") } ?? false
     }
 
     /// A music app's: the track playing in it, its artist over its title; else that it plays nothing.

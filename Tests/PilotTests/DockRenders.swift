@@ -108,7 +108,7 @@ struct DockRenders {
                                                   ("markets", true, .widget(.markets), false)] as [(String, Bool, DockSlot?, Bool)] {
                 let engine = try Self.engine(several: several), focus = DockPageFocus()
                 focus.editing = picked
-                // Small widgets beside two icons, which the page's dock draws as the real one does.
+                // Small widgets in the place of two icons, which the page's dock draws as the real one does.
                 if name == "clock" || name == "one-wide" {
                     engine.dock.settings.appWidgets = ["com.apple.iCal": DockAppWidget(kind: .calendar, size: .rectangle), "com.apple.Music": DockAppWidget(kind: .music, size: .box)]
                 }
@@ -215,7 +215,7 @@ struct DockRenders {
             tray.press(try #require(tray.sheet.spots.firstIndex { $0.label == "Add \(third)" }))
             await Self.settled(window, 0.4)
         }
-        // The small widget beside an app's icon, chosen on the picked app.
+        // The widget in the place of an app's icon, chosen on the picked app.
         page.state.picked = .app(try #require(page.state.editing.apps.first { $0.name == "Calendar" }).key)
         await Self.settled(window, 0.4)
         let under = try panel("Under the dock"), narrow = try #require(dock.sheet.spots.first { $0.label == "Calendar" }).rect.width
