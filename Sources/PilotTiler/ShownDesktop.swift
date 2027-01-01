@@ -64,11 +64,12 @@ public func showDesktopWorkspace() -> String? {
 }
 
 /// Whether Show desktop holds window `id` out of sight now. Its app can still be in front, so a key that closes, minimises
-/// or makes full screen what is in front asks first (2027-01-01: Close window closed a window nobody saw).
+/// or makes full screen what is in front asks first (2027-01-01: Close window closed a window nobody saw). One in full
+/// screen stays in sight on a Space of its own.
 @MainActor
 public func isHeldByShowDesktop(_ id: UInt32?) -> Bool {
-    guard let id, let shown = shownDesktop, shown.workspace.isVisible else { return false }
-    return Window.get(byId: id)?.nodeWorkspace === shown.workspace
+    guard let id, let shown = shownDesktop, shown.workspace.isVisible, let window = Window.get(byId: id) else { return false }
+    return window.nodeWorkspace === shown.workspace && !(window.parent is MacosFullscreenWindowsContainer)
 }
 
 /// Pilot's widgets hear Show desktop end on a path that sends no focus event.

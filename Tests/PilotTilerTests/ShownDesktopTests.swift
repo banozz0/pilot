@@ -40,8 +40,12 @@ extension TilerTreeTests {
 
         /// Option+Down, then Close window: the app in front closed a window nobody saw (review, 2027-01-01).
         @Test func keysThatCloseLeaveOutTheWindowsPutAway() async throws {
-            let (tiler, _) = try await putAway()
+            let (tiler, held) = try await putAway()
             #expect(isHeldByShowDesktop(1) && isHeldByShowDesktop(2))
+            try await tiler.run(.closeAllButCurrent)
+            #expect(held.allLeafWindowsRecursive.map(\.windowId).sorted() == [1, 2], "Close other windows too")
+            try TestWindow.new(id: 3, parent: held.macOsNativeFullscreenWindowsContainer)
+            #expect(!isHeldByShowDesktop(3), "in full screen it stays in sight")
             #expect(!isHeldByShowDesktop(10), "the other display's windows are in sight")
             #expect(!isHeldByShowDesktop(nil))
             try await tiler.run(.toggleDesktop)

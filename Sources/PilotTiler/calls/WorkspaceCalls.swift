@@ -82,10 +82,10 @@ extension Workspace {
         return try windows[targetIndex].focusWindow()
     }
 
-    /// CloseAllWindowsButCurrentCommand.swift: every other window of the workspace closes.
+    /// CloseAllWindowsButCurrentCommand.swift: every other window of the workspace closes, but none Show desktop holds.
     @MainActor
     func closeAll(but kept: Window) throws {
-        for window in allLeafWindowsRecursive where window != kept {
+        for window in allLeafWindowsRecursive where window != kept && !isHeldByShowDesktop(window.windowId) {
             try window.closeAxWindow()
         }
     }
