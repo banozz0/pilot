@@ -235,16 +235,21 @@ final class SecureHotKeys: ScreenPausing {
         }
         guard down else { return letGo(hotKey) }
         guard mayRun else { return }
-        let mine = claimed.contains(hotKey), sublayer = hotKey.modifiers.subtracting(.ctrl)
+        let mine = claimed.contains(hotKey), underHyper = mine && tap.wasHeld(at: at)
+        // Hyper comes as one Control, so a shortcut's Control is the other one's only when that was held too.
+        var sublayer = hotKey.modifiers.subtracting(.ctrl)
+        if mine, tap.wasOtherControlHeld(at: at) { sublayer.formUnion(.ctrl) }
         if mine, tap.layer.isDown {
             // Pressed before Hyper was and told only now: the other Control's, which did nothing in time.
-            if tap.wasHeld(at: at) { press(hotKey, Self.flags(sublayer)) }
-        } else if mine, tap.wasHeld(at: at), sublayer.isSubset(of: .shift) {
-            // Pressed under a hold already over when the main thread had its turn: its bind runs as the chord's.
-            press(hotKey, Self.flags(Self.chord.union(sublayer)))
+            if underHyper { press(hotKey, Self.flags(sublayer)) }
+        } else if underHyper {
+            // Pressed under a hold already over when the main thread had its turn: its bind runs as the chord's, which has
+            // no room for Control, Option or Command beside Hyper. All three held are Hyper themselves.
+            if sublayer.isSuperset(of: Self.chord) { sublayer.subtract(Self.chord) }
+            if sublayer.isSubset(of: .shift) { press(hotKey, Self.flags(Self.chord.union(sublayer))) }
         } else if case .bind(let flags) = what {
             press(hotKey, flags)
-        } else if case .plain(let keys) = what, !(mine && (tap.wasHeld(at: at) || tap.isHyperControlDownNow)) {
+        } else if case .plain(let keys) = what, !(mine && tap.isHyperControlDownNow) {
             if pressed[hotKey] == nil { FieldLog.say("a shortcut without Hyper arrived") }
             if let key = pressed(keys, of: hotKey, at: at) { press(hotKey, KeyEvent.flags(for: key.modifiers)) } else { modifiersChanged() }
         } else if tap.isOtherControlDownNow {
