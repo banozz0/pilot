@@ -886,7 +886,7 @@ final class HyperTap: @unchecked Sendable {
         if captureMouse != nil, isDown { log.notice("mouse learn: button \(number, privacy: .public) (Mouse \(number + 1, privacy: .public))") }
         let taken = take(mouse.route(MouseKeys.button(number), isDown: isDown, hyper: isDown && isHyperHeld(), learning: captureMouse != nil,
                                      isBound: isBound, holds: isBound))
-        if isDown { if taken { touches.others -= 1 } else { touches.hand += 1 } }
+        if isDown { if taken { touches.others -= 1 } else { (touches.hand, switchesApps) = (touches.hand + 1, false) } }
         return taken
     }
 
