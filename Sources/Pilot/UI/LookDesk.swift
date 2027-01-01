@@ -54,12 +54,15 @@ struct LookDesk: View {
 
     /// The editor as the main window and the terminal over Obsidian beside it, with gaps wide enough that the wallpaper
     /// reads round and between them, measured by the shorter side so a wide preview keeps its height for the windows.
-    private struct Layout {
+    struct Layout {
         let editor, terminal, graph: CGRect
 
         init(_ size: CGSize) {
             let side = min(size.width, size.height * 1.4)
             let outer = max(10, (side * 0.04).rounded()), gap = max(8, (side * 0.028).rounded())
+            // A page's first pass can offer no room yet: insetBy then answers a rect at infinity, the terminal's width is not a
+            // number, and its clip ends the app. No room, no windows.
+            guard min(size.width, size.height) > outer * 2 + gap else { (editor, terminal, graph) = (.zero, .zero, .zero); return }
             let area = CGRect(origin: .zero, size: size).insetBy(dx: outer, dy: outer)
             let main = ((area.width - gap) * 0.52).rounded(), right = area.minX + main + gap
             let top = ((area.height - gap) * 0.52).rounded()

@@ -95,6 +95,15 @@ struct LookPageTests {
         #expect(presses == 1)
     }
 
+    /// The Themes page's first pass gave its desk no room, and a width that was not a number ended the app (1 January 2027).
+    @Test("A desk without room has real sizes", arguments: [CGSize.zero, CGSize(width: 300, height: 0), CGSize(width: 18, height: 200), CGSize(width: 300, height: 200)])
+    func deskWithoutRoom(size: CGSize) {
+        let desk = LookDesk.Layout(size)
+        for rect in [desk.editor, desk.terminal, desk.graph] {
+            #expect([rect.origin.x, rect.origin.y, rect.size.width, rect.size.height].allSatisfy { $0.isFinite && $0 >= 0 }, "\(rect)")
+        }
+    }
+
     @Test("The page draws the picked theme and its material")
     func pageDrawsChoices() throws {
         func page(_ change: (Look) -> Void = { _ in }) throws -> some View {
