@@ -4,7 +4,7 @@
     "settings": [
       "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
       "tools.hidden", "abilities.added", "sound.oneVolume", "displays.brightnessKeys", "update.selfUpdatingCasks",
-      "tiling.on", "tiling.focusFollowsMouse", "windows.swipeWorkspaces", "workspaces.count", "workspaces.kept", "workspaces.layouts",
+      "tiling.on", "tiling.focusFollowsMouse", "pilotBlock", "windows.swipeWorkspaces", "workspaces.count", "workspaces.kept", "workspaces.layouts",
       "capture.settings", "capture.backdropPresets", "capture.videoPresets", "capture.videoPresetEveryRecording", "capture.historyCap",
       "clipboard.recording", "clipboard.keepCount", "clipboard.keepDays", "clipboard.saveImages", "clipboard.ignoredApps",
       "clipboard.returnAction", "clipboard.sort", "clipboard.sortReversed", "clipboard.expireSecrets", "clipboard.secretMinutes",
@@ -59,7 +59,7 @@
     "The theme in use is put on by Pilot itself": ["look.theme", "look.appliedPalette", "look.themeUndo", "folders.theme"],
     "What Pilot did or asked on this Mac": [
       "defaults.snapshot", "install.new", "onboarding.*", "setup.*", "extras.downloads", "rings.settledVersion", "bar.pilotMarkAlone", "bar.extensionsApart",
-      "bar.geometryDefaults2", "pilotBlock*", "workspaces.atLoginSession", "capture.askedScreenRecording", "captureScrollFrames", "ai.calendarRemembered",
+      "bar.geometryDefaults2", "pilotBlock.*", "workspaces.atLoginSession", "capture.askedScreenRecording", "captureScrollFrames", "ai.calendarRemembered",
       "pilot.notifications.*", "notes.welcomed", "shelf.pictures.offered", "pomodoro.countdown", "catalogue.source", "extensions.catalogueClone", "SU*"
     ],
     "Where you were and what you used last": [
@@ -77,7 +77,7 @@
     "keys": ["support/binds.json", "support/rings.json"],
     "snippets": [
       "support/snippets.json", "support/quicklinks.json", "support/aliases.json", "support/ai-commands.json", "support/Speech/vocabulary.json",
-      "support/favourites.json", "support/workspace-presets.json", "support/frecency.json", "support/frecency.typed.json", "support/reminders.json",
+      "support/favourites.json", "support/workspace-presets.json", "support/reminders.json",
       "support/Scripts/**", "support/GIFs/**"
     ],
     "notes": [
@@ -92,6 +92,7 @@
   "keptOnly": ["support/Setups/Off/**"],
   "fileStays": {
     "It names this Mac's screens, windows or places": ["display-connections.json", "window-homes.json", "window-slots.json", ".aerospace.toml", "folder-designs", "Cursors", "WidgetData/*/trust.json", "WidgetData/github-me.json"],
+    "Where you were and what you used last": ["frecency.json", "frecency.typed.json"],
     "An extension's own data, which may hold sign-ins": ["ExtensionData/*/data", "ExtensionData/*/cache"],
     "Clipboard history": ["clipboard.sqlite*"],
     "Captures, recordings, reports and counts": [
@@ -101,7 +102,7 @@
     "Built again": ["Caches", "image-text.sqlite*", "files.cache*", "menus", "rates.json"],
     "Pilot's own workings on this Mac": [
       "link-token", "codex", "pilot.sock", "installed.json", "dmg-install-undo.json", "ghostty-config-backup*", "keys-sent-as-control.json", "symbolichotkeys-backup.plist",
-      "snapshots*", "Trash", "Setups", "ThemeSystem/state", "ThemeSystem/test-ghostty", "*.before-restore-*", "Notes", "Pilot Canvases", "other-sound.json", "effects.json", "home", "Home"
+      "snapshots*", "Trash", "Setups", "ThemeSystem/state", "ThemeSystem/test-ghostty", "ExtensionData/*/gaps.json", "Widgets/.staging*", "*.before-restore-*", "Notes", "Pilot Canvases", "other-sound.json", "effects.json", "home", "Home"
     ]
   },
   "pilots": {

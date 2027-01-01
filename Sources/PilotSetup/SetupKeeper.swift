@@ -32,8 +32,8 @@ extension SetupStore {
     public func keep(before: String, pilot: String) throws -> KeptCopy {
         try FileManager.default.createDirectory(at: setups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let here = try snapshot()
-        var contents = SetupContents(pilot: pilot, mac: macName, saved: now())
-        contents.kept = .init(covers: marks.covers, roots: Dictionary(uniqueKeysWithValues: roots.map { ($0.key.rawValue, $0.value.path(percentEncoded: false)) }), before: before)
+        var contents = SetupContents(pilot: pilot, mac: macName, saved: now(), list: marks.version)
+        contents.kept = .init(covers: marks.covers, roots: Dictionary(uniqueKeysWithValues: roots.filter { !here.missing.contains($0.key) }.map { ($0.key.rawValue, $0.value.path(percentEncoded: false)) }), before: before)
         var setup = Setup(contents: contents)
         setup.values = here.values
         let stamp = now().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))

@@ -27,8 +27,6 @@ enum SetupMerge {
         "workspace-presets.json": List(merge: { here, file in try fields(here, file, inside: ["presets", "workspaces"]) }) {
             _ = try decoder.decode(WorkspacePresetStore.Contents.self, from: $0)
         },
-        "frecency.json": List(merge: { here, file in try each(here, file) }) { _ = try decoder.decode([String: [Date]].self, from: $0) },
-        "frecency.typed.json": List(merge: { here, file in try each(here, file) }) { _ = try decoder.decode([String: [Frecency.Typed]].self, from: $0) },
         "reminders.json": List(merge: { here, file in try object(here, file, list: "upcoming", by: "id") }) { _ = try decoder.decode(ReminderList.self, from: $0) },
         "note-reminders.json": List(merge: { here, file in try fields(here, file, inside: []) }) { _ = try decoder.decode([String: Value].self, from: $0) },
         "widgets.json": list(by: "id", reads: [Widget.Placement].self),
@@ -47,6 +45,37 @@ enum SetupMerge {
 
     private static func list<T: Decodable & Sendable>(by key: String, reads: [T].Type) -> List {
         List(merge: { try rows($0, $1, by: key) }) { _ = try decoder.decode(reads, from: $0) }
+    }
+
+    /// The tiling's setting (PilotBlock), and the room its bars keep on each screen of one Mac.
+    static let tiling = "pilotBlock"
+    private static let rooms = ["topBar", "dock", "notesColumn"]
+
+    static func withoutRooms(_ block: Data) throws -> Data {
+        guard case .object(var fields) = try SetupJSON.read(block) else { throw SetupError("the tiling's settings do not read") }
+        for room in rooms { fields[room] = nil }
+        return try SetupJSON.line(.object(fields))
+    }
+
+    /// The file's tiling over this Mac's: its rule for an app both have, both Macs' apps and titles that float, its gaps and
+    /// widths, and this Mac's own rooms.
+    static func tiling(_ here: Data?, _ file: Data) throws -> Data {
+        guard case .object(var merged) = try SetupJSON.read(withoutRooms(file)) else { throw SetupError("the tiling's settings do not read") }
+        let mine = try here.map { try SetupJSON.read($0) }?.fields ?? [:]
+        func byApp(_ coming: Value?, _ old: Value?) -> Value {
+            let coming = coming?.items ?? [], apps = Set(coming.compactMap { $0.fields["appId"]?.string })
+            return .array(coming + (old?.items ?? []).filter { !apps.contains($0.fields["appId"]?.string ?? "") })
+        }
+        merged["rules"] = byApp(merged["rules"], mine["rules"])
+        for list in ["floatAppIds", "floatApps", "floatTitles"] { merged[list] = union(mine[list], merged[list] ?? .array([])).0 }
+        if case .object(var scrolling)? = merged["scrolling"] {
+            scrolling["apps"] = byApp(scrolling["apps"], mine["scrolling"]?.fields["apps"])
+            merged["scrolling"] = .object(scrolling)
+        }
+        for (name, value) in mine where merged[name] == nil { merged[name] = value }
+        let data = try SetupJSON.line(.object(merged))
+        guard (try? decoder.decode(PilotBlock.self, from: data)) != nil else { throw SetupError("does not read in this Pilot") }
+        return data
     }
 
     static func withoutScreens(_ data: Data) throws -> Data {
@@ -122,18 +151,6 @@ enum SetupMerge {
             var old = merged[name]?.fields ?? [:]
             take(value.fields, into: &old, counting: name == inside[0])
             merged[name] = .object(old)
-        }
-        return (.object(merged), counts)
-    }
-
-    /// Lists by name, each the two Macs' together: what you open most on either.
-    private static func each(_ here: Value?, _ file: Value) throws -> (Value, Counts) {
-        guard case .object(let coming) = file else { throw SetupError("is not what Pilot saves") }
-        guard here == nil || here?.isObject == true else { throw SetupError("does not read on this Mac") }
-        var merged = here?.fields ?? [:], counts = Counts()
-        for (name, value) in coming {
-            let (list, added) = union(merged[name], value)
-            if added.added > 0 { counts.added += 1; merged[name] = list }
         }
         return (.object(merged), counts)
     }

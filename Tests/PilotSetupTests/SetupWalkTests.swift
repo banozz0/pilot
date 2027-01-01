@@ -39,7 +39,7 @@ import PilotCore
             let held = try SetupValue.setting(#require(bert.settings.held[key])).identity
             if MadeUpMac.marks.asks(key) { #expect(before["setting \(key)"] == held, "\(key)") }
             else if MadeUpMac.marks.isUnion(key) { #expect(bert.settings.held[key] as? [String] == ["bert-only", "both", "anna-only"], "\(key)") }
-            else if !["capture.settings", "files.imageTextFolders"].contains(key) { #expect(try held == SetupValue.setting(anna.settings.held[key]!).identity, "\(key)") }
+            else if !["capture.settings", "capture.backdropPresets", "files.imageTextFolders", "pilotBlock"].contains(key) { #expect(try held == SetupValue.setting(anna.settings.held[key]!).identity, "\(key)") }
         }
         #expect(bert.settings.held["files.imageTextFolders"] as? [String] == ["/Users/bert/Scans"])
         #expect(result.after.switches == ["dock.switch": true, "topBar.switch": true])

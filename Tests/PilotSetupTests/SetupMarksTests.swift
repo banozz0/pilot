@@ -49,6 +49,20 @@ import Testing
         #expect(missing == [], "no mark in Packaging/setup-items.json: does it go along, or stay?")
     }
 
+    /// A file says which version of the list made it, so the list never changes under the same number.
+    @Test func aChangedListHasANewVersion() throws {
+        let text = try String(contentsOf: MadeUpMac.repo.appending(path: "Packaging/setup-items.json"), encoding: .utf8)
+        let list = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(#""version""#) }.joined(separator: "\n")
+        #expect(marks.version == 1 && SetupValue.sha(Data(list.utf8)) == "89e1e403e276df491c4c24c0b8c9bfeeb9ca8bc5f3eb9312f577a23400920f81",
+                "setup-items.json changed: raise its version by one, then put both new values here")
+    }
+
+    @Test func aPatternMayHoldSeveralStars() {
+        #expect(marks.mark(file: "support/binds.json.before-restore-2026") == .stays("Pilot's own workings on this Mac"))
+        for name in ["a-b-c", "xaybzc", "abc"] { #expect(SetupMarks.names("*a*b*c", name)) }
+        for name in ["a-c", "acb", "b-a-c"] { #expect(!SetupMarks.names("*a*b*c", name)) }
+    }
+
     @Test func aNameHasOneMark() {
         let going = marks.settings.values.flatMap(\.self) + marks.after.keys, staying = marks.stays.values.flatMap(\.self)
         #expect(Set(going).count == going.count && Set(staying).count == staying.count)

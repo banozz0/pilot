@@ -37,27 +37,52 @@ enum YourSetup {
             "domain": .string(domain), "marks": path(marks), "support": path(PilotFolder.support), "notes": path(notes),
             "canvases": path(CanvasStore.standardFolder), "home": path(PilotFolder.home), "mac": .string(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "My Mac"),
         ]
+        if picked != nil { places["picked"] = .array([.string("notes")]) }
         if let sandbox = PilotStore.folder { places["trash"] = path(sandbox.appending(path: "trash")) }
         return .object(places)
     }
 
-    /// What only the running Pilot knows of the setup: its version, the theme in use and the web apps, which are made again
-    /// on the other Mac.
-    private static func facts() -> JSONValue {
+    /// What only Pilot knows of the setup: its version, the theme in use and the web apps, which are made again on the other
+    /// Mac. Read off the main thread, which runs the key tap, and nothing is put right on the way. What does not read is left
+    /// out by name.
+    @concurrent nonisolated private static func facts(pilot: String, id: String?) async -> JSONValue {
+        var left: [JSONValue] = [], theme: JSONValue = .null
+        do {
+            let worn = try ThemeCoordinator.persistedPack().map { ($0.id, $0.title) }
+                ?? UserDefaults.pilot().string(forKey: "look.theme").flatMap(PilotTheme.named).map { ($0.id, $0.name) }
+            theme = worn.map { .object(["id": .string($0.0), "title": .string($0.1)]) } ?? .null
+        } catch { left.append(.object(["name": .string("The theme in use"), "why": .string("unread"), "place": .string("theme")])) }
         let apps = PilotStore.folder == nil && !isTestRun ? WebAppDirectory.list() : []
-        var theme: JSONValue = .null
-        if let owner = try? ThemeCoordinator.production(), let id = try? owner.appliedTheme().id {
-            theme = .object(["id": .string(id), "title": (try? owner.store.list())?.first { $0.id == id }.map { .string($0.title) } ?? .null])
+        let web = apps.map { app -> JSONValue in
+            var fields: [String: JSONValue] = ["name": .string(app.name), "url": .string(app.url.absoluteString)]
+            fields["externalBrowser"] = app.spec.externalBrowser.map(JSONValue.string)
+            fields["account"] = app.spec.account.map(JSONValue.string)
+            if !app.spec.sameSiteHosts.isEmpty { fields["sameSiteHosts"] = .array(app.spec.sameSiteHosts.map(JSONValue.string)) }
+            do { fields["settings"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(app.spec.settings)) } catch {
+                left.append(.object(["name": .string("Settings of \(app.name)"), "why": .string("unread"), "place": .string("webApps")]))
+            }
+            return .object(fields)
         }
-        return .object(["pilot": .string(GeneralPage.shortVersion), "theme": theme,
-                        "webApps": .array(apps.map { .object(["name": .string($0.name), "url": .string($0.url.absoluteString)]) })])
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return .object(["pilot": .string(pilot), "theme": theme, "webApps": .array(web), "left": .array(left),
+                        "macOS": .string("\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"), "macID": id.map(JSONValue.string) ?? .null])
+    }
+
+    /// This Mac's own name in every file it saves, whatever the computer is called then: made at random at the first save.
+    private static var macID: String {
+        let key = "setup.macID", defaults = UserDefaults.pilot()
+        if let id = defaults.string(forKey: key) { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: key)
+        return id
     }
 
     /// One request to pilot-setup and its answer, or its own words on why not.
     static func ask(_ verb: String, _ more: [String: JSONValue] = [:]) async throws(ControlError) -> JSONValue {
         guard let helper else { throw ControlError(.notReady, "pilot-setup is not in the app") }
-        let outgoing = verb == "look" || verb == "save" ? ["facts": facts()] : [:]
-        let request = JSONValue.object(["verb": .string(verb), "pilot": .string(GeneralPage.shortVersion), "places": try places()].merging(outgoing) { $1 }.merging(more) { $1 })
+        let pilot = GeneralPage.shortVersion, places = try places()
+        let facts = await facts(pilot: pilot, id: verb == "save" ? macID : nil)
+        let request = JSONValue.object(["verb": .string(verb), "pilot": .string(pilot), "places": places, "facts": facts].merging(more) { $1 })
         do {
             let answer = try await ChildProcess.data(helper.path(percentEncoded: false), [], input: JSONEncoder().encode(request), timeout: .seconds(600))
             return try JSONDecoder().decode(JSONValue.self, from: answer)
