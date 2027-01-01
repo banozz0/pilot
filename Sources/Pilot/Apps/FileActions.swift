@@ -91,7 +91,7 @@ final class WorkspaceApps: OpeningApps {
         if let first = urls.first, let type = OpenWithApps.type(of: first), let id = Bundle(url: app)?.bundleIdentifier {
             OpenWithApps.picked(id, for: type)
         }
-        NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        NSWorkspace.shared.openShowing(urls, with: app) { _, error in
             if let error { flog.error("open with: \(error.localizedDescription, privacy: .public)") }
         }
     }
@@ -126,7 +126,10 @@ final class SystemQuickLook: NSObject, QuickLooking, QLPreviewPanelDataSource, Q
 
     nonisolated func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
-            if let previous, previous != .current, NSApp.isActive { previous.activate(from: .current, options: []) }
+            if let previous, previous != .current, NSApp.isActive {
+                WindowFocus.handingBack(to: previous)
+                previous.activate(from: .current, options: [])
+            }
             previous = nil
         }
     }

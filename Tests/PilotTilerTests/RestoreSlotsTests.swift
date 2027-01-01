@@ -1,4 +1,5 @@
 import Foundation
+import PilotCore
 @testable import PilotTiler
 import Testing
 
@@ -151,6 +152,7 @@ extension TilerTreeTests {
             let saved = WindowSlots(file: file, now: { t0 })
             _ = try quitTree()
             saved.appQuit(pid: TestApp.shared.pid)
+            LateSave.finish()
             #expect(WindowSlots(file: file, now: { t0 + 6 * day }).slots == saved.slots)
             #expect(WindowSlots(file: file, now: { t0 + 8 * day }).slots == [])
         }

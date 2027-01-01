@@ -86,6 +86,23 @@ struct ReportsTests {
         #expect(store.output(records[0].id) == "Cleaning\n100%", "a running run's output so far, each progress line's last drawing")
     }
 
+    @Test("A run settled by another read half way through this one keeps its end")
+    func overlappingReads() throws {
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        let report = RunReport(kind: .update, title: "Update all", command: "brew upgrade", started: .now - 7200, items: [])
+        let dir = try store.begin(report), output = dir.appending(path: "output")
+        try "999999".write(to: dir.appending(path: "pid"), atomically: true, encoding: .utf8)
+        try Data("Upgrading\n".utf8).write(to: output)
+        let ended = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970 - 3600).rounded(.down))
+        try FileManager.default.setAttributes([.modificationDate: ended], ofItemAtPath: output.path)
+        // `alive` is asked after this read found no saved end: the other read settles the run there.
+        let record = store.record(report.id, alive: { _ in _ = store.record(report.id, alive: { _ in false }); return false })
+        #expect(record?.ended == ended, "not the time of the read")
+        #expect(store.record(report.id)?.ended == ended, "nor saved over the right one")
+        #expect(store.output(report.id) == "Upgrading")
+    }
+
     @Test("Only the newest runs are kept")
     func bounded() throws {
         let store = store(keep: 3)

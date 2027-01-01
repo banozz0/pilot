@@ -66,8 +66,14 @@ final class BarPanel: NSObject {
         if shown == id && shownExtension == ext && shownDock == dock { return close() }
         guard let item else { return }
         if id.contains(.pilot) { mayOpenSettings() }
+        let started = ContinuousClock.now
         presenter.present(content, under: item)
         (shown, shownExtension, shownDock) = (id, ext, dock)
+        // What a press waits for before its panel shows, as the launcher's own line (feel audit F6).
+        let what = dock == nil ? id.map(\.rawValue).joined(separator: " ") : "dock window list"
+        AfterCommit.observe(repeats: false) {
+            slog.notice("bar panel: \(what, privacy: .public) drawn in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        }
     }
 
     /// What an edit list drives live: the shown bar panel (the Pilot menu) or the open bar drops (the pill).

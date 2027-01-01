@@ -220,7 +220,8 @@ public enum BarTooltip {
         case .volume: return line(["Volume " + TopBarText.volume(i.volume, muted: i.muted), i.output])
         case .keyboardLayout: return "Keyboard layout " + (i.keyboardLayout ?? "–")
         case .wifi:
-            guard i.wifiOn == true else { return "Wi-Fi is off" }
+            guard let on = i.wifiOn else { return "Wi-Fi" }
+            guard on else { return "Wi-Fi is off" }
             return i.wifiSignal.map { "Wi-Fi · \(BarParts.wifiBars($0)) of 4 bars" } ?? "Wi-Fi is on, not joined"
         case .displays: return "Brightness, resolution and refresh rate"
         case .clock: return i.now.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: i.locale, timeZone: i.timeZone))

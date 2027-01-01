@@ -51,6 +51,7 @@ func setUpWorkspacesForTests() throws {
     dragPreview = nil
     cancelledDragWindowId = nil
     gapDrag = nil
+    shownDesktop = nil
     TilerGaps.shown = []
     scheduleDragPreview = previewInASession
     reduceMotion = { false }
@@ -86,6 +87,14 @@ func run<T>(_ call: @MainActor () async throws -> T) async throws -> T {
     resetClosedWindowsCache()
     try await refreshModel_nonCancellable()
     return result
+}
+
+/// The tiler Pilot drives with the engine on, each call as `run` runs it (layout needs real AX, so no runLightSession).
+@MainActor
+func testTiler() -> InProcessTiler {
+    isTilerEnabled = true
+    tilerStarted = true
+    return InProcessTiler { _, body in try await run(body) }
 }
 
 extension AeroAny {

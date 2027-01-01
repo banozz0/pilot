@@ -72,7 +72,7 @@ struct VideoTopBar: View {
                     .buttonStyle(.plain).help("Undo  ⌘Z").disabled(!model.canUndo)
                 Button(action: model.redo) { ActionCap(symbol: "arrow.uturn.forward", label: "Redo") }
                     .buttonStyle(.plain).help("Redo  ⇧⌘Z").disabled(!model.canRedo)
-                Button { NSWorkspace.shared.activateFileViewerSelecting([model.url]) } label: { ActionCap(symbol: "folder", label: "Show in Finder") }
+                Button { NSWorkspace.shared.revealShowing([model.url]) } label: { ActionCap(symbol: "folder", label: "Show in Finder") }
                     .buttonStyle(.plain).help("Show the recording in Finder")
                 EditorRule().padding(.horizontal, 4)
                 ExportButton(model: model)

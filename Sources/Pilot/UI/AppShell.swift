@@ -185,9 +185,17 @@ private struct PagePart: View {
     let page: AppPage
     let section: AppSection?
     let extensionPage: String?
+    @Environment(\.buildStage) private var stage
+
+    /// The pages built in two steps on a first visit (BuildStage.inTwo): many blocks, so a piece a frame laid the whole page
+    /// out again and again, each time after a wait for the screen (complete after the pick, as build 4225 logged it: Clipboard
+    /// 171 ms, Menu bar 160, Voice 133, Tiling 125). Not Themes: two frames either way, nothing won. Not Pilot: its blocks run
+    /// far below the fold, so what the window shows was full at 596 ms, not 254.
+    private static let inTwo: Set<AppPage> = [.captures, .clipboard, .menuBar, .voice, .tiling]
 
     var body: some View {
-        content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
+        if Self.inTwo.contains(page) { stage?.inTwo = true }
+        return content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
     }
 
     /// A page that reads on a repeat takes `model.live`; one that reads once as it shows takes `model.onScreen`. Each is
@@ -585,7 +593,8 @@ final class PageDeck: NSView {
     /// budget is spent; the next frame goes on at the screen's next refresh, so each frame draws more of the page and
     /// nothing drawn moves. Once the page fills the window, what is below the fold goes on a piece a run loop turn
     /// (`buildNextAhead`), and a scroll or a key in this window finishes it at once (page-frames: on combined-13 General,
-    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet).
+    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet). A page of many blocks
+    /// (`PagePart.inTwo`) has its first frame and then the rest in one go.
     /// A switch away leaves the rest to `buildNextAhead`, hidden.
     private func buildInView(_ key: String, _ half: Building, _ host: PageHost) {
         let start = ContinuousClock.now
@@ -600,11 +609,14 @@ final class PageDeck: NSView {
         half.turns.append(ContinuousClock.now - start)
         PageBench.pass(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
-        if PageBench.build == "two" {
-            _ = AfterCommit.observe(repeats: false) { [weak self] in
-                guard let self, building[key] === half else { return }
+        if stage.inTwo || PageBench.build == "two" {
+            // This frame on its way to the screen, then the rest at once.
+            AfterCommit.observe(repeats: false) { [weak self] in
+                guard let self, shown == key, building[key] === half else { return }
+                let start = ContinuousClock.now
                 stage.step = .max
                 host.layoutSubtreeIfNeeded()
+                half.turns.append(ContinuousClock.now - start)
                 finish(key, half)
             }
             return
@@ -1113,6 +1125,9 @@ extension Timer: RefreshSource {}
     @ObservationIgnored var holders: [ObjectIdentifier] = []
     /// Built in view: containers side by side show all their children at once (Staged.inView).
     @ObservationIgnored var inView = false
+    /// The page has its first frame and then all the rest at once in view: each piece added lays the whole page out again,
+    /// which costs a page of many blocks more than the blocks do (`PagePart.inTwo`).
+    @ObservationIgnored var inTwo = false
 }
 
 extension EnvironmentValues {

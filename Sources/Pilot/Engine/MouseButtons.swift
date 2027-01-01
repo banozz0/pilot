@@ -298,7 +298,7 @@ final class MouseButtons {
     /// Asks macOS for Input Monitoring: its prompt the first time, Privacy & Security once it was denied.
     func requestAccess() {
         if IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeDenied {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+            NSWorkspace.shared.openShowing(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
         } else {
             _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         }

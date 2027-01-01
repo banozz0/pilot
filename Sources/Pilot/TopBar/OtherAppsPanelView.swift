@@ -572,7 +572,7 @@ enum OtherAppsActions {
         case .open: if let bundle = app.bundleId { _ = AppsModule.open(bundle: bundle) }
         case .reveal:
             guard let bundle = app.bundleId, let url = AppsModule.url(forBundle: bundle) else { return }
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            NSWorkspace.shared.revealShowing([url])
         case .quit:
             guard let entry = model.entry(app) else { return }
             NSRunningApplication(processIdentifier: entry.app.pid)?.terminate()

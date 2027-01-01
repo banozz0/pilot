@@ -99,6 +99,8 @@ public struct ClipQuery: Equatable, Sendable {
     /// The Snippets tab, or type:snippet typed: the panel lists the saved snippets, which `matches` searches.
     public private(set) var snippets = false
     var kinds: Set<ClipKind>?
+    /// Only pictures pass: the Image tab, or type:image typed.
+    public var picturesOnly: Bool { !snippets && kinds == [.image] }
     /// Words typed where images are listed: an image whose text is not read yet cannot match them.
     public var searchesImageText: Bool { !snippets && !words.isEmpty && kinds?.contains(.image) != false }
     var app: String?

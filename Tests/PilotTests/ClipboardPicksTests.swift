@@ -80,7 +80,7 @@ final class ClipboardPicksTests {
         #expect(model.picked == nil)
     }
 
-    @Test("An image copy's thumbnail is made off the main thread at most 240 pixels a side; a text copy has none")
+    @Test("An image copy's thumbnail is made off the main thread no larger than its big row needs on a Retina screen; a text copy has none")
     func thumbnail() async throws {
         let store = try ClipboardStore(path: database)
         let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4,
@@ -95,7 +95,34 @@ final class ClipboardPicksTests {
         #expect(model.thumbnail(image) == nil)
         for _ in 0..<200 where model.thumbnail(image) == nil { try await Task.sleep(for: .milliseconds(10)) }
         let made = try #require(model.thumbnail(image)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        #expect((made.width, made.height) == (240, 120))
+        #expect((made.width, made.height) == (304, 152))
+    }
+
+    @Test("A deleted newest copy's id goes to the next one, whose row shows its own picture, not the deleted one's", arguments: [true, false])
+    func thumbnailOfReusedID(made: Bool) async throws {
+        let store = try ClipboardStore(path: database)
+        func add(_ width: Int, at seconds: Double) throws -> Int64 {
+            let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
+                                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            return try store.add(ClipItem(kind: .image, text: "", contents: [["public.png": try #require(rep.representation(using: .png, properties: [:]))]],
+                                          sourceApp: nil), at: Date(timeIntervalSince1970: 1_800_000_000 + seconds))
+        }
+        for i in 0..<3 { _ = try add(101 + i, at: Double(i)) }
+        let old = try add(100, at: 3.1)
+        let model = PanelModel(store: store)
+        // The newest asked for last: three are made at a time, so it waits.
+        for clip in model.rows.reversed() { #expect(model.thumbnail(clip) == nil) }
+        func allIn() async throws {
+            for _ in 0..<200 where model.rows.contains(where: { model.thumbnail($0) == nil }) { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        // Deleted once its picture is in, or while it waits, so that its turn finds nothing to read.
+        if made { try await allIn() }
+        model.deleteSelected()
+        if !made { try await allIn(); try await Task.sleep(for: .milliseconds(200)) }
+        #expect(try add(200, at: 7.3) == old)
+        model.refresh()
+        for _ in 0..<200 where model.thumbnail(model.rows[0]) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.thumbnail(model.rows[0])?.size == NSSize(width: 200, height: 100))
     }
 
     @Test("Cmd+T then a new name tags every pick; the same tag again on items that all have it untags them; the search is untouched")

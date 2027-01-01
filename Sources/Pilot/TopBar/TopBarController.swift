@@ -104,6 +104,7 @@ final class TopBarController {
         observe(true)
         panels.show(on: picked)
         coverFullscreen()
+        AfterCommit.observe(repeats: false) { tblog.notice("top bar drawn \(Int(-SettingsRole.started.timeIntervalSinceNow * 1000), privacy: .public) ms after Pilot started") }
     }
 
     private func observe(_ on: Bool) {

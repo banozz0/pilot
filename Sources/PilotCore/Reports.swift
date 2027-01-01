@@ -228,15 +228,23 @@ public struct ReportStore: Sendable {
     /// The readable output of a run: what it printed so far while it runs, else the kept text.
     public func output(_ id: String) -> String {
         let dir = directory(id)
-        return (try? String(contentsOf: dir.appending(path: "output.txt"), encoding: .utf8)) ?? ReportText.clean(file: dir.appending(path: "output")) ?? ""
+        func kept() -> String? { try? String(contentsOf: dir.appending(path: "output.txt"), encoding: .utf8) }
+        // The kept text once more: another read may settle the run in between, and its raw capture is gone then.
+        return kept() ?? ReportText.clean(file: dir.appending(path: "output")) ?? kept() ?? ""
     }
+
+    /// Settles every run that ended since the last read, off the main thread. The main app does it as Settings opens: the
+    /// settings process reads the runs and saves none, so until then each visit to Update & Clean cleaned up each ended
+    /// run's raw capture again.
+    public func settle() { Task.detached(priority: .utility) { _ = list() } }
 
     private func record(_ dir: URL, now: Date, alive: (Int32) -> Bool) -> RunRecord? {
         guard let report = Self.read(RunReport.self, dir.appending(path: "report.json")) else { return nil }
         let endFile = JSONFile<End>(url: dir.appending(path: "end.json"))
-        if let end = Self.read(End.self, endFile.url) {
-            return RunRecord(report: report, end: RunEnd(settled: end.exit), ended: end.ended, freed: end.freed)
+        func settled() -> RunRecord? {
+            Self.read(End.self, endFile.url).map { RunRecord(report: report, end: RunEnd(settled: $0.exit), ended: $0.ended, freed: $0.freed) }
         }
+        if let settled = settled() { return settled }
         func number(_ name: String) -> Int32? {
             (try? String(contentsOf: dir.appending(path: name), encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
@@ -248,13 +256,16 @@ public struct ReportStore: Sendable {
         let text = output(report.id)
         let freed = report.kind == .clean ? ReportText.freed(text) : nil
         // To the second, as end.json keeps it, so a later read lists the same record.
-        let stamp = ((try? FileManager.default.attributesOfItem(atPath: dir.appending(path: exit == nil ? "output" : "status").path))?[.modificationDate] as? Date) ?? now
-        let ended = Date(timeIntervalSince1970: stamp.timeIntervalSince1970.rounded(.down))
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: dir.appending(path: exit == nil ? "output" : "status").path))?[.modificationDate] as? Date
+        // The raw capture gone: another read settled the run since this one began, and saved its end before dropping it.
+        if stamp == nil, let settled = settled() { return settled }
+        let ended = Date(timeIntervalSince1970: (stamp ?? now).timeIntervalSince1970.rounded(.down))
         // The settings process reads a run's end; the main app settles its files.
         guard !PilotFolder.readOnly else { return RunRecord(report: report, end: how, ended: ended, freed: freed) }
+        // The capture goes last: a read meanwhile finds it or the saved end.
         try? text.write(to: dir.appending(path: "output.txt"), atomically: true, encoding: .utf8)
-        try? FileManager.default.removeItem(at: raw)
         try? endFile.save(End(exit: exit, ended: ended, freed: freed))
+        try? FileManager.default.removeItem(at: raw)
         return RunRecord(report: report, end: how, ended: ended, freed: freed)
     }
 

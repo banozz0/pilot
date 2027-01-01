@@ -6,13 +6,15 @@ enum GlobalObserver {
     private static func onNotif(_ notification: Notification) {
         // Third line of defence against lock screen window. See: closedWindowsCache
         // Second and third lines of defence are technically needed only to avoid potential flickering
-        if (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == lockScreenAppBundleId {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        if app?.bundleIdentifier == lockScreenAppBundleId {
             return
         }
-        let notifName = notification.name.rawValue
+        let notifName = notification.name.rawValue, pid = app?.processIdentifier
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
+                shownDesktop?.activated(pid)
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))

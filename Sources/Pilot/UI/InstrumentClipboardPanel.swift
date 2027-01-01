@@ -6,7 +6,8 @@ import SwiftUI
 /// 58 pt line (the prompt Sven is in as a crumb in the glyph's place), the kinds and tags on a sunk track under it with
 /// the order at its right, then the copies beside their preview on a hairline, and a foot with where Sven is and what the
 /// keys do. A copy's row is its app's icon, its first line with what was searched underlined, its kind and its time in
-/// mono; the current one raised with a tick in the signal colour. The same model, keys and words as ClipboardPanelView;
+/// mono; the current one raised with a tick in the signal colour. A picture is shown, not named: on the Image tab each row
+/// is a big thumbnail, elsewhere a small one, and its preview fills the side beside the list. The same model, keys and words as ClipboardPanelView;
 /// its face, corner, ring and shadow are the panel's (PopSurface).
 struct InstrumentClipboardPanel: View {
     @Environment(\.style) private var style
@@ -17,7 +18,8 @@ struct InstrumentClipboardPanel: View {
 
     private var model: PanelModel { panel.model }
 
-    /// The panel's face, and the list's share of it.
+    /// The panel's face, and the list's share of it. Not larger for pictures' sake: text looked off in a larger one (Sven,
+    /// 2027-01-01).
     static let size = CGSize(width: 800, height: 480), list: CGFloat = 400
 
     var body: some View {
@@ -126,8 +128,10 @@ struct InstrumentClipboardPanel: View {
                                     .padding(.horizontal, 12).padding(.bottom, 6)
                                     .frame(maxWidth: .infinity, minHeight: index == 0 ? 26 : 34, alignment: .bottomLeading)
                             }
-                            InstrumentClipRow(clip: clip, title: marked(clip.title), time: panel.time(clip), number: model.pickNumber(clip),
-                                              thumbnail: model.thumbnail(clip), code: model.codes.code(of: clip), on: on, leaving: leaving)
+                            let app = model.showsPictures && clip.isUnnamed ? panel.source(clip) : nil
+                            InstrumentClipRow(clip: clip, title: marked(app ?? clip.title), time: panel.time(clip), number: model.pickNumber(clip),
+                                              thumbnail: model.thumbnail(clip), code: model.codes.code(of: clip), on: on,
+                                              big: model.showsPictures, leaving: leaving)
                                 .pointerRow(pointing, index)
                         }
                         .id(clip.id)
@@ -177,9 +181,11 @@ struct InstrumentClipboardPanel: View {
     }
 }
 
-/// One copy (Home's Clipboard rows in mockup A): the app it came from (a colour its swatch, an image its thumbnail), its
-/// first line, its tags in mono, its kind, then its pick number or its time. The current one raised on a hairline ring, its tick in the signal
-/// colour; a tag the delete confirm asks about struck out.
+/// One copy (Home's Clipboard rows in mockup A): the app it came from (a colour its swatch), its first line (a picture its
+/// thumbnail, with its name once it has one), its tags in mono, its kind, then its pick number or its time. `big`, where
+/// only pictures are listed (Sven, 2026-12-31: every row there read "Image" beside a 16 pt picture): the whole picture,
+/// large enough to tell two screenshots apart, then its name or app, its time, its tags and its QR code. The current one
+/// raised on a hairline ring, its tick in the signal colour; a tag the delete confirm asks about struck out.
 private struct InstrumentClipRow: View {
     @Environment(\.style) private var style
     let clip: StoredClip
@@ -190,39 +196,92 @@ private struct InstrumentClipRow: View {
     /// Its QR code once its preview read one (Sven, Q398): the row says what the preview offers.
     let code: ClipCode?
     let on: Bool
+    let big: Bool
     var leaving: Int64?
 
     var body: some View {
+        Group { if big { picture } else { line } }
+            .lineLimit(1)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: big ? 98 : clip.kind == .image ? 48 : 34)
+            .instrumentPicked(on)
+            .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var line: some View {
         HStack(spacing: 10) {
-            // A colour or a picture is its own icon, ringed so it shows on any fill.
+            // A colour is its own icon, ringed so it shows on any fill.
             let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
             if let swatch = clip.swatch {
                 shape.fill(Color(hex: swatch)).overlay { shape.strokeBorder(style.color(\.imageOutline)) }
                     .frame(width: 14, height: 14).frame(width: 16).accessibilityHidden(true)
-            } else if let thumbnail {
-                Image(nsImage: thumbnail).resizable().scaledToFill().frame(width: 16, height: 16).clipShape(shape)
-                    .overlay { shape.strokeBorder(style.color(\.imageOutline)) }.accessibilityHidden(true)
             } else {
                 InstrumentAppIcon(bundle: clip.sourceApp, symbol: clip.kind.symbol, size: 16)
             }
-            Text(title).styleText(clip.kind == .colour ? \.mono : \.body).foregroundStyle(style.color(\.text)).layoutPriority(1)
-            Spacer(minLength: 6)
-            ForEach(clip.tags, id: \.id) { tag in
-                Text("#\(tag.name)").styleText(\.mono).strikethrough(tag.id == leaving)
-                    .foregroundStyle(style.color(tag.id == leaving ? \.text4 : \.text3)).fixedSize()
+            if clip.kind == .image { ClipThumbnail(image: thumbnail, height: 36, most: 96).accessibilityHidden(!clip.isUnnamed) }
+            if !clip.isUnnamed {
+                Text(title).styleText(clip.kind == .colour ? \.mono : \.body).foregroundStyle(style.color(\.text)).layoutPriority(1)
             }
+            Spacer(minLength: 6)
+            tags
             if let code { Chip(text: code.title, symbol: "qrcode") }
             Text(clip.kind.label).styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize()
-            Group {
-                if let number { Text("\(number)").styleText(\.key).foregroundStyle(style.color(\.accentText)).accessibilityLabel("pick \(number)") }
-                else { Text(time).styleText(\.mono).foregroundStyle(style.color(\.text3)) }
-            }
-            .frame(minWidth: 40, alignment: .trailing).fixedSize()
+            Group { if number != nil { pick } else { when } }.frame(minWidth: 40, alignment: .trailing).fixedSize()
         }
-        .lineLimit(1)
-        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
-        .instrumentPicked(on)
-        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var picture: some View {
+        HStack(spacing: 14) {
+            ClipThumbnail(image: thumbnail, height: PanelModel.rowPicture.height, most: PanelModel.rowPicture.width, whole: true)
+                .frame(width: PanelModel.rowPicture.width)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).styleText(\.body).foregroundStyle(style.color(\.text)).lineLimit(2)
+                HStack(spacing: 6) {
+                    InstrumentAppIcon(bundle: clip.sourceApp, symbol: clip.kind.symbol, size: 14)
+                    when
+                }
+                if !clip.tags.isEmpty { HStack(spacing: 6) { tags } }
+                if let code { Chip(text: code.title, symbol: "qrcode") }
+            }
+            Spacer(minLength: 0)
+            pick.fixedSize()
+        }
+    }
+
+    private var when: some View { Text(time).styleText(\.mono).foregroundStyle(style.color(\.text3)) }
+
+    @ViewBuilder private var pick: some View {
+        if let number { Text("\(number)").styleText(\.key).foregroundStyle(style.color(\.accentText)).accessibilityLabel("pick \(number)") }
+    }
+
+    private var tags: some View {
+        ForEach(clip.tags, id: \.id) { tag in
+            Text("#\(tag.name)").styleText(\.mono).strikethrough(tag.id == leaving)
+                .foregroundStyle(style.color(tag.id == leaving ? \.text4 : \.text3)).fixedSize()
+        }
+    }
+}
+
+/// A picture `height` high and as wide as its shape, at most `most`, cropped to that unless `whole`; a square of the raised
+/// fill while it is made.
+private struct ClipThumbnail: View {
+    @Environment(\.style) private var style
+    let image: NSImage?
+    let height: CGFloat, most: CGFloat
+    var whole = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        if let image, whole {
+            Image(nsImage: image).resizable().scaledToFit().clipShape(shape).overlay { shape.strokeBorder(style.color(\.imageOutline)) }
+                .frame(maxHeight: height).accessibilityLabel("Image")
+        } else {
+            Group {
+                if let image { Image(nsImage: image).resizable().scaledToFill() } else { style.color(\.raised) }
+            }
+            .frame(width: PanelModel.width(of: image, height: height, most: most), height: height).clipShape(shape)
+            .overlay { shape.strokeBorder(style.color(\.imageOutline)) }
+            .accessibilityLabel("Image")
+        }
     }
 }
 
@@ -249,7 +308,7 @@ private struct InstrumentSnippetRow: View {
 }
 
 /// The preview beside the list: the copy's first line over its facts and what it holds (text in mono on a sunk well, a
-/// colour's big swatch, ramp and formats, an image on a hairline); several picks in their order; or what a prompt asks.
+/// colour's big swatch, ramp and formats), or a picture with its facts on a line under it; several picks in their order; or what a prompt asks.
 private struct InstrumentClipPreview: View {
     @Environment(\.style) private var style
     let panel: ClipboardPanelView
@@ -318,7 +377,8 @@ private struct InstrumentClipPreview: View {
             VStack(alignment: .leading, spacing: 10) {
                 InstrumentEyebrow(text: "Picked")
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
+                    // Lazy: every pick drawn at once would ask for more thumbnails than are kept, and make them over and over.
+                    LazyVStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(picked.enumerated()), id: \.element.id) { index, clip in pick(index + 1, clip) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -326,6 +386,8 @@ private struct InstrumentClipPreview: View {
                 .instrumentWell()
                 Text("\(model.pickCount) items, pasted in this order").styleText(\.mono).foregroundStyle(style.color(\.text3))
             }
+        } else if let clip = model.selected, let image = model.preview {
+            picture(clip, image)
         } else if let clip = model.selected {
             VStack(alignment: .leading, spacing: 0) {
                 Text(ClipHighlight.lit(clip.title.prefix { $0 != "\n" }, model.parsed, style.color(\.accent))).styleText(\.pageTitle).foregroundStyle(style.color(\.text)).lineLimit(1)
@@ -337,30 +399,10 @@ private struct InstrumentClipPreview: View {
                     }
                 }
                 .foregroundStyle(style.color(\.text2)).padding(.top, 12)
-                Group {
-                    if let swatch = clip.swatch {
-                        ClipColour(colour: swatch)
-                    } else if let image = model.preview {
-                        let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
-                        VStack(alignment: .leading, spacing: 10) {
-                            Image(nsImage: image).resizable().scaledToFit().litBoxes(model.previewBoxes, style.color(\.accent))
-                                .clipShape(shape).overlay { shape.strokeBorder(style.color(\.imageOutline)) }
-                            if let code = model.codes.code(of: clip) {
-                                HStack(spacing: 8) {
-                                    Button { model.useCode() } label: { Chip(text: code.title, symbol: "qrcode") }.buttonStyle(.plain)
-                                        .help("\(code.title) from the QR code")
-                                    Text(code.payload).styleText(\.mono).foregroundStyle(style.color(\.text2)).lineLimit(1).truncationMode(.middle)
-                                }
-                            }
-                            if let text = clip.recognised, !text.isEmpty { textBlock(text).frame(maxHeight: 110) }
-                            else if clip.isReadingText { ReadingText(line: ReadingText.preview) }
-                        }
-                    } else {
-                        textBlock(clip.text)
-                    }
-                }
-                .padding(.top, 16)
-                if clip.swatch == nil, model.preview == nil {
+                if let swatch = clip.swatch {
+                    ClipColour(colour: swatch).padding(.top, 16)
+                } else {
+                    textBlock(clip.text).padding(.top, 16)
                     Text("\(clip.text.count) characters").styleText(\.mono).foregroundStyle(style.color(\.text3)).padding(.top, 8)
                 }
             }
@@ -369,21 +411,45 @@ private struct InstrumentClipPreview: View {
         }
     }
 
+    /// A picture, whole and as large as the side allows; under it its name and facts on one line, its QR code and the text
+    /// read from it, which scrolls in what is left.
+    private func picture(_ clip: StoredClip, _ image: NSImage) -> some View {
+        let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
+        let facts = [panel.source(clip), panel.time(clip), clip.copyCount > 1 ? "\(clip.copyCount) times" : nil].compactMap(\.self)
+        return VStack(alignment: .leading, spacing: 12) {
+            // The boxes go on the picture itself, before anything frames it, or they drift off its words.
+            Image(nsImage: image).resizable().scaledToFit().litBoxes(model.previewBoxes, style.color(\.accent))
+                .clipShape(shape).overlay { shape.strokeBorder(style.color(\.imageOutline)) }
+                .layoutPriority(1)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if !clip.isUnnamed {
+                    Text(ClipHighlight.lit(clip.title.prefix { $0 != "\n" }, model.parsed, style.color(\.accent))).styleText(\.strong)
+                        .foregroundStyle(style.color(\.text))
+                }
+                Text(facts.joined(separator: " · ")).styleText(\.caption).foregroundStyle(style.color(\.text2)).layoutPriority(1)
+            }
+            .lineLimit(1)
+            if let code = model.codes.code(of: clip) {
+                HStack(spacing: 8) {
+                    Button { model.useCode() } label: { Chip(text: code.title, symbol: "qrcode") }.buttonStyle(.plain)
+                        .help("\(code.title) from the QR code")
+                    Text(code.payload).styleText(\.mono).foregroundStyle(style.color(\.text2)).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            if let text = clip.recognised, !text.isEmpty { textBlock(text).frame(minHeight: 60) }
+            else if clip.isReadingText { ReadingText(line: ReadingText.preview) }
+        }
+    }
+
     /// One pick in the picked list: its number as the rows show it, then its thumbnail (a frame of its size while it is
-    /// made) or its first line in mono.
+    /// made) or its first line in mono. The picture's width leaves room for a scroll bar that takes its own: the side's 359
+    /// pt less the well's padding, the number and that bar is 295.
     private func pick(_ number: Int, _ clip: StoredClip) -> some View {
         HStack(alignment: clip.kind == .image ? .top : .firstTextBaseline, spacing: 10) {
             Text("\(number)").styleText(\.key).foregroundStyle(style.color(\.accentText)).frame(minWidth: 14, alignment: .trailing)
                 .accessibilityLabel("pick \(number)")
             if clip.kind == .image {
-                let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
-                let image = model.thumbnail(clip)
-                Group {
-                    if let image { Image(nsImage: image).resizable().scaledToFill() } else { style.color(\.raised) }
-                }
-                .frame(width: PanelModel.pickWidth(image), height: PanelModel.pickHeight).clipShape(shape)
-                .overlay { shape.strokeBorder(style.color(\.imageOutline)) }
-                .accessibilityLabel("Image")
+                ClipThumbnail(image: model.thumbnail(clip), height: PanelModel.pickHeight, most: 288)
             } else {
                 Text(PanelModel.line(clip)).styleText(\.mono).foregroundStyle(style.color(\.text)).lineLimit(1)
             }

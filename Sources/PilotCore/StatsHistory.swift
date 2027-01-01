@@ -164,3 +164,13 @@ public struct DayFile<Value: Codable & Sendable>: Sendable {
     public func load(or empty: Value) throws -> Value { try JSONFile(url: url).load(or: empty) }
     public func save(_ value: Value) throws { try JSONFile(url: url).save(value) }
 }
+
+/// Saves nobody waits for, off the main thread: a write waits on the disk, and on a busy one the window homes and the
+/// presses held Pilot, its key tap with it, for 2 to 4.6 s (2026-12-27 and 28). One queue in the order asked, so a file
+/// ends as its last save left it; `finish` at quit waits for the ones still to come. Only for a file read
+/// once, as Pilot starts.
+public enum LateSave {
+    private static let queue = DispatchQueue(label: "dev.banozz.pilot.late-save", qos: .utility)
+    public static func run(_ save: @escaping @Sendable () -> Void) { queue.async(execute: save) }
+    public static func finish() { queue.sync {} }
+}

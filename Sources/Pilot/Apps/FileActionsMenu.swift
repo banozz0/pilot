@@ -101,7 +101,7 @@ enum FileActionsMenu {
         guard let first = urls.first else { return }
         flog.notice("file menu: \(action.rawValue, privacy: .public) on \(urls.count) files")
         switch action {
-        case .open: urls.forEach { NSWorkspace.shared.open($0) }
+        case .open: urls.forEach { NSWorkspace.shared.openShowing($0) }
         case .openWith: FileActions.openWith(urls)
         case .preview: FilePreviewWindow.open(first)
         case .quickLook: FileActions.preview(first.path)
@@ -122,7 +122,7 @@ enum FileActionsMenu {
                 NSPasteboard.general.writeObjects(files as [NSURL])
                 HUD.tip(files.count == 1 ? "Copied \(first.lastPathComponent)" : "Copied \(files.count) files")
             }
-        case .reveal: NSWorkspace.shared.activateFileViewerSelecting(urls)
+        case .reveal: NSWorkspace.shared.revealShowing(urls)
         case .trash: FileActions.trash(first.path)
         }
     }

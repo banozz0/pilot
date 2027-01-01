@@ -25,24 +25,51 @@ struct KeptLauncherTests {
         return drawn.map { $0 / .milliseconds(1) }
     }
 
-    @Test("Every open shows in the one panel built; a change of look builds another")
+    @Test("Every open shows in the one panel built")
     func onePanel() {
         testApp()
         let menu = PilotMenu()
         var first: NSPanel?
-        #expect(MemPagesProbe.counted("launcher panels built") { first = menu.keptPanel(Self.list(40), palette: -1) } == 1)
+        #expect(MemPagesProbe.counted("launcher panels built") { first = menu.keptPanel(Self.list(40)) } == 1)
         var again: [NSPanel] = []
         let built = MemPagesProbe.counted("launcher panels built") {
             for _ in 0..<3 {
                 menu.putAway()
-                again.append(menu.keptPanel(Self.list(40), palette: -1))
+                again.append(menu.keptPanel(Self.list(40)))
             }
         }
         #expect(built == 0 && again.allSatisfy { $0 === first })
-        menu.putAway()
-        var restyled: NSPanel?
-        #expect(MemPagesProbe.counted("launcher panels built") { restyled = menu.keptPanel(Self.list(40), palette: -2) } == 1)
-        #expect(restyled !== first)
+    }
+
+    /// Sven's first open after a theme took 657 ms (2026-12-28): the theme threw the kept panel away.
+    @Test("A theme change builds no other panel, and the kept one draws as one built in that theme", arguments: LauncherLook.allCases)
+    func followsTheme(_ look: LauncherLook) throws {
+        testApp()
+        let shared = Look.shared, before = shared.themeID
+        defer { shared.preview(before) }
+        func list() -> MenuModel {
+            let model = Self.list(40)
+            model.look = look
+            return model
+        }
+        func picture(_ panel: NSPanel) throws -> Data {
+            PanelTestSupport.hide(panel).setFrameOrigin(NSPoint(x: -20000, y: -20000))
+            panel.orderFront(nil)
+            PanelTestSupport.pump()
+            defer { panel.orderOut(nil) }
+            let content = try #require(panel.contentView)
+            return try #require(snapshot(content)?.tiffRepresentation)
+        }
+        shared.preview("void")
+        let menu = PilotMenu()
+        let dark = try picture(menu.keptPanel(list()))
+        menu.putAway(look)
+        shared.preview("porcelain")
+        var again: NSPanel?
+        #expect(MemPagesProbe.counted("launcher panels built") { again = menu.keptPanel(list()) } == 0)
+        let kept = try picture(#require(again)), fresh = try picture(PilotMenu().keptPanel(list()))
+        #expect(kept != dark)
+        #expect(kept == fresh)
     }
 
     /// R31's open (entries, model, panel, to its first commit) on the kept path, the launcher built ahead as PilotApp
@@ -82,7 +109,7 @@ struct KeptLauncherTests {
     func scrollStartsAtTop() throws {
         testApp()
         let menu = PilotMenu()
-        let panel = menu.keptPanel(Self.list(200), palette: -1)
+        let panel = menu.keptPanel(Self.list(200))
         PanelTestSupport.hide(panel).orderFront(nil)
         PanelTestSupport.pump()
         let scroll = try #require(SharedLook.MenuScrollTests.scrollViews(in: panel.contentView).first)
@@ -91,7 +118,7 @@ struct KeptLauncherTests {
         #expect(AliasesListTests.fromTop(scroll) > 100)
         panel.orderOut(nil)
         menu.putAway()
-        #expect(menu.keptPanel(Self.list(200), palette: -1) === panel)
+        #expect(menu.keptPanel(Self.list(200)) === panel)
         panel.orderFront(nil)
         PanelTestSupport.pump()
         let again = try #require(SharedLook.MenuScrollTests.scrollViews(in: panel.contentView).first)

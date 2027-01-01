@@ -210,6 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The spare settings process, soon after the launch's own work, so the first open costs only the window's draw
         // (settings-process T3; 10 s, speed spec T15).
         if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: SettingsProcess.firstSpare) }
+        // The first launcher open's app list, read off the main thread while nobody waits for it.
+        if !LaunchProbe.isOn { AppsModule.readAhead() }
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test

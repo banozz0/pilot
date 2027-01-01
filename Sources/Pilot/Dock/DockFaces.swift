@@ -60,7 +60,10 @@ struct DockWidgetView: View {
         let readings = reader.sources.readings, extras = reader.extras
         switch action {
         // Wi-Fi and Bluetooth through the top bar's own switches.
-        case .toggle(.wifi): reader.sources.perform(.radio(.wifi, on: !(readings.wifi?.on ?? false)), on: .wifi, store: store) {}
+        // Not read yet, or none in this Mac: nothing to switch.
+        case .toggle(.wifi):
+            guard let on = readings.wifi?.on else { return }
+            reader.sources.perform(.radio(.wifi, on: !on), on: .wifi, store: store) {}
         case .toggle(.bluetooth):
             reader.sources.perform(.radio(.bluetooth, on: !(extras.bluetooth ?? false)), on: .bluetoothBatteries, store: store) {}
             Task { try? await Task.sleep(for: .seconds(2)); extras.readToggles() }
@@ -144,8 +147,8 @@ struct DockWidgetView: View {
         case .install: AppWindowController.shared.open(AppPlace(.extensionCatalogue))
         case .settings(let id): AppWindowController.shared.open(AppPlace(.extensions), extension: id)
         case .askCalendar: Task { await reader.calendar.ask() }
-        case .calendarPrivacy: NSWorkspace.shared.open(ClockCalendar.privacy)
-        case .bluetooth: NSWorkspace.shared.open(Self.bluetoothSettings)
+        case .calendarPrivacy: NSWorkspace.shared.openShowing(ClockCalendar.privacy)
+        case .bluetooth: NSWorkspace.shared.openShowing(Self.bluetoothSettings)
         }
     }
 
@@ -249,10 +252,10 @@ struct DockLiveStack: View {
     var body: some View {
         DockStackPanel(stack: stack, files: extras.files[stack] ?? []) { file in
             BarPanel.shared.close()
-            NSWorkspace.shared.activateFileViewerSelecting([file.url])
+            NSWorkspace.shared.revealShowing([file.url])
         } openFolder: {
             BarPanel.shared.close()
-            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { NSWorkspace.shared.open(folder) }
+            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { NSWorkspace.shared.openShowing(folder) }
         }
     }
 }

@@ -159,7 +159,7 @@ enum DriveModule {
         guard let url = AppsModule.url(forBundle: bundle) else { return HUD.tip("\(name) is not on this Mac.") }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: config) { app, error in
+        NSWorkspace.shared.openShowing(app: url, config) { app, error in
             let pid = app?.processIdentifier, problem = error?.localizedDescription
             Task { @MainActor in
                 guard let pid else {

@@ -75,9 +75,17 @@ public final class ClipboardStore {
     /// Early is harmless (that prune finds nothing due), late would keep a secret past its time.
     public private(set) var soonestExpiry: Date?
     private var db: OpaquePointer?
+    /// An erased copy's bytes may still be in the write-ahead log: a read under way kept it from being emptied (`wipeLog`),
+    /// now or as Pilot last quit.
+    private var wipePending = true
+    /// After a wipe that failed, no other try before this.
+    private var wipeRetry: Date?
+    /// The history's file, for `image(of:first:in:)`.
+    public let path: URL
 
     public init(path: URL, cap: Int = ClipboardSettings.default.keepCount) throws {
         self.cap = cap
+        self.path = path
         try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard sqlite3_open(path.path, &db) == SQLITE_OK else { throw error() }
         try exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
@@ -385,8 +393,23 @@ public final class ClipboardStore {
         try exec("PRAGMA secure_delete = ON")
         defer { try? exec("PRAGMA secure_delete = FAST") }
         guard try !query("DELETE FROM clips WHERE id = ? AND pinned = 0 RETURNING id", [.int(id)], { $0.int64(0) }).isEmpty else { return false }
-        try exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        wipePending = true
+        wipeLog()
         return true
+    }
+
+    /// Empties the write-ahead log after an erase. SQLite does not while another connection reads (a thumbnail's, for
+    /// milliseconds) and says so in the answer's first column, not as an error: the watcher's next poll tries again. A real
+    /// error is logged once and waits a minute.
+    func wipeLog(now: Date = Date()) {
+        guard wipePending, wipeRetry.map({ $0 <= now }) ?? true else { return }
+        do {
+            wipePending = try query("PRAGMA wal_checkpoint(TRUNCATE)", []) { $0.int64(0) }.first != 0
+            wipeRetry = nil
+        } catch {
+            if wipeRetry == nil { clipLog.error("clipboard log not emptied, tried again every minute: \(String(describing: error), privacy: .public)") }
+            wipeRetry = now.addingTimeInterval(60)
+        }
     }
 
     private static func json(_ ids: [Int64]) -> String { "[" + ids.map(String.init).joined(separator: ",") + "]" }
@@ -470,10 +493,28 @@ public final class ClipboardStore {
 
     /// The copy's picture, its PNG else its TIFF, and none of its other representations.
     public func image(of id: Int64) throws -> Data? {
-        try query("""
-            SELECT data FROM contents WHERE clip_id = ? AND item = 0 AND type IN ('public.png', 'public.tiff')
-            ORDER BY type = 'public.png' DESC LIMIT 1
-            """, [.int(id)]) { $0.blob(0) }.first
+        try query(Self.picture, [.int(id)]) { $0.blob(0) }.first
+    }
+
+    private static let picture = """
+        SELECT data FROM contents WHERE clip_id = ?1 AND item = 0 AND type IN ('public.png', 'public.tiff')
+        ORDER BY type = 'public.png' DESC LIMIT 1
+        """
+
+    /// The same picture read on any thread, for the panel's thumbnails: a screenshot is megabytes, and a connection stays
+    /// on its own thread, so this one is the read's own, read only, and closed after it. Only the copy first made at `first`:
+    /// a deleted one's id goes to the next. nil also when the read fails.
+    public static func image(of id: Int64, first: Date, in path: URL) -> Data? {
+        var db: OpaquePointer?, statement: OpaquePointer?
+        defer { sqlite3_finalize(statement); sqlite3_close(db) }
+        guard sqlite3_open_v2(path.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        sqlite3_busy_timeout(db, 200)
+        // Within a millisecond: a Date does not give back the stored number to its last digit.
+        let sql = "SELECT data FROM (\(picture)) WHERE EXISTS (SELECT 1 FROM clips WHERE id = ?1 AND abs(first_copied_at - ?2) < 0.001)"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, sqlite3_bind_int64(statement, 1, id) == SQLITE_OK,
+              sqlite3_bind_double(statement, 2, first.timeIntervalSince1970) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { return nil }
+        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
     }
 
     /// The text read from an image; empty marks it read with none, so it is not read again.

@@ -225,9 +225,11 @@ public enum TilerOwnWindows {
     @MainActor public static func shown() { refreshOnWindowEvent(kAXWindowCreatedNotification) }
     /// One of Pilot's windows was brought forward on purpose (opened, or raised again): Show desktop ends, else a window
     /// it holds in the hide corner, which raising it again (it was in front at the press) never brings back, opens out
-    /// of sight (Sven on 1.0.2 build 6, Edit widget on a desktop widget). Not on key alone: Cmd+Tab back to the app in
-    /// front at the press keeps it. True when it ended; the widgets hear it through `showDesktopEnded`.
+    /// of sight (Sven on 1.0.2 build 6, Edit widget on a desktop widget). True when it ended; the widgets hear it
+    /// through `showDesktopEnded`.
     @MainActor @discardableResult public static func broughtForward() -> Bool { endShownDesktop() }
+    /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
+    @MainActor public static func handingBack(to pid: pid_t) { shownDesktop?.handedBack = pid }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
     /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).
