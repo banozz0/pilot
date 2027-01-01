@@ -800,10 +800,10 @@ struct DrawnParts {
         return .ends(start, end, width: width)
     }
 
-    /// One under the other, `width` wide, a rule between.
-    func ruled(_ pieces: [Piece], width: CGFloat) -> Piece {
-        let rule = Piece(size: CGSize(width: width, height: 1)) { $0.rule($1.x, $1.y, width) }
-        return .column([.space(width)] + pieces.enumerated().flatMap { $0 > 0 ? [rule, $1] : [$1] })
+    /// A card's parts one under the other, `width` wide, an edge between: their own room parts them.
+    func parted(_ pieces: [Piece], width: CGFloat) -> Piece {
+        let edge = Piece(size: CGSize(width: width, height: 1)) { $0.edge($1.x, $1.y, width) }
+        return .column([.space(width)] + pieces.enumerated().flatMap { $0 > 0 ? [edge, $1] : [$1] })
     }
 
     /// A page's bar: what leads it and what stands at its right end, 52 pt high (InstrumentPageBar).

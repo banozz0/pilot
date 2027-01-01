@@ -433,8 +433,8 @@ final class DrawnBindsView: DrawnPageView {
     private func inspectorPart(_ binds: HomeBinds, width: CGFloat, columns: Bool) -> Piece {
         let kit = kit, colors = style.colors, half = columns ? (width - 1) / 2 : width
         let first = pickedKey(binds, half), rest = [freeKeys(binds, half)] + (everyLayer(binds, half).map { [$0] } ?? [])
-        guard columns else { return kit.surface(kit.ruled(first + rest, width: width), depth: style.depth.card, fill: colors.panel, radius: style.radii.card) }
-        let left = kit.ruled(first, width: half), right = kit.ruled(rest, width: half), height = max(left.size.height, right.size.height)
+        guard columns else { return kit.surface(kit.parted(first + rest, width: width), depth: style.depth.card, fill: colors.panel, radius: style.radii.card) }
+        let left = kit.parted(first, width: half), right = kit.parted(rest, width: half), height = max(left.size.height, right.size.height)
         return kit.surface(Piece(size: CGSize(width: width, height: height)) { sheet, at in
             left.put(sheet, at)
             sheet.fill(CGRect(x: at.x + half, y: at.y, width: 1, height: height), 0, colors.line)
@@ -442,7 +442,7 @@ final class DrawnBindsView: DrawnPageView {
         }, depth: style.depth.card, fill: colors.panel, radius: style.radii.card)
     }
 
-    /// The picked key's own part, in the sections a rule stands between.
+    /// The picked key's own parts, one under the other.
     private func pickedKey(_ binds: HomeBinds, _ width: CGFloat) -> [Piece] {
         guard let key else { return [] }
         if let action = binds.bound[key]?.first, binds.infos[action] != nil { return boundKey(binds, key, action, width) }

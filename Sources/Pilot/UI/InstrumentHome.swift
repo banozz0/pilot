@@ -60,6 +60,7 @@ struct InstrumentHome: View {
                     }
                 }
                 .scrollIndicators(.never)
+                .fadesAtEdges(.top)
             }
         }
         .padding(.horizontal, Self.side).padding(.top, 20)
