@@ -176,7 +176,7 @@ public enum ThemeApps {
             name = "\(schemeName)"
 
             """
-            return ([try asset(app.generated!, Data(text.utf8))], ["WezTerm: only the colour scheme file is written; your wezterm.lua stays as it is"])
+            return ([try asset(app.generated!, Data(text.utf8))], ["WezTerm: Pilot writes only the colour scheme file. Your wezterm.lua stays as it is"])
         case .btop:
             // btop takes the last assignment of a key, so a block at the end wins over its own color_theme line. It
             // finds themes/pilot.theme by its stem. theme_background false leaves the terminal's own see-through ground.
@@ -194,7 +194,7 @@ public enum ThemeApps {
                 "Cursor Text Color": colour(pack.palette["background"]!), "Selection Color": colour(pack.palette["selection"]!),
                 "Selected Text Color": colour(pack.palette["foreground"]!)]
             for (index, value) in ansi(pack).enumerated() { profile["Ansi \(index) Color"] = colour(value) }
-            return ([try asset(app.generated!, try ThemeDigest.encoded(JSONValue.object(["Profiles": .array([.object(profile)])])))], ["iTerm2: appears as a profile to pick; your default profile stays"])
+            return ([try asset(app.generated!, try ThemeDigest.encoded(JSONValue.object(["Profiles": .array([.object(profile)])])))], ["iTerm2: the theme is a profile you can pick. Your default profile stays"])
         case .claude:
             return ([try asset(app.generated!, try claude(pack))], [])
         case .warp:

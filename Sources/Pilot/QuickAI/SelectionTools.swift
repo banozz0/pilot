@@ -380,7 +380,7 @@ struct SelectionPillView: View {
     @ViewBuilder private var buttons: some View {
         item("Ask AI", symbol: BarParts.dropSymbol(.askAI), lit: true) { press(.ask) }
         rule
-        item("Rewrite", symbol: "wand.and.stars", action: swap).help("Fix grammar, Make concise and the rest, in place")
+        item("Rewrite", symbol: "wand.and.stars", action: swap).help("Fix grammar, Make concise and more, right in your text")
         rule
         if !SmallToolSettings.shared.hidden.contains(.readAloud) {
             item("Read aloud", symbol: "speaker.wave.2") { press(.read) }

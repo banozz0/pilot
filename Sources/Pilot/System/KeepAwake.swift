@@ -211,7 +211,7 @@ final class KeepAwake {
 
     /// Setup's line: "On until 15:42 · 47 min left", "On until you turn it off", "Off: the Mac sleeps as usual".
     func state(at now: Date) -> String {
-        guard isOn else { return "Off: the Mac sleeps as usual" }
+        guard isOn else { return "Your Mac sleeps as usual" }
         guard let until else { return "On \(Length.untilOff.phrase)" }
         // Whole minutes, rounded up, so the last minute reads 1 min rather than 0.
         let left = Duration.seconds((max(0, until.timeIntervalSince(now)) / 60).rounded(.up) * 60)
@@ -224,9 +224,9 @@ final class KeepAwake {
     func toggleIdleLock() -> String {
         if isOn {
             turnOff()
-            return "Lock when idle on"
+            return "Lock when idle is on"
         }
         turnOn(.untilOff)
-        return "Lock when idle off: the screen stays awake until you turn it back on"
+        return "Lock when idle is off. The screen stays awake until you turn it back on"
     }
 }

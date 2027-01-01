@@ -13,11 +13,11 @@ struct IdleLockTests {
         let power = SetupKeepAwakeTests.FakePower()
         let awake = KeepAwake(power: power)
         awake.select(.fourHours)
-        #expect(awake.toggleIdleLock() == "Lock when idle off: the screen stays awake until you turn it back on")
+        #expect(awake.toggleIdleLock() == "Lock when idle is off. The screen stays awake until you turn it back on")
         #expect(awake.isOn && awake.until == nil)
         #expect(awake.state(at: .now) == "On until you turn it off")
         #expect(power.held.values.contains(KeepAwake.assertionName))
-        #expect(awake.toggleIdleLock() == "Lock when idle on")
+        #expect(awake.toggleIdleLock() == "Lock when idle is on")
         #expect(!awake.isOn && power.held.isEmpty)
         #expect(awake.length == .fourHours)
     }

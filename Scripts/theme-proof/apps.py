@@ -381,7 +381,7 @@ def checks(passed):
         changes, steps = '\n'.join(plan['review']['changes']), plan['review']['next']
         assert 'lazygit' in changes and 'Neovim' in changes and str(lg) in changes and str(scheme) in changes, plan['review']
         print('  Preview next: ' + json.dumps([n for n in steps if 'lazygit' in n or 'Neovim' in n]), flush=True)
-        assert [n for n in steps if n.startswith('lazygit takes the theme the next time it starts')] and [n for n in steps if ':colorscheme pilot' in n], steps
+        assert [n for n in steps if n.startswith('lazygit shows the theme the next time it starts')] and [n for n in steps if ':colorscheme pilot' in n], steps
         assert tree() == before, 'Preview wrote'
         answer = f.apply(); assert answer['status'] == 'applied', answer
         palette = f.packs[0]['palette']

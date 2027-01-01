@@ -32,11 +32,11 @@ struct SetupNotes {
             if Self.looks.contains("\(root.rawValue)/\(path)") { looks = true; continue }
             files.append(New(root: root, path: path, value: file.value(place, value, home: store.home).plain))
         }
-        if looks { left.append("Pinned notes and the look of canvases: this Mac's stay") }
+        if looks { left.append("The pinned notes and the look of canvases on this Mac stay") }
         if strange > 0 { left.append(SetupImport.strange(strange)) }
         for root in [SetupRoot.notes, .canvases] where files.contains(where: { $0.root == root }) {
             guard let why = store.shut(root) else { continue }
-            left.append("Your \(root.rawValue) folder \(why), so nothing came into it: open the setup again once it \(why == SetupStore.isGone ? "is" : "can")")
+            left.append("Your \(root.rawValue) folder \(why), so nothing came into it. Open the setup again once it \(why == SetupStore.isGone ? "is" : "can")")
             files.removeAll { $0.root == root }
         }
         // By what follows the folder of pictures, as a link names them.
@@ -277,11 +277,11 @@ extension SetupApply {
                 do { try halt("add \(new.name)"); try store.add(new, halt: halt) } catch let error where !(error is SetupHalt) {
                     // Whatever has such a name is not ours to call one that came.
                     record.files[new.name] = nil
-                    failed.append("\((new.path as NSString).lastPathComponent): did not come, \(error.localizedDescription)")
+                    failed.append("\((new.path as NSString).lastPathComponent) did not come over. \(error.localizedDescription)")
                 }
             }
             record.left = notes.left + failed
-        } catch let error where !(error is SetupHalt) { record.left.append("The notes did not come: \(error.localizedDescription)") }
+        } catch let error where !(error is SetupHalt) { record.left.append("Your notes did not come over. \(error.localizedDescription)") }
         record.isDone = true
         try halt("came")
         try store.write(record)

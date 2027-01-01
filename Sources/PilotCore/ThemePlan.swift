@@ -205,14 +205,14 @@ public enum ThemeAppKind: String, Codable, CaseIterable, Sendable {
         case .kitty: "Reload Kitty's config (Ctrl+Cmd+,) to see it."
         case .wezterm: "WezTerm: add config.color_scheme = '\(Self.schemeName)' to your wezterm.lua."
         case .iterm2: "iTerm2: pick the profile named \(Self.schemeName) in its Profiles settings."
-        case .claude: "Claude Code: type /theme in it once and pick \(Self.schemeName); after that it follows each theme live."
-        case .warp: "Warp: pick \(Self.schemeName) once in its Settings, under Appearance, Themes; after that it follows each theme live."
-        case .lazygit: "lazygit takes the theme the next time it starts: quit an open one (q) and start it again."
+        case .claude: "Claude Code: type /theme in it once and pick \(Self.schemeName). After that it follows each theme right away."
+        case .warp: "Warp: pick \(Self.schemeName) once in its Settings, under Appearance, Themes. After that it follows each theme right away."
+        case .lazygit: "lazygit shows the theme the next time it starts. If it is open, quit it (q) and start it again."
         // Pilot never reaches into a running nvim: nothing outside it can reload its colours safely.
-        case .neovim: "Neovim takes the theme the next time it starts; in one already open, run :colorscheme pilot."
-        case .fish: "fish takes the theme in each new shell; in one already open, run exec fish."
+        case .neovim: "Neovim shows the theme the next time it starts. If it is already open, run :colorscheme pilot."
+        case .fish: "fish shows the theme in each new shell. If one is already open, run exec fish."
         // Vesktop reads its settings once at start, and follows its themes folder live after that (Vencord's source).
-        case .vesktop: "Vesktop: quit it (Cmd+Q) and open it again once to turn the theme on; after that it follows each theme live."
+        case .vesktop: "Vesktop: quit it (Cmd+Q) and open it again once to turn the theme on. After that it follows each theme right away."
         default: nil
         }
     }

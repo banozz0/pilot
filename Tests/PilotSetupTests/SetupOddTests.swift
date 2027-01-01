@@ -132,7 +132,7 @@ import PilotCore
         for key in ["launcher.on", "workspaces.count", "overlayPicks", "bar.items"] {
             #expect(try SetupValue.setting(bert.settings.held[key]!).identity == SetupValue.setting(before[key]!).identity, "\(key)")
         }
-        #expect(result.end == .done && result.left.contains("4 settings: Pilot does not read them"), "\(result.left)")
+        #expect(result.end == .done && result.left.contains("4 settings that Pilot can't read stay out"), "\(result.left)")
     }
 
     // MARK: Lists of things a person made
@@ -209,7 +209,7 @@ import PilotCore
         #expect(!dock.contains("attachments") && !dock.contains("Z.app") && !dock.contains("Evil.app") && dock.contains("Safari.app") && dock.contains("Notes.app"))
         #expect(bert.settings.held["apps.pick.agent"] == nil && bert.settings.held["apps.pick.one"] as? String == "https://example.com/chat")
         #expect(bert.settings.held["editor.pick"] as? String == "com.example.bert")
-        #expect(result.left.contains("5 Dock icons: they start a program from an odd place"), "\(result.left)")
+        #expect(result.left.contains("5 Dock icons that start a program from an unusual place"), "\(result.left)")
     }
 
     // MARK: An extension's settings with and without the extension
