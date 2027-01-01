@@ -858,10 +858,10 @@ public enum DockSetError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .empty: "a dock needs a name"
+        case .empty: "Give the dock a name."
         case .all: "All is the dock with every pin, so you can't rename or delete it"
         case .everywhere: "All is the dock on every workspace. Put another dock on all of them first, then pick workspaces for All"
-        case .taken(let name): "there is already a dock named \(name)"
+        case .taken(let name): "There is already a dock named \(name)."
         case .missing(let name, let docks): "no dock \(name): " + docks.joined(separator: ", ")
         }
     }

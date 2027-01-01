@@ -43,7 +43,7 @@ public enum DockWidget: String, CaseIterable, Sendable {
         case .system: "cpu"
         case .weather: "cloud.sun"
         case .todo: "checklist"
-        case .github: "arrow.triangle.pull"
+        case .github: "arrow.triangle.branch"
         case .markets: "chart.line.uptrend.xyaxis"
         case .timeline: "calendar.day.timeline.left"
         case .battery: "battery.75percent"
@@ -61,7 +61,7 @@ public enum DockWidget: String, CaseIterable, Sendable {
         case .aiUsage, .nowPlaying, .weather, .todo, .github, .markets: "the \(extensionID ?? rawValue) extension's bar item"
         case .nextEvent, .timeline: "Calendar, as the clock reads it"
         case .focus: "Pilot's timer (the Pomodoro extension starts it)"
-        case .system: "Pilot's system readings, the top bar's stats"
+        case .system: "how busy your Mac is: processor, memory, network and more"
         case .battery: "the Mac's battery, else the power it draws, else its Bluetooth devices'"
         case .toggles: "Wi-Fi, Bluetooth, the mic and the sound output, and Do Not Disturb through a Shortcut"
         case .stacks: "Downloads, Pilot's captures and the files you opened lately"
@@ -332,7 +332,7 @@ public enum DockFaces {
     /// GitHub: red CI or reviews waiting, in their tones; quiet, all clear.
     public static func github(_ answer: Extension.BarAnswer) -> DockFace {
         let text = plain(answer.text)
-        return DockFace(glyph: .symbol("arrow.triangle.pull"), label: "GitHub", value: text.isEmpty ? "All clear" : text, tone: answer.tone)
+        return DockFace(glyph: .symbol("arrow.triangle.branch"), label: "GitHub", value: text.isEmpty ? "All clear" : text, tone: answer.tone)
     }
 
     /// Markets without faces of its own (before 1.5): what its bar answer shows, so its settings hold (Sven on build

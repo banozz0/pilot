@@ -11,6 +11,7 @@ struct DockWidgetSettings: View {
     /// Its height changed: the card it stands on goes along.
     let grew: () -> Void
     @State private var zonesDraft: String?
+    @State private var zonesProblem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -38,6 +39,7 @@ struct DockWidgetSettings: View {
             case .clock?: clock
             default: extensionSettings
             }
+            if !dock.settings.sets.isEmpty, slot.widget.map(DockPageFocus.ownSettings.contains) == true { line("These settings are the same in every dock.") }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in grew() }
     }
@@ -84,10 +86,15 @@ struct DockWidgetSettings: View {
                 .pilotField().frame(width: 300)
                 .onSubmit {
                     guard let draft = zonesDraft else { return }
-                    try? dock.settings.options.set("zones", [draft])
-                    zonesDraft = nil
+                    do {
+                        try dock.settings.options.set("zones", [draft])
+                        (zonesDraft, zonesProblem) = (nil, nil)
+                    } catch DockOptionError.badValue(_, let zone, _) {
+                        zonesProblem = "macOS has no time zone named “\(zone)”. Write it like Asia/Tokyo."
+                    } catch { zonesProblem = String(describing: error) }
                 }
         }
+        if let zonesProblem { Text(zonesProblem).styleText(\.caption).foregroundStyle(style.color(\.problem)).padding(.leading, 140).padding(.bottom, 10) }
         row("Sun", "The times are for the city of your time zone. macOS has a list of those cities, so Pilot doesn't need your location.") {
             Toggle("Show sunrise and sunset", isOn: options.sun).fixedSize()
         }

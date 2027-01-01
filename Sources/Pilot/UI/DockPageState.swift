@@ -10,22 +10,26 @@ final class DockPageFocus {
     var editing: DockSlot?
     /// The dock picked among the page's docks (DockSet.key); nil is the one on screen.
     var dock: String?
+    /// How often a widget was opened here: the page scrolls up to it each time.
+    private(set) var opened = 0
 
     /// The Dock page on the dock on screen, with `slot`'s settings open (none: nothing picked).
     func open(_ slot: DockSlot?) {
-        (dock, editing) = (nil, slot)
+        (dock, editing, opened) = (nil, slot, opened + 1)
         AppWindowController.shared.open(AppPlace(.dock), widget: slot?.name ?? "none")
     }
 
     /// The same in the window's own process, from the open's words (`--widget`).
     func take(_ words: ControlArguments) {
-        if let name = words.value("widget") { (dock, editing) = (nil, DockSlot(name: name)) }
+        if let name = words.value("widget") { (dock, editing, opened) = (nil, DockSlot(name: name), opened + 1) }
     }
 
     /// The widget a search named, picked where it is in the dock; one that is not waits in the tray, as an app does.
     func find(_ words: String, in settings: DockSettings) {
         let words = words.trimmingCharacters(in: .whitespaces)
         editing = words.isEmpty ? nil : settings.showing(settings.shown?.id).widgets.first { $0.widget?.title.localizedCaseInsensitiveContains(words) == true }
+        // It is in the dock on screen, and another may be open on the page.
+        if editing != nil { dock = nil }
     }
 
     /// The extension whose preferences a widget's settings show: the one it reads, or for Focus timer Pomodoro, which
@@ -52,6 +56,8 @@ final class DockShownFaces {
         var bodies: [String: DockWidgetBody] = [:]
         var apps: [String: DockAppSaid] = [:]
         var playing: String?
+        /// Why the visualizer hears nothing; the app alone runs one.
+        var visualizer: String?
     }
     private(set) var shown = Shown()
     /// Where the window runs in the app itself: the faces read again each second, as a clock runs.
@@ -75,7 +81,7 @@ final class DockShownFaces {
         let sources = DockWidgetSources(sources: engine.barSources, options: stored.options)
         return Shown(bodies: Dictionary(stored.widgetsByWorkspace(picked: Array(dock.picks.values)).map { ($0.name, sources.body($0)) }) { a, _ in a },
                      apps: Dictionary(uniqueKeysWithValues: stored.appWidgets.compactMap { id, widget in said(id, widget).map { (id, $0) } }),
-                     playing: NowPlaying.shared.track?.bundle)
+                     playing: NowPlaying.shared.track?.bundle, visualizer: dock.visualizer.problem)
     }
     /// What the widget of the app `id` shows now; nil with nothing to show.
     private static func said(_ id: String, _ widget: DockAppWidget) -> DockAppSaid? {
@@ -111,14 +117,14 @@ final class DockShownFaces {
         func sent(_ faces: [String: some Encodable]) -> JSONValue {
             .object(faces.compactMapValues { (try? JSONEncoder().encode($0)).map { .string(String(decoding: $0, as: UTF8.self)) } })
         }
-        return ["faces": sent(shown.bodies), "apps": sent(shown.apps), "playing": .string(shown.playing ?? "")]
+        return ["faces": sent(shown.bodies), "apps": sent(shown.apps), "playing": .string(shown.playing ?? ""), "visualizer": .string(shown.visualizer ?? "")]
     }
     func adopt(_ fields: [String: JSONValue]) {
         func taken<T: Decodable>(_ key: String) -> [String: T] {
             (fields[key]?.fields ?? [:]).compactMapValues { $0.string.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) } }
         }
-        let playing = fields["playing"]?.string ?? ""
-        show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: playing.isEmpty ? nil : playing))
+        func said(_ key: String) -> String? { fields[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
+        show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: said("playing"), visualizer: said("visualizer")))
     }
     private func show(_ now: Shown) { if now != shown { shown = now } }
 
