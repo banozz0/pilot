@@ -84,7 +84,7 @@ struct LayoutShape: Equatable {
             (window.windowId, [window.parent.map(ObjectIdentifier.init), window.nodeWorkspace.map(ObjectIdentifier.init)].compactMap { $0 })
         })
         focused = focus.windowOrNil?.windowId
-        away = Workspace.all.reduce(into: []) { $0.formUnion($1.putAway?.windows ?? []) }
+        away = Workspace.anyPutAway ? Workspace.all.reduce(into: []) { $0.formUnion($1.putAway?.windows ?? []) } : []
         displays = monitorInfos.map { "\($0.rect) \($0.visibleRect) \($0.activeWorkspace.name)" }
         enabled = isTilerEnabled
     }

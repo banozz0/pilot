@@ -46,14 +46,21 @@ extension Workspace {
     var shownWindows: [Window] { laidOutWindows.filter { !$0.isPutAway(on: self) } }
 
     /// Show desktop has every window away.
-    var showsDesktop: Bool { putAway != nil && shownWindows.isEmpty }
+    var showsDesktop: Bool { putAway != nil && laidOutWindows.allSatisfy { $0.isPutAway(on: self) } }
+
+    /// None away is nil; the widgets hear the desktop come or go, which it `was` before the change.
+    @MainActor
+    fileprivate func setPutAway(_ away: PutAway?, was desktop: Bool) {
+        putAway = away?.windows.isEmpty == true ? nil : away
+        if desktop != showsDesktop { showDesktopChanged() }
+    }
 
     /// Focus moves one tile over among those on show, which stand side by side (`layoutShown`).
     @MainActor
     func focusShown(_ direction: CardinalDirection) throws -> Bool {
         let tiles = shownWindows.filter { $0.parent is TilingContainer }
         guard direction.orientation == .h, let at = tiles.firstIndex(where: { $0 == focus.windowOrNil }) else { return false }
-        let next = at + (direction.isPositive ? 1 : -1)
+        let next = at + direction.focusOffset
         return try tiles.indices.contains(next) && tiles[next].focusWindow()
     }
 }
@@ -71,10 +78,9 @@ func toggleShownDesktop() throws {
     guard workspace.showsDesktop else {
         // A fresh one each press: nothing from before it counts as a pick after it.
         let windows = Set(workspace.laidOutWindows.map(\.windowId))
-        workspace.putAway = windows.isEmpty ? nil : PutAway(windows: windows, quiet: focus.windowOrNil?.windowId)
-        return
+        return workspace.setPutAway(PutAway(windows: windows, quiet: focus.windowOrNil?.windowId), was: false)
     }
-    workspace.putAway = nil
+    workspace.setPutAway(nil, was: true)
     // Back in front too: a click on the desktop left Finder there.
     if let window = workspace.toLiveFocus().windowOrNil {
         _ = try window.focusWindow()
@@ -90,8 +96,7 @@ func showPutAway(_ window: Window) {
     let desktop = workspace.showsDesktop
     away.windows.remove(window.windowId)
     (away.quiet, away.lastShown, away.leftAt) = (nil, window.windowId, nil)
-    workspace.putAway = away.windows.isEmpty ? nil : away
-    if desktop { showDesktopChanged() }
+    workspace.setPutAway(away, was: desktop)
 }
 
 /// Once a complete refresh knows which windows are left: the focus macOS moved to a window away picks it, unless the one
@@ -99,9 +104,10 @@ func showPutAway(_ window: Window) {
 /// pop up (Sven, 2027-01-01: the earlier windows stay away).
 @MainActor
 func settlePutAway(now: ContinuousClock.Instant = .now) {
+    guard Workspace.anyPutAway else { return }
     for workspace in Workspace.all {
         guard var away = workspace.putAway else { continue }
-        let desktop = workspace.showsDesktop, laidOut = Set(workspace.laidOutWindows.map(\.windowId))
+        let laidOut = Set(workspace.laidOutWindows.map(\.windowId)), desktop = laidOut.isSubset(of: away.windows)
         away.windows.formIntersection(laidOut)
         if let last = away.lastShown, !laidOut.contains(last) { (away.lastShown, away.leftAt) = (nil, now) }
         if workspace === focus.workspace, let id = focus.windowOrNil?.windowId, laidOut.contains(id) {
@@ -117,8 +123,7 @@ func settlePutAway(now: ContinuousClock.Instant = .now) {
                 away.leftAt = nil
             }
         }
-        workspace.putAway = away.windows.isEmpty ? nil : away
-        if desktop != workspace.showsDesktop { showDesktopChanged() }
+        workspace.setPutAway(away, was: desktop)
     }
 }
 
@@ -128,23 +133,17 @@ func forgetPutAway() {
     for workspace in Workspace.all { workspace.putAway = nil }
 }
 
-/// The workspaces on screen with every window away, by name: Pilot's widgets show over them (Q592).
-@MainActor
-public func showDesktopWorkspaces() -> Set<String> {
-    Set(Workspace.all.filter { $0.isVisible && $0.showsDesktop }.map(\.name))
-}
-
 /// Whether the next press brings the windows back.
 @MainActor
 public func showsDesktop() -> Bool { focus.workspace.showsDesktop }
 
-/// Pilot's widgets hear the desktop come or go on a path that sends no focus event.
+/// Pilot's widgets hear the desktop come or go (Q592): the tiler sends no event for it.
 @MainActor public var showDesktopChanged: @MainActor () -> Void = {}
 
 /// Pilot opens `app`, or a page or file in it: its window put away comes back.
 @MainActor
 public func showPutAway(opening app: @autoclosure () -> URL?) {
-    guard Workspace.all.contains(where: { $0.putAway != nil }), let path = app()?.standardizedFileURL.path else { return }
+    guard Workspace.anyPutAway, let path = app()?.standardizedFileURL.path else { return }
     showPutAway { ($0 as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
 }
 
@@ -152,6 +151,7 @@ public func showPutAway(opening app: @autoclosure () -> URL?) {
 /// goes to it.
 @MainActor
 func showPutAway(of isApp: (any AbstractApp) -> Bool) {
+    guard Workspace.anyPutAway else { return }
     let windows = Workspace.all.flatMap(\.laidOutWindows).filter { isApp($0.app) }
     let last = windows.lazy.compactMap { ($0.app as? MacApp)?.lastNativeFocusedWindowId }.first
     guard let window = windows.first(where: { $0.windowId == last })
@@ -165,7 +165,8 @@ func showPutAway(of isApp: (any AbstractApp) -> Bool) {
 /// Dock icon left him on the desktop).
 @MainActor
 func showPutAwayOnDockClick(at point: CGPoint) async {
-    guard Workspace.all.contains(where: { $0.putAway != nil }), !ownWindowAt(point),
+    guard Workspace.anyPutAway, let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+          Workspace.all.contains(where: { $0.laidOutWindows.contains { $0.isPutAway && $0.app.pid == front } }), !ownWindowAt(point),
           let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return }
     // Off the main thread: a hung Dock waits out the AX timeout there, not in the key tap.
     guard let clicked = await Task.detached(operation: { dockAppPath(at: point, dock: dock) }).value else { return }

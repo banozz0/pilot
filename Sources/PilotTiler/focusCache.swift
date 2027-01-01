@@ -11,10 +11,17 @@
     if nativeFocused?.parent is MacosPopupWindowsContainer {
         return
     }
-    // Pilot (Show desktop): the app that came forward picks its window, or not (AppFront); settlePutAway acts on it
+    // Pilot (Show desktop): the app that came forward picks its window, or not (AppFront). With none on show since the
+    // press it comes back in this session; else settlePutAway acts on it, as the one on show may just have closed.
     if let nativeFocused, let front = appFront.cameForward, front.pid == nativeFocused.app.pid {
         appFront.cameForward = nil
-        nativeFocused.nodeWorkspace?.putAway?.quiet = front.picked ? nil : nativeFocused.windowId
+        if let away = nativeFocused.nodeWorkspace?.putAway {
+            if front.picked && away.lastShown == nil && away.leftAt == nil {
+                showPutAway(nativeFocused)
+            } else {
+                nativeFocused.nodeWorkspace?.putAway?.quiet = front.picked ? nil : nativeFocused.windowId
+            }
+        }
     }
     if nativeFocused?.windowId != lastKnownNativeFocusedWindowId {
         let kept = keptFocus(over: nativeFocused)

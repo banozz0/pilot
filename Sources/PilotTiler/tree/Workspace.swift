@@ -56,6 +56,9 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
         workspaceNameToWorkspace.values.sorted()
     }
 
+    /// Pilot (Show desktop): whether any workspace has windows away.
+    @MainActor static var anyPutAway: Bool { workspaceNameToWorkspace.values.contains { $0.putAway != nil } }
+
     @MainActor static func existing(byName name: String) -> Workspace? { workspaceNameToWorkspace[name] } // Pilot
 
     @MainActor static func get(byName name: String) -> Workspace {

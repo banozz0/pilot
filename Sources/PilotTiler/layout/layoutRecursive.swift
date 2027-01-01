@@ -27,17 +27,12 @@ extension Workspace {
     /// whatever the layout. No weight, container or strip offset is touched, so the rest comes back as it was.
     @MainActor
     func layoutShown(slide: SpaceSlide? = nil, found: [(id: UInt32, rect: Rect)]? = nil) async throws {
-        let monitor = workspaceMonitor, room = monitor.visibleRectPaddedByOuterGaps
+        let room = workspaceMonitor.visibleRectPaddedByOuterGaps
         let context = LayoutContext(self, layout: .tiles, room: room, unhidingColumns: false, slide: slide, found: found ?? tiledFrames())
-        let shown = shownWindows, tiles = shown.filter { $0.parent is TilingContainer }
-        let strip = Strip(fractions: tiles.map { _ in 1 / CGFloat(tiles.count) },
-                          usable: Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1), // layoutWorkspace's less 1
-                          gap: CGFloat(context.resolvedGaps.inner.horizontal))
+        let usable = Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1) // as layoutWorkspace's
         try await OwnApp.lastInPass {
-            for (tile, frame) in zip(tiles, strip.frames(at: 0, on: monitor.rect, sliver: 0)) { try await tile.layoutColumn(frame, context) }
-            for window in shown where !tiles.contains(window) {
-                try await skippingSlowApp { try await window.layoutFloatingWindow(context) }
-            }
+            try await layoutEqualColumns(shownWindows.filter { $0.parent is TilingContainer }, in: usable, context)
+            try await floatingWindowsContainer.layoutRecursive(room.topLeftCorner, width: room.width, height: room.height, virtual: room, context)
         }
     }
 }
@@ -67,7 +62,7 @@ extension TreeNode {
                 try await workspace.rootTilingContainer.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
                 try await workspace.floatingWindowsContainer.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
             case .floatingWindowsContainer(let container):
-                for window in container.children.filterIsInstance(of: Window.self) {
+                for window in container.children.filterIsInstance(of: Window.self) where !window.isPutAway {
                     window.lastAppliedLayoutPhysicalRect = nil
                     window.lastAppliedLayoutVirtualRect = nil
                     try await skippingSlowApp { try await window.layoutFloatingWindow(context) } // Pilot (AC6): its app is hung, it stays put
@@ -322,11 +317,16 @@ extension TilingContainer {
                 child.hideColumn(CGSize(width: width, height: height), in: corner, of: monitor, span: context.span)
             }
         }
-        let usable = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
-        let strip = Strip(fractions: staged.map { _ in 1 / CGFloat(staged.count) }, usable: usable, gap: CGFloat(context.resolvedGaps.inner.horizontal))
-        for (child, frame) in zip(staged, strip.frames(at: 0, on: monitor.rect, sliver: 0)) {
-            try await child.layoutColumn(frame, context)
-        }
+        try await layoutEqualColumns(staged, in: Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height), context)
+    }
+}
+
+/// Pilot: `nodes` side by side at equal widths over `usable`, whatever their weights: a stage's groups, Show desktop's tiles.
+@MainActor
+private func layoutEqualColumns(_ nodes: [TreeNode], in usable: Rect, _ context: LayoutContext) async throws {
+    let strip = Strip(fractions: nodes.map { _ in 1 / CGFloat(nodes.count) }, usable: usable, gap: CGFloat(context.resolvedGaps.inner.horizontal))
+    for (node, frame) in zip(nodes, strip.frames(at: 0, on: context.workspace.workspaceMonitor.rect, sliver: 0)) {
+        try await node.layoutColumn(frame, context)
     }
 }
 

@@ -119,6 +119,7 @@ extension TilerTreeTests {
             #expect(shown(held) == [1, 2, 4])
             try close(4, next: 3, quits: false)
             #expect(shown(held) == [1, 2])
+            #expect(held.toLiveFocus().windowOrNil?.windowId == 2, "focus goes back to the one on show last in it")
         }
 
         @Test func anAppOnAnotherDisplayLeavesThemAway() async throws {
