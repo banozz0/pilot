@@ -189,8 +189,8 @@ private struct PagePart: View {
 
     /// The pages built in two steps on a first visit (BuildStage.inTwo): many blocks, so a piece a frame laid the whole page
     /// out again and again, each time after a wait for the screen (complete after the pick, as build 4225 logged it: Pilot
-    /// 371 ms, Clipboard 171, Menu bar 160, Voice 133, Tiling 125, Themes 110 to 142).
-    private static let inTwo: Set<AppPage> = [.captures, .general, .clipboard, .menuBar, .voice, .tiling, .look]
+    /// 371 ms, Clipboard 171, Menu bar 160, Voice 133, Tiling 125). Not Themes: two frames either way, nothing won.
+    private static let inTwo: Set<AppPage> = [.captures, .general, .clipboard, .menuBar, .voice, .tiling]
 
     var body: some View {
         if Self.inTwo.contains(page) { stage?.inTwo = true }
