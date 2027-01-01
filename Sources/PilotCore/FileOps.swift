@@ -828,3 +828,22 @@ public actor FileOps {
         return nil
     }
 }
+
+/// The mounted network drives, as the system last knew them (MNT_NOWAIT): no drive is asked, so one that hangs holds
+/// nothing up.
+public enum NetworkDrives {
+    /// Where each is mounted.
+    public static func mounted() -> [String] {
+        var drives = Array(repeating: statfs(), count: Int(max(getfsstat(nil, 0, MNT_NOWAIT), 0)))
+        let found = getfsstat(&drives, Int32(drives.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
+        let network = drives.prefix(Int(max(found, 0))).filter { $0.f_flags & UInt32(MNT_LOCAL) == 0 }
+        return network.map { drive in
+            withUnsafeBytes(of: drive.f_mntonname) { name in String(decoding: name.prefix { $0 != 0 }, as: UTF8.self) }
+        }
+    }
+
+    /// Whether `path` is on one of them.
+    public static func hold(_ path: String, _ drives: [String] = mounted()) -> Bool {
+        drives.contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+}
