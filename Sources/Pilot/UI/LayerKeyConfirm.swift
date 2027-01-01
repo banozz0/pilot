@@ -174,7 +174,7 @@ struct HyperKeyAsk: ViewModifier {
     }
 }
 
-private struct HyperKeyCard: View {
+struct HyperKeyCard: View {
     @Environment(Engine.self) private var engine
     @Environment(\.style) private var style
     @State private var picked = LayerKey.capsLock
