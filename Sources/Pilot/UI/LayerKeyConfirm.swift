@@ -186,13 +186,13 @@ private struct HyperKeyCard: View {
         InstrumentPanel(title: "Assign your Hyper key") {
             Text(OnboardingModel.hyperAbout).styleText(\.body).foregroundStyle(style.color(\.text2))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 12)
-            InstrumentRule()
+            EdgeRule()
             // On a page too short for every key the keys scroll, the button below in sight.
             ViewThatFits(in: .vertical) {
                 rows
-                ScrollView { rows }
+                ScrollView { rows }.fadesAtEdges()
             }
-            InstrumentRule()
+            EdgeRule()
             HStack {
                 Spacer()
                 Button("Use \(picked.label)") { engine.settings.setLayerKeys([picked], from: .settings) }

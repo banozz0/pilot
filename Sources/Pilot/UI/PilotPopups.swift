@@ -29,7 +29,7 @@ private struct PopupCard<Content: View>: View {
     var body: some View {
         InstrumentBlock(fill: scrolls, staged: false, trailing: { EmptyView() }) {
             let rows = VStack(alignment: .leading, spacing: 0) { content }
-            if scrolls { ScrollView { rows } } else { rows }
+            if scrolls { ScrollView { rows }.fadesAtEdges() } else { rows }
         }
     }
 }

@@ -7,7 +7,8 @@ import Testing
 /// The app window on any of its pages, whole, as a Mac with a moved home shows it: names from `pilot open` in PILOT_PAGES.
 /// `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> PILOT_PAGES=wallpapers,cursor swift test --filter AnyPageRenders`
 /// PILOT_SIZES (`1296x838,1653x1235`) draws each page at those window sizes, not only the default; PILOT_NEW_MAC=1 draws them before
-/// Accessibility is granted. Settings come from `<CFFIXED_USER_HOME>/defaults.plist`, written by hand before the run.
+/// Accessibility is granted, PILOT_SCROLL=<points> scrolled down that far.
+/// Settings come from `<CFFIXED_USER_HOME>/defaults.plist`, written by hand before the run.
 extension SharedLook {
 @MainActor @Suite("Any page renders", .serialized)
 struct AnyPageRenders {
@@ -43,6 +44,10 @@ struct AnyPageRenders {
                 if place.section?.popupCard != nil, Self.env["PILOT_POPUPS"] != "1" { continue }
                 model.go(place)
                 RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+                if let down = Self.env["PILOT_SCROLL"].flatMap(Double.init) {
+                    Self.scrolls(in: frame).forEach { $0.contentView.scroll(to: NSPoint(x: 0, y: down)); $0.reflectScrolledClipView($0.contentView) }
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                }
                 frame.layoutSubtreeIfNeeded()
                 try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
                     .write(to: dir.appendingPathComponent("page-\(name)-\(theme)\(at).png"))
@@ -57,6 +62,10 @@ struct AnyPageRenders {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             }
         }
+    }
+
+    private static func scrolls(in view: NSView) -> [NSScrollView] {
+        view.subviews.flatMap { ($0 as? NSScrollView).map { [$0] } ?? scrolls(in: $0) }.filter { ($0.documentView?.frame.height ?? 0) > $0.contentSize.height + 1 }
     }
 
     /// The cards' popups, each drawn alone, so no window opens. `… PILOT_PAGES=popups swift test --filter AnyPageRenders`
@@ -97,6 +106,7 @@ struct AnyPageRenders {
             try shot("neverSearch", NeverSearchPopup(settings: .shared))
             try shot("aliases", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.aliases)))
             try shot("quicklinks", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.quicklinks)))
+            try shot("hyperKey", HyperKeyCard().padding(30))
             for popup in [PilotPageState.Popup.status, .tools, .folder, .credits, .save, .open] { try shot("pilot-\(popup)", PilotPopup(popup: popup, state: pilot)) }
         }
     }

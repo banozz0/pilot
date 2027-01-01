@@ -73,7 +73,7 @@ struct ExtensionsPageView: View {
         let current = listing.shown.first { $0.id == picked } ?? listing.shown.first
         VStack(spacing: 0) {
             toolbar(listing)
-            ink.line.frame(height: 1)
+            EdgeRule()
             HStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     list(listing, current: current?.id)
@@ -130,7 +130,8 @@ struct ExtensionsPageView: View {
         guard toCatalogue, focus == nil, catalogue.load != .loading, catalogue.load != .idle else { return }
         (filter, query) = (.get, "")
         if let first = listing.shown.first { picked = first.id }
-        withAnimation(Kit.change) { proxy.scrollTo(Self.catalogueAnchor, anchor: .top) }
+        // Just under the top, clear of the fade.
+        withAnimation(Kit.change) { proxy.scrollTo(Self.catalogueAnchor, anchor: UnitPoint(x: 0.5, y: 0.05)) }
         landedCatalogue()
     }
 
@@ -184,6 +185,7 @@ struct ExtensionsPageView: View {
             }
             .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 14)
         }
+        .fadesAtEdges(.top)
     }
 
     /// The catalogue's heading, then its rows, three quiet rows while it is read, or why it is out of reach.
@@ -369,6 +371,7 @@ private struct InstalledDetail: View {
             }
             .padding(20)
         }
+        .fadesAtEdges(.top)
     }
 
     private var header: some View {
@@ -518,6 +521,7 @@ private struct CatalogueDetail: View {
             }
             .padding(20)
         }
+        .fadesAtEdges(.top)
     }
 
     private var header: some View {

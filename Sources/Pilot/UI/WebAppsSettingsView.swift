@@ -89,7 +89,7 @@ struct WebAppsSettingsView: View {
                     Spacer()
                     Button("Make app…") { creating = link }.buttonStyle(.pilotPrimary)
                 }
-                ink.line.frame(height: 1).padding(.vertical, 4)
+                EdgeRule().padding(.vertical, 4)
                 VStack(alignment: .leading, spacing: 7) {
                     fact("checkmark.circle", ink.mark(ink.green), "Its own Dock icon, window and logins, apart from your browser")
                     fact("checkmark.circle", ink.mark(ink.green), "Downloads, find in page and notifications")
