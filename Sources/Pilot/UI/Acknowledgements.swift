@@ -32,6 +32,7 @@ struct Acknowledgement: Identifiable, Hashable {
               files: ["FluidAudio-LICENSE.txt", "FluidAudio-NOTICES.txt"]),
         .init(name: "Omarchy", licence: "MIT", what: "The themes' colours", files: ["Omarchy-LICENSE.txt"]),
         .init(name: "gemoji", licence: "MIT", what: "Emoji names and keywords", files: ["gemoji-LICENSE.txt"]),
+        .init(name: "Unicode CLDR", licence: "Unicode License v3", what: "More words the emoji are found by", files: ["CLDR-LICENSE.txt"]),
         .init(name: "Snapzy", licence: "BSD 3-Clause", what: "The capture editor's backdrop, capture history and Combine images", files: ["Snapzy-LICENSE.txt"]),
         .init(name: "NotificationNanny", licence: "MIT", what: "How notifications are read from Notification Center", files: ["NotificationNanny-LICENSE.txt"]),
         .init(name: "CodexBar", licence: "MIT", what: "The Claude mark on extension gauges", files: ["CodexBar-LICENSE.txt"]),
