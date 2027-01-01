@@ -75,8 +75,11 @@ public final class ClipboardStore {
     /// Early is harmless (that prune finds nothing due), late would keep a secret past its time.
     public private(set) var soonestExpiry: Date?
     private var db: OpaquePointer?
-    /// An erased copy's bytes may still be in the write-ahead log: a read under way kept it from being emptied (`wipeLog`).
-    private var wipePending = false
+    /// An erased copy's bytes may still be in the write-ahead log: a read under way kept it from being emptied (`wipeLog`),
+    /// now or as Pilot last quit.
+    private var wipePending = true
+    /// After a wipe that failed, no other try before this.
+    private var wipeRetry: Date?
     /// The history's file, for `image(of:first:in:)`.
     public let path: URL
 
@@ -396,10 +399,17 @@ public final class ClipboardStore {
     }
 
     /// Empties the write-ahead log after an erase. SQLite does not while another connection reads (a thumbnail's, for
-    /// milliseconds) and says so in the answer's first column, not as an error: the watcher's next poll tries again.
-    func wipeLog() {
-        guard wipePending else { return }
-        wipePending = (try? query("PRAGMA wal_checkpoint(TRUNCATE)", []) { $0.int64(0) }.first) != 0
+    /// milliseconds) and says so in the answer's first column, not as an error: the watcher's next poll tries again. A real
+    /// error is logged once and waits a minute.
+    func wipeLog(now: Date = Date()) {
+        guard wipePending, wipeRetry.map({ $0 <= now }) ?? true else { return }
+        do {
+            wipePending = try query("PRAGMA wal_checkpoint(TRUNCATE)", []) { $0.int64(0) }.first != 0
+            wipeRetry = nil
+        } catch {
+            if wipeRetry == nil { clipLog.error("clipboard log not emptied, tried again every minute: \(String(describing: error), privacy: .public)") }
+            wipeRetry = now.addingTimeInterval(60)
+        }
     }
 
     private static func json(_ ids: [Int64]) -> String { "[" + ids.map(String.init).joined(separator: ",") + "]" }
