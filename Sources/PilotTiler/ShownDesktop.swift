@@ -7,15 +7,17 @@ import AppKit
 /// an app hide would rebind each window at a new tree index. Each workspace has its own (`Workspace.putAway`), so an app
 /// on another display or workspace brings nothing back here. The tiler's focus is never on a window away.
 ///
-/// Here: whether the window macOS focused is his pick, which a focus change alone does not tell. Decided by what made it
-/// change, never by how soon it came (review, 2027-01-01): an app coming forward is a pick, unless the app in front before it quit
-/// or was hidden, or Pilot handed the front over; a move inside one app is a pick, unless the window in focus before went.
+/// Here: whether the window macOS focused is his pick, which a focus change alone does not tell. Decided by who made it
+/// change (reviews, 2027-01-01): an app coming forward is a pick if his last key was Command-Tab, he clicked it on the Dock
+/// or Pilot opened it. Else it is one too (another launcher, Mission Control), unless the app in front before it was
+/// hidden or has quit, told up to three seconds later, or Pilot handed the front over. A move inside one app is a pick,
+/// unless the window in focus before went.
 struct AppFront {
     private(set) var front: pid_t? = nil
     /// The apps that quit or were hidden since the press and have not come forward again, and when each that quit did.
     private var gone: Set<pid_t> = [], quit: [pid_t: ContinuousClock.Instant] = [:]
     /// The app that came to the front and when, until it says which window it has in focus: one too slow to answer has
-    /// none for a session. `before`, the app in front until then; nil for an app Pilot opened.
+    /// none for a session. `before`, the app in front until then; nil when he switched or opened it himself.
     private(set) var cameForward: (pid: pid_t, picked: Bool, before: pid_t?, at: ContinuousClock.Instant)? = nil
     /// The app Pilot brings forward for a window already picked, or gives the front back to as a window or panel of its own
     /// closes (Quick Look over the desktop): no pick. Any app coming forward ends this.
@@ -31,9 +33,11 @@ struct AppFront {
     enum Before { case app(pid_t), window(UInt32) }
 
     /// As the app in front quits macOS brings the next one forward first and tells the quit after: 6 to 70 ms in 16 of the 20
-    /// in a day's log of one Mac, 650 ms and more in the other four (2027-01-01). So a quit told within this of the change
-    /// was its cause; one told later, an app he left while it was still quitting, was not (review 2).
-    static let quitToldWithin = Duration.milliseconds(200)
+    /// in a day's log of one Mac, 0.6 to 2.5 s in the other four, where the log does not say who switched (2027-01-01). So
+    /// this only bounds the wait for it; a switch he made himself waits for none.
+    static let quitToldWithin = Duration.seconds(3)
+    /// The count of his keys at the last change or click: a Command-Tab explains one change, and none once he clicked.
+    private var keysUsed: Int? = nil
 
     init() {}
 
@@ -44,17 +48,22 @@ struct AppFront {
     }
 
     /// App `pid` came to the front; `frontLeft`, the one before it is seen to have quit or be hidden, whether or not that
-    /// was told yet. The app in front again (the screen unlocked) is no pick.
-    mutating func activated(_ pid: pid_t?, frontLeft: Bool = false, now: ContinuousClock.Instant = .now) {
+    /// was told yet; `keys`, his keys by now (`handKeys`). The app in front again (the screen unlocked) is no pick.
+    mutating func activated(_ pid: pid_t?, frontLeft: Bool = false, keys: HandKeys? = nil, now: ContinuousClock.Instant = .now) {
         guard let pid else { return }
         defer { gone.remove(pid) }
         guard pid != front else { return }
         let left = frontLeft || front.map(gone.contains) == true
-        cameForward = (pid, pid == opened || pid != handed && !left, pid == opened ? nil : front, now)
-        (front, handed, opened) = (pid, nil, nil)
+        let his = pid == opened || keys.map { $0.switchesApps && $0.count != keysUsed } == true
+        cameForward = (pid, his || pid != handed && !left, his ? nil : front, now)
+        (front, handed, opened, keysUsed) = (pid, nil, nil, keys?.count)
     }
 
-    /// App `pid` quit, or was hidden: a hide is done before the next app comes forward, so one told later is his own.
+    /// He clicked: a Command-Tab before it made no later change.
+    mutating func clicked(_ keys: HandKeys?) { keysUsed = keys?.count }
+
+    /// App `pid` quit, or was hidden. A hide told after the next app came forward takes nothing back: Hide Others right after
+    /// a switch tells just that (review 2). Whether macOS tells Command-H's always before is not measured.
     mutating func left(_ pid: pid_t, quits: Bool, now: ContinuousClock.Instant = .now) {
         gone.insert(pid)
         if quits { quit[pid] = now }
@@ -68,7 +77,12 @@ struct AppFront {
     /// Pilot brings app `pid` forward itself; in front already it sends no event.
     mutating func handed(to pid: pid_t) { if pid != front { handed = pid } }
 
-    mutating func opens(_ pid: pid_t) { opened = pid }
+    /// Pilot opens app `pid` for him, or he clicked it on the Dock, which may be known only after it came forward.
+    mutating func opens(_ pid: pid_t) {
+        guard pid == front else { opened = pid; return }
+        if cameForward?.pid == pid { cameForward?.before = nil }
+        if case .app = pick?.before { pick = nil }
+    }
 
     /// Whether macOS's focus on window `id` of app `pid` is a pick. The same window told again is none, and an app whose
     /// coming forward was not told yet waits for that. `away`, Show desktop has it away. `isThere`, a window neither closed,
@@ -100,12 +114,22 @@ struct AppFront {
             case .app(let pid): quitCaused(last.at, pid)
             case .window(let before): now - last.at < .seconds(1) && !isThere(before)
         }
-        if left || now - last.at > .seconds(1) { pick = nil }
+        if left || now - last.at > Self.quitToldWithin { pick = nil }
         return left
     }
 }
 
 @MainActor var appFront = AppFront()
+
+/// How many keys he pressed and binds he ran, and whether the last was Command-Tab.
+public struct HandKeys: Sendable {
+    let count: Int
+    let switchesApps: Bool
+    public init(count: Int, switchesApps: Bool) { (self.count, self.switchesApps) = (count, switchesApps) }
+}
+
+/// His keys by now, as Pilot's key tap counts them; nil while it may not see every key.
+@MainActor public var handKeys: @MainActor () -> HandKeys? = { nil }
 
 extension Workspace {
     /// The windows it lays out, tiled and floating: not one minimised, full screen on its own Space or of a hidden app.
@@ -235,14 +259,17 @@ public func showAllPutAway(on workspace: String) {
     refreshOnWindowEvent(kAXWindowCreatedNotification)
 }
 
-/// Pilot opens `app`, or a page or file in it: its window put away comes back. In front already it sends no event, so here;
-/// else as it comes forward, with the window macOS gives it, so two of its windows never come.
+/// Pilot opens `app`, or a page or file in it, or he clicked it on the Dock: its window put away comes back. In front
+/// already it sends no event, so here; else as it comes forward, with the window macOS gives it, so two of its windows
+/// never come.
 @MainActor
 public func showPutAway(opening app: @autoclosure () -> URL?) {
-    guard Workspace.anyPutAway, let path = app()?.standardizedFileURL.path else { return }
+    guard Workspace.anyPutAway || appFront.pick != nil, let path = app()?.standardizedFileURL.path else { return }
     func isApp(_ app: any AbstractApp) -> Bool { (app as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
-    guard let pid = Workspace.all.lazy.flatMap(\.laidOutWindows).first(where: { $0.isPutAway && isApp($0.app) })?.app.pid else { return }
-    if pid == appFront.front { showPutAway { $0.pid == pid } } else { appFront.opens(pid) }
+    guard let pid = Workspace.all.lazy.flatMap(\.laidOutWindows).first(where: { isApp($0.app) })?.app.pid else { return }
+    appFront.opens(pid)
+    if let came = appFront.cameForward, came.pid == pid, came.picked { return } // just came: its window is told next
+    if pid == appFront.front { showPutAway { $0.pid == pid } }
 }
 
 /// The window the app was last in, else its first one away on a workspace on screen. One not away needs nothing: macOS
@@ -258,19 +285,16 @@ func showPutAway(of isApp: (any AbstractApp) -> Bool) {
     refreshOnWindowEvent(kAXWindowCreatedNotification)
 }
 
-/// A click at `point` (top-left origin, as AX) on the Dock icon of an app with a window put away brings it back. The app
-/// in front at the press is active already, so its icon activates nothing and no focus event says so (Sven on 1.0.2: the
-/// Dock icon left him on the desktop).
+/// A click at `point` (top-left origin, as AX) on the Dock icon of an app is his pick of it. The app in front at the press
+/// is active already, so its icon activates nothing and no focus event says so (Sven on 1.0.2: the Dock icon left him on
+/// the desktop); another's may have come forward before the Dock answers.
 @MainActor
 func showPutAwayOnDockClick(at point: CGPoint) async {
-    guard Workspace.anyPutAway, let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-          Workspace.all.contains(where: { $0.laidOutWindows.contains { $0.isPutAway && $0.app.pid == front } }), !ownWindowAt(point),
+    guard Workspace.anyPutAway || appFront.pick != nil, !ownWindowAt(point),
           let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return }
     // Off the main thread: a hung Dock waits out the AX timeout there, not in the key tap.
     guard let clicked = await Task.detached(operation: { dockAppPath(at: point, dock: dock) }).value else { return }
-    // Another app's came forward by the click: the window macOS gives it is the pick.
-    guard NSRunningApplication(processIdentifier: front)?.bundleURL?.standardizedFileURL.path == URL(filePath: clicked).standardizedFileURL.path else { return }
-    showPutAway { $0.pid == front }
+    showPutAway(opening: URL(filePath: clicked))
 }
 
 /// Whether one of Pilot's windows is in front at `point` (top-left origin, as AX): a click there was on Pilot (the

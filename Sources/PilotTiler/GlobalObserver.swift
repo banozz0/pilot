@@ -14,9 +14,9 @@ enum GlobalObserver {
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                appFront.activated(pid, frontLeft: appFront.front.map(hasLeft) ?? false)
+                appFront.activated(pid, frontLeft: appFront.front.map(hasLeft) ?? false, keys: handKeys())
                 if Workspace.anyPutAway, let came = appFront.cameForward {
-                    tilerLog.notice("show desktop: app \(came.pid, privacy: .public) came forward, \(came.picked ? "picked" : "by itself", privacy: .public)")
+                    tilerLog.notice("show desktop: app \(came.pid, privacy: .public) came forward, \(!came.picked ? "by itself" : came.before == nil ? "his" : "picked", privacy: .public)")
                 }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
@@ -85,6 +85,7 @@ enum GlobalObserver {
                 try await resetManipulatedWithMouseIfPossible()
                 // Pilot: a held gap ends here too, should its handle miss the release (card agent-bo-95423035)
                 if gapDrag != nil { return TilerGaps.release() }
+                appFront.clicked(handKeys()) // Pilot (Show desktop)
                 // Pilot: a dragged tiled window lands where it was released (dropWithMouse.swift); one Esc cancelled, nowhere
                 if draggedWindowId != nil || cancelledDragWindowId != nil { return try await endMouseDrag(at: mouseLocation, allowed) }
                 let mouseLocation = mouseLocation

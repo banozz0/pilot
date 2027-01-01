@@ -1,6 +1,7 @@
 @preconcurrency import Cocoa
 import Carbon.HIToolbox
 import PilotCore
+import PilotTiler
 
 /// The HID-level event tap (ADR 0001). Swallows the layer key, swallows every key while Hyper is held and
 /// runs the bound action in-process. Never re-posts or rewrites a key to trigger another app's hotkey.
@@ -615,7 +616,22 @@ final class HyperTap: @unchecked Sendable {
     }
 
     /// A bind ran: it may have changed the app in front.
-    func touched() { lock.withLock { touches.hand += 1 } }
+    func touched() {
+        lock.withLock {
+            touches.hand += 1
+            switchesApps = false
+        }
+    }
+
+    /// His last key was Command-Tab, or an arrow in its switcher (Show desktop: who brought the next app forward).
+    @TapLocked private(set) var switchesApps = false
+
+    /// His keys by now for the tiler; nil while the tap may not see every key.
+    func handKeys() -> HandKeys? {
+        lock.lock(); defer { lock.unlock() }
+        guard tap != nil, !isPaused, !secureInput else { return nil }
+        return HandKeys(count: touches.hand, switchesApps: switchesApps)
+    }
 
     /// The counts without the mouse's, which a test's tap never reads.
     var keyTouches: Touches { touches }
@@ -627,6 +643,8 @@ final class HyperTap: @unchecked Sendable {
         if event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark { touches.own += 1 } else {
             touches.hand += 1
             let code = event.getIntegerValueField(.keyboardEventKeycode)
+            switchesApps = event.flags.contains(.maskCommand)
+                && (code == KeyCode.tab || switchesApps && [KeyCode.leftArrow, KeyCode.rightArrow].contains(code))
             if code == KeyCode.returnKey || code == KeyCode.keypadEnter, event.flags.isDisjoint(with: [.maskShift, .maskAlternate]) { touches.returns += 1 }
         }
         return passed

@@ -58,16 +58,18 @@ extension TilerTreeTests {
         }
 
         /// The app in front quits or is hidden and macOS goes on to window `next` by itself, each way round the two can be told.
-        enum Told: CaseIterable { case first, seen, after, afterARefresh, slowly }
+        enum Told: CaseIterable { case first, seen, after, afterARefresh, late, latest, slowly }
         private func leaves(_ app: TestApp, closing: UInt32?, next: UInt32, told: Told) throws {
             let pid = try window(next).app.pid
             if told == .slowly { try macOS(nil, closing: closing) } // its window goes long before it does
             if told == .first { appFront.left(app.pid, quits: false) }
-            let now = ContinuousClock.now, quit = now + .milliseconds(70) // the longest seen
+            let now = ContinuousClock.now // and the quit after it, as long as seen: most within 70 ms, a slow one in 2.5 s
+            let quit = now + (told == .latest ? .milliseconds(2_500) : told == .late ? .milliseconds(650) : .milliseconds(70))
             appFront.activated(pid, frontLeft: told == .seen || told == .slowly, now: now)
             if told == .after { appFront.left(app.pid, quits: true, now: quit) }
             try macOS(next, closing: told == .slowly ? nil : closing, now: now)
-            if told == .afterARefresh {
+            if [.afterARefresh, .late, .latest].contains(told) {
+                try macOS(next, now: now + .milliseconds(60))
                 appFront.left(app.pid, quits: true, now: quit)
                 try macOS(next, now: quit)
             }
@@ -142,16 +144,48 @@ extension TilerTreeTests {
             #expect(shown(held) == [4], "its app stayed in front: going to another is his")
         }
 
-        /// Cmd+Q and at once Cmd+Tab, the app still quitting; or a switch and at once Hide Others (review 2). Told before the
-        /// refresh the switch asked for, its app slow to answer, or after it.
-        @Test(arguments: [true, false], [true, false]) func theAppBeforeAPickMayGoRightAfterIt(_ quits: Bool, _ refreshed: Bool) async throws {
+        /// Cmd+Q and at once Cmd+Tab, the app still quitting, told as macOS's own move is but for his keys (reviews 2 and 3);
+        /// or a switch and at once Hide Others. Told before the refresh the switch asked for, its app slow to answer, or after it.
+        @Test(arguments: [nil, 20, 650, 2_500], [true, false]) func theAppBeforeAPickMayGoRightAfterIt(_ quitsIn: Int?, _ refreshed: Bool) async throws {
             let held = try await putAway()
             try opens(3)
-            let now = ContinuousClock.now, gone = now + (quits ? .milliseconds(650) : .milliseconds(20))
-            appFront.activated(c.pid, now: now)
+            let quits = quitsIn != nil, now = ContinuousClock.now, gone = now + .milliseconds(quitsIn ?? 20)
+            appFront.activated(c.pid, keys: quits ? HandKeys(count: 7, switchesApps: true) : nil, now: now)
             if refreshed { try macOS(4, now: now) }
             appFront.left(b.pid, quits: quits, now: gone)
             try macOS(4, closing: 3, now: gone)
+            #expect(shown(held) == [4])
+        }
+
+        /// A Command-Tab explains the one change it made: not the next app's, as the one he went to then quits, nor any once
+        /// he clicked (Quit in the menu).
+        @Test(arguments: [true, false]) func aCommandTabExplainsOneChange(_ clicks: Bool) async throws {
+            let held = try await putAway(), keys = HandKeys(count: 7, switchesApps: true)
+            if clicks { try opens(3) } else {
+                appFront.activated(b.pid, keys: keys)
+                try macOS(3)
+            }
+            if clicks { appFront.clicked(keys) }
+            #expect(shown(held) == [3])
+            let now = ContinuousClock.now
+            appFront.activated(c.pid, keys: keys, now: now)
+            try macOS(4, now: now)
+            appFront.left(b.pid, quits: true, now: now + .milliseconds(650))
+            try macOS(4, closing: 3, now: now + .milliseconds(650))
+            #expect(shown(held) == [])
+        }
+
+        /// A Dock click, its app known before it came forward, before its window is told or only after.
+        @Test(arguments: 0...2) func anAppClickedOnTheDockStays(_ known: Int) async throws {
+            let held = try await putAway(), now = ContinuousClock.now
+            try opens(3)
+            if known == 0 { appFront.opens(c.pid) }
+            appFront.activated(c.pid, now: now)
+            if known == 1 { appFront.opens(c.pid) }
+            try macOS(4, now: now)
+            if known == 2 { appFront.opens(c.pid) }
+            appFront.left(b.pid, quits: true, now: now + .milliseconds(650))
+            try macOS(4, closing: 3, now: now + .milliseconds(650))
             #expect(shown(held) == [4])
         }
 

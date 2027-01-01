@@ -494,5 +494,13 @@ struct DictationLastTakeTests {
         #expect(tap.keyTouches.hand == 3, "a bind's key never reached the app")
         tap.touched()
         #expect(tap.keyTouches.hand == 4 && tap.touchesNow() == nil, "no tap, no counts to trust")
+        // For Show desktop: his last key was Command-Tab, its switcher's arrows with it; the next key or bind ends that.
+        #expect(!tap.switchesApps)
+        try press(KeyCode.tab, .maskCommand)
+        try press(KeyCode.rightArrow, .maskCommand)
+        try press(KeyCode.v, .maskCommand, own: true)
+        #expect(tap.switchesApps && tap.handKeys() == nil)
+        try press(KeyCode.c, .maskCommand)
+        #expect(!tap.switchesApps)
     }
 }
