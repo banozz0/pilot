@@ -126,7 +126,9 @@ final class DockController {
     fileprivate(set) var stored: DockSettings {
         didSet {
             guard stored != oldValue else { return }
-            defaults.set(try? JSONEncoder().encode(stored), forKey: Self.settingsKey)
+            let data = try? JSONEncoder().encode(stored)
+            defaults.set(data, forKey: Self.settingsKey)
+            if let data, !SettingsRole.isOn { told(data, taking) }
             // A dock picked over a workspace's own goes once the workspace is given another, or that dock is deleted.
             if stored.byWorkspace != oldValue.byWorkspace || stored.sets.count != oldValue.sets.count {
                 picks = picks.filter { workspace, picked in
@@ -138,6 +140,9 @@ final class DockController {
             if stored.size != oldValue.size || stored.visualizer != oldValue.visualizer { listen() }
         }
     }
+    /// The main app's: each change goes to the settings window too, which edits a copy of its own; not one it just sent.
+    @ObservationIgnored var told: @MainActor (_ data: Data, _ itsOwn: Bool) -> Void = { StoreSync.changed(DockController.settingsKey, $0, itsOwn: $1) }
+    @ObservationIgnored private var taking = false
     /// The docks picked by hand on a workspace that has its own, by workspace, until a monitor shows it no more. Never saved.
     private(set) var picks: [String: DockSettings.Here] = [:]
     /// The dock of the workspace worked on, when it has its own or one was picked over it.
@@ -501,9 +506,14 @@ final class DockController {
     /// shows where one is worked on that has its own.
     func take(_ sent: DockSettings) {
         let made = sent.sets.first { set in !stored.sets.contains { $0.id == set.id } }
+        taking = true
         stored = sent.saved
+        taking = false
         if let made, here != nil { pick(.init(id: made.id), over: workspace) }
     }
+
+    /// The settings process's: what the main app holds after a change there, in the real dock say.
+    func adopt(_ held: DockSettings) { stored = held.saved }
 
     /// The Dock's pins as last read, or read now while the dock is off.
     var currentPins: [DockPin] { dockPins.isEmpty ? readPins() : dockPins }

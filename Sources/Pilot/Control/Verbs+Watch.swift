@@ -24,7 +24,7 @@ final class ControlWatch {
             case .workspace: "the focused workspace changed: workspace"
             case .reading: "the bar's readings for Menu bar's preview, at most one a second"
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
-            case .store: "a store kept in a file was written: name (the settings process reads it again)"
+            case .store: "a store was written: name (the settings process reads its file again), and the dock's with its data"
             case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
             case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
             case .open: "an open named a place while the window's process is open: words (--page, --tab, --setup), which it moves to"

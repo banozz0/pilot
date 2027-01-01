@@ -669,17 +669,18 @@ public struct DockSettings: Codable, Equatable, Sendable {
         pick(at < sets.count ? sets[at].id : nil)
     }
 
-    /// A new dock, shown at once: from `apps` (the shown dock's pins and dividers in their order, as `arranged` shows
-    /// them) with the shown dock's own widgets, or empty (Finder alone) when nil.
+    /// A new dock, shown at once: from `apps` (a dock's pins and dividers in their order, as `arranged` shows them) with
+    /// that dock's own widgets (`dock`, the shown one when not named), or empty (Finder alone) when nil.
     @discardableResult
-    public mutating func makeSet(_ name: String, from apps: [DockApp]?) throws(DockSetError) -> DockSet {
+    public mutating func makeSet(_ name: String, from apps: [DockApp]?, of dock: Here? = nil) throws(DockSetError) -> DockSet {
         let name = try unused(name)
         let pins = (apps ?? []).filter { $0.pinned && !$0.divider && $0.key != DockPins.finder.key }
             .compactMap { app in app.url.map { DockPin(bundleID: app.bundleID, url: $0, name: app.name) } }
         var set = DockSet(id: String(UUID().uuidString.prefix(8)).lowercased(), name: name, pins: pins,
                           dividers: (apps ?? []).filter(\.divider).compactMap { DockDivider.id(of: $0.key) },
                           order: (apps ?? []).filter(\.pinned).map(\.key))
-        if apps != nil { set.widgets = shown?.widgets }
+        let source = dock.map { dock in sets.first { $0.id == dock.id } } ?? shown
+        if apps != nil { set.widgets = source?.widgets }
         sets.append(set)
         pick(set.id)
         return set

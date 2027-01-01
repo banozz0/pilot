@@ -53,6 +53,9 @@ enum SettingsForwarder {
         sending = Task { await before?.value; await now.value }
     }
 
+    /// A page saved this blob and it has not been looked at yet.
+    static func isUnsent(_ key: String) -> Bool { UserDefaults.runStore?.data(forKey: key) != blobs[key] }
+
     private static func checkBlobs() {
         guard let suite = UserDefaults.runStore else { return }
         for key in StoreSync.blobKeys {
