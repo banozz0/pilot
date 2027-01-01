@@ -20,6 +20,9 @@ struct AnyPageRenders {
         let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
         let engine = try HomeRenders.engine()
         if Self.env["PILOT_NEW_MAC"] == "1" { engine.gate.seed(trusted: false) }
+        // What Hub opens with is the running app's to say: every Mac's own apps stand in for it.
+        let apps = [("Safari", "com.apple.Safari"), ("Mail", "com.apple.mail"), ("Notes", "com.apple.Notes")].map { MenuEntry(title: $0.0, target: .app($0.1)) }
+        LauncherHome.shared.groups = ["Suggestions": apps, "apps": apps.reversed(), "actions": [MenuEntry(title: "Lock screen", target: .action("system.lock"))]]
         let sizes = Self.env["PILOT_SIZES"]?.split(separator: ",").map { NSSizeFromString("{" + $0.replacing("x", with: ",") + "}") }
         let names = Self.env["PILOT_PAGES"]!.split(separator: ",").map(String.init)
         let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model)

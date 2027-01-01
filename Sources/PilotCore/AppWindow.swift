@@ -378,7 +378,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// How apps show, a place on Launcher's More since Sven's notes on build 19; and Themes' place, the glass's transparency
     /// and blur (under Glass, pages round 5).
     case appsShowAs, glassTuning
-    /// Launcher's More: Hyper+Space's look, Hub or Column (`launcher.look`, launcher-familiar).
+    /// Your menu's place: Hyper+Space's look, Hub or Column (`launcher.look`, launcher-familiar).
     case launcherLook
     /// Clipboard's place: Hyper in a password field. Before `status`, so a search for secure input lists the switch first.
     case passwordFields
@@ -491,7 +491,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     private static let onMoreTab: Set<AppSection> = [
                                                      .voiceTakes, .voiceReplacements, .voiceModels,
                                                      .translate, .aliases, .quicklinks,
-                                                     .appsShowAs, .launcherLook]
+                                                     .appsShowAs]
 
     /// The places that are blocks on their page's front (Sven, 2026-11-11, after 2276: back from More): a link or the search
     /// opens the front and scrolls to the block (the window's `blockFocus`, as for a block on More).
@@ -499,7 +499,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .workspaceSwipe, .focusedWindow, .floatApps, .floatTitles, .motion, .appsForKeys,
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
-                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursorEffects,
+                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .launcherLook, .glassTuning, .cursorEffects,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .cleaning, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
@@ -702,7 +702,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .installLists: ["self-updating", "casks", "update themselves"]
         case .dmgInstall: ["dmg", "dmg install", "disk image", "disk images", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
         case .finderCut: ["finder", "⌘x then ⌘v moves files", "moves files", "move files", "cut files", "command x", "cmd x"]
-        case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
+        case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add", "qr", "reminders", "emoji", "stickers", "gifs",
+                             "dictation", "ai chat", "activity", "browser bookmarks", "browser history"]
         case .translate: ["translate", "translation", "language", "translate into"]
         case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",
                                "scrolls for you", "delay"]

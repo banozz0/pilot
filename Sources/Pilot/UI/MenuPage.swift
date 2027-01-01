@@ -2,11 +2,10 @@ import PilotCore
 import SwiftUI
 
 /// Launcher (C3, Sven 2026-10-10, design Wa6fPGPUhV2VcmJ4vGXZQ5; titled Menu until the page map, Sven 2026-10-17):
-/// everything Hyper+Space shows, on one page with its tabs. Your menu is the root's rows (MenuRootBlock, story 152);
+/// everything Hyper+Space shows, on one page with its tabs. Your menu is the launcher itself, its rows the setting (DrawnLauncherPage);
 /// Abilities every ability Pilot has (AbilitiesList, story 155), with Folders and Passwords (story 160) under the
-/// abilities they configure since the page map. Your menu also holds the extra rows the root can list (MenuExtrasBlock,
-/// Sven 2026-10-20; pages round 4, Sven's Q96). More holds Translate's pair (TranslateBlock), Aliases and
-/// quicklinks as one card; and how the menu draws (Line, Classic or the Rail) and how apps show (Sven's notes on build 19).
+/// abilities they configure since the page map. More holds Translate's pair (TranslateBlock), Aliases and quicklinks as
+/// one card; and how apps show (Sven's notes on build 19).
 struct MenuPage: View {
     /// None offscreen without one: Translate's block needs the engine's settings.
     @Environment(Engine.self) private var engine: Engine?
@@ -23,31 +22,12 @@ struct MenuPage: View {
     /// The books Aliases and Quicklinks edit; a render passes its own.
     var aliases: AliasBook = .shared
     var links: QuicklinkBook = .shared
-    /// How much of Your menu stands side by side, followed as the window resizes; stacked until measured, as GeneralPage's.
-    @State private var fit = Fit.stacked
-
-    static let intro = "Hyper+Space: the rows it lists before you type, in your order."
-    static let introInfo = "Its other tab, Abilities: everything Pilot can do. More holds Translate, aliases, quicklinks, how apps show and the launcher's look."
-    /// The page width from which Your menu's preview stands beside its rows (simplify-pages T26): the rows at their
-    /// least (a long title, its ⓘ, the arrows and the switch), the gap, the preview.
-    static let rowsWidth: CGFloat = 372, gap: CGFloat = 18
-    static let besideWidth = rowsWidth + gap + MenuRootPreview.width
-    /// The page width from which More rows stands right of the preview too (Sven, 2026-11-14: left list, the preview
-    /// narrow in the middle, right list): its rows at their least are Your menu's.
-    static let acrossWidth = besideWidth + gap + rowsWidth
-
-    /// Your menu's layouts by width: both lists with the preview between them, the rows beside the preview with More
-    /// rows under, or all three stacked without the preview.
-    enum Fit { case across, beside, stacked
-        init(width: CGFloat) { self = width >= MenuPage.acrossWidth ? .across : width >= MenuPage.besideWidth ? .beside : .stacked }
-    }
 
     /// More's index (simplify-pages T15). A row added to or moved off a block changes its count here.
     static let entries = [
         MoreEntry(id: .translate, symbol: "character.bubble", controls: 2),
         MoreEntry(id: .aliases, symbol: "character.textbox", controls: 1, name: AliasesCard.title),
         MoreEntry(id: .appsShowAs, symbol: "square.grid.2x2", controls: 1),
-        MoreEntry(id: .launcherLook, symbol: "rectangle.and.text.magnifyingglass", controls: 1),
     ]
 
     var body: some View {
@@ -62,22 +42,8 @@ struct MenuPage: View {
                 AliasesCard(aliases: aliases, links: links, asked: Binding(get: { editAlias }, set: { if $0 == nil { tookAlias() } }))
                     .moreBlock(.aliases)
                 AppsShowAsBlock(look: .shared)
-                LauncherLookBlock(look: .shared)
             }
-        default:
-            // An ability's own settings go under it on Abilities (page map, Sven 2026-10-17). The preview stands beside
-            // the rows only when both fit; narrower it goes, as a stacked one would push the rows past the window. One
-            // HStack, so the page's columns (PageFlow) take the row as one block.
-            let extras = MenuExtrasBlock(settings: .shared).id(AppSection.menuExtras)
-            KitLanding { KitPage(intro: Self.intro, info: Self.introInfo) {
-                HStack(alignment: .top, spacing: Self.gap) {
-                    MenuRootBlock(settings: .shared)
-                    if fit != .stacked { MenuRootPreview(settings: .shared) }
-                    if fit == .across { extras }
-                }
-                if fit != .across { extras }
-            } }
-            .onGeometryChange(for: Fit.self) { Fit(width: $0.size.width) } action: { fit = $0 }
+        default: DrawnLauncherPage()
         }
     }
 }
