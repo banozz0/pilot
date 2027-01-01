@@ -297,7 +297,7 @@ final class Look {
     /// Ghostty takes the theme's Omarchy palette: a pick, and Ghostty: use Pilot's look.
     func restyleGhostty() {
         // Ghostty's colours change from Pilot itself: the settings process's pick reaches it as a setting.
-        guard !PilotFolder.mainAppOnly("Ghostty's colours") else { return }
+        guard !PilotFolder.mainAppOnly("Ghostty's colours"), !usesThemePacks || ThemeCoordinator.ghosttyFollows() else { return }
         do {
             try ghostty.apply(GhosttyLook(theme: themes.named(theme.source)))
             if lastError != nil { lastError = nil }

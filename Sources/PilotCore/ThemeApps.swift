@@ -4,61 +4,59 @@ public enum ThemeApps {
     public static let schemeName = ThemeAppKind.schemeName
     public static let colourKey = "workbench.colorCustomizations"
     private static let begin = GhosttyThemeAdapter.begin, end = GhosttyThemeAdapter.end
-    private static let editors: [(ThemeAppKind, String)] = [(.vscode, "Code"), (.cursor, "Cursor"), (.windsurf, "Windsurf")]
+    private static let editors: [(ThemeAppKind, String)] = [(.vscode, "Code"), (.cursor, "Cursor"), (.windsurf, "Windsurf"), (.vscodium, "VSCodium")]
     /// The line a block goes right after, for a config that cannot take it at the end.
     private static let anchors: [ThemeAppKind: String] = [.alacritty: "[general]", .lazygit: "gui:"]
     /// The JSON list an app's own theme file is turned on in, and Pilot's entry there.
     private static let memberships: [ThemeAppKind: (path: [String], element: String)] = [.vesktop: (vesktopList, vesktopTheme)]
 
-    /// Each app's bundle name in an Applications folder.
-    private static let bundles: [ThemeAppKind: String] = [.vscode: "Visual Studio Code.app", .cursor: "Cursor.app", .windsurf: "Windsurf.app",
-                                                           .kitty: "kitty.app", .alacritty: "Alacritty.app", .wezterm: "WezTerm.app", .iterm2: "iTerm.app",
-                                                           .vesktop: "vesktop.app"]
-
-    /// Each installed app: its config folder, its config file (WezTerm's ~/.wezterm.lua), or its bundle in one of
-    /// `applications`. A folder that isn't there yet is where the app's docs put it, and Apply makes it. A folder name is
-    /// taken as it is on disk, because a differing case fails the canonical path check.
-    public static func detect(home: String, applications: [String]) -> [ThemeAppBinding] {
+    /// Each app that is installed: its bundle or its command is there (`ThemeInstalls`). A settings folder alone is what an app
+    /// that is gone left behind, and is never touched (Sven 2027-01-01: VS Code and Cursor were listed, neither installed).
+    /// A folder that isn't there yet is where the app's docs put it, and Apply makes it. A folder name is taken as it is on
+    /// disk, because a differing case fails the canonical path check.
+    public static func detect(home: String, installs: ThemeInstalls) -> [ThemeAppBinding] {
         let files = FileManager.default
         func folder(_ path: String) -> Bool {
             var isFolder: ObjCBool = false
             return files.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
         }
-        func installed(_ kind: ThemeAppKind) -> Bool { applications.contains { folder($0 + "/" + bundles[kind]!) } }
+        /// `settings`: its folder, worth asking macOS where the app is when it is in no Applications folder.
+        func installed(_ kind: ThemeAppKind, _ settings: String? = nil) -> Bool { installs.has(kind.sign, elsewhere: settings.map(folder) ?? false) }
         let support = home + "/Library/Application Support"
         let names = (try? files.contentsOfDirectory(atPath: support)) ?? []
         func onDisk(_ name: String) -> String { names.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name }
         var found: [ThemeAppBinding] = []
         for (kind, name) in editors {
             let root = "\(support)/\(onDisk(name))/User"
-            if folder(root) || installed(kind) { found.append(.init(kind: kind, root: root, config: "settings.json", generated: nil)) }
+            if installed(kind, root) { found.append(.init(kind: kind, root: root, config: "settings.json", generated: nil)) }
         }
         let config = home + "/.config"
-        if folder(config + "/kitty") || installed(.kitty) { found.append(.init(kind: .kitty, root: config + "/kitty", config: "kitty.conf", generated: "pilot-theme.conf")) }
-        if folder(config + "/alacritty") || installed(.alacritty) { found.append(.init(kind: .alacritty, root: config + "/alacritty", config: "alacritty.toml", generated: "pilot-theme.toml")) }
+        if installed(.kitty, config + "/kitty") { found.append(.init(kind: .kitty, root: config + "/kitty", config: "kitty.conf", generated: "pilot-theme.conf")) }
+        if installed(.alacritty, config + "/alacritty") { found.append(.init(kind: .alacritty, root: config + "/alacritty", config: "alacritty.toml", generated: "pilot-theme.toml")) }
         // WezTerm reads its colour schemes from ~/.config/wezterm/colors wherever its wezterm.lua is (its docs, Colors & Appearance).
-        if folder(config + "/wezterm") || files.fileExists(atPath: home + "/.wezterm.lua") || installed(.wezterm) {
+        if installed(.wezterm, config + "/wezterm") {
             found.append(.init(kind: .wezterm, root: config + "/wezterm", config: nil, generated: "colors/\(schemeName).toml"))
         }
-        // btop makes ~/.config/btop on its first start (XDG_CONFIG_HOME aside) and has no app bundle: the folder is the sign.
-        if folder(config + "/btop") { found.append(.init(kind: .btop, root: config + "/btop", config: "btop.conf", generated: "themes/\(btopTheme).theme")) }
+        if installed(.btop) { found.append(.init(kind: .btop, root: config + "/btop", config: "btop.conf", generated: "themes/\(btopTheme).theme")) }
         let iterm = "\(support)/\(onDisk("iTerm2"))"
-        if folder(iterm) || installed(.iterm2) { found.append(.init(kind: .iterm2, root: iterm, config: nil, generated: "DynamicProfiles/pilot-theme.json")) }
-        // lazygit and Neovim have no app bundle and their folder is made on first use, so the folder is the sign, as btop's.
+        if installed(.iterm2, iterm) { found.append(.init(kind: .iterm2, root: iterm, config: nil, generated: "DynamicProfiles/pilot-theme.json")) }
         // lazygit on macOS reads Application Support unless XDG_CONFIG_HOME is set in its shell (`lazygit -cd`, its Config.md).
         let lazygit = "\(support)/\(onDisk("lazygit"))"
-        if folder(lazygit) { found.append(.init(kind: .lazygit, root: lazygit, config: "config.yml", generated: nil)) }
+        if installed(.lazygit) { found.append(.init(kind: .lazygit, root: lazygit, config: "config.yml", generated: nil)) }
         // Neovim reads ~/.config/nvim on macOS too. An init.vim alone is the config: a new init.lua beside it stops nvim starting.
         let nvim = config + "/nvim"
-        if folder(nvim) {
+        if installed(.neovim) {
             let vim = files.fileExists(atPath: nvim + "/init.vim") && !files.fileExists(atPath: nvim + "/init.lua")
             found.append(.init(kind: .neovim, root: nvim, config: vim ? "init.vim" : "init.lua", generated: "colors/\(neovimScheme).lua"))
         }
         // fish sources every conf.d/*.fish at start, before config.fish: a file of Pilot's own there and nothing else.
-        if folder(config + "/fish") { found.append(.init(kind: .fish, root: config + "/fish", config: nil, generated: "conf.d/pilot-theme.fish")) }
+        if installed(.fish) { found.append(.init(kind: .fish, root: config + "/fish", config: nil, generated: "conf.d/pilot-theme.fish")) }
         // Vesktop keeps Vencord's settings and themes folders in its own Application Support folder.
         let vesktop = "\(support)/\(onDisk("vesktop"))"
-        if folder(vesktop) || installed(.vesktop) { found.append(.init(kind: .vesktop, root: vesktop, config: "settings/settings.json", generated: "themes/\(vesktopTheme)")) }
+        if installed(.vesktop, vesktop) { found.append(.init(kind: .vesktop, root: vesktop, config: "settings/settings.json", generated: "themes/\(vesktopTheme)")) }
+        // Claude Code and Warp list each file in their themes folder in their own theme picker, and take its changes live.
+        if installed(.claude) { found.append(.init(kind: .claude, root: home + "/.claude", config: nil, generated: "themes/pilot.json")) }
+        if installed(.warp, home + "/.warp") { found.append(.init(kind: .warp, root: home + "/.warp", config: nil, generated: "themes/pilot.yaml")) }
         return found
     }
 
@@ -66,7 +64,7 @@ public enum ThemeApps {
     public static func roots(home: String) -> [String] {
         let support = home + "/Library/Application Support"
         return editors.map { "\(support)/\($0.1)/User" } + ["kitty", "alacritty", "wezterm", "btop", "nvim", "fish"].map { home + "/.config/" + $0 }
-            + ["iTerm2", "lazygit", "vesktop"].map { "\(support)/\($0)" }
+            + ["iTerm2", "lazygit", "vesktop"].map { "\(support)/\($0)" } + [home + "/.claude", home + "/.warp"]
     }
 
     /// Whether this path is an app's own config, the one file dotfiles users link. Decided from fixed shapes, never a journal.
@@ -116,6 +114,9 @@ public enum ThemeApps {
     /// A file's lines, each ended by a newline.
     private static func text(_ lines: [String]) -> Data { Data((lines.joined(separator: "\n") + "\n").utf8) }
 
+    /// The eight terminal colours in their order, as Alacritty and Warp name them.
+    private static let names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+
     private static func ansi(_ pack: ThemePack) -> [String] {
         GhosttyLook.palette.map { pack.ghostty[role: $0] }
     }
@@ -132,7 +133,7 @@ public enum ThemeApps {
             return ThemeMutation(target: target, selector: .file, before: target.bytes, after: bytes, replacement: bytes)
         }
         switch app.kind {
-        case .vscode, .cursor, .windsurf:
+        case .vscode, .cursor, .windsurf, .vscodium:
             let target = try snapshot(app.config!)
             let value = try ThemeDigest.encoded(colours(pack))
             let selector = ThemeSelector.jsonValue(path: [colourKey])
@@ -152,7 +153,7 @@ public enum ThemeApps {
             if try snapshot(app.config!).bytes == nil, FileManager.default.fileExists(atPath: home + "/.alacritty.toml") {
                 throw ThemeFailure("its config is ~/.alacritty.toml, and a new ~/.config/alacritty/alacritty.toml would hide it. Move it there for Pilot to follow")
             }
-            let c = ansi(pack), names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+            let c = ansi(pack)
             func table(_ title: String, _ colours: ArraySlice<String>) -> String { "[\(title)]\n" + zip(names, colours).map { "\($0) = \"\($1)\"" }.joined(separator: "\n") + "\n" }
             let text = "[colors.primary]\nbackground = \"\(pack.palette["background"]!)\"\nforeground = \"\(pack.palette["foreground"]!)\"\n\n" + table("colors.normal", c[0..<8]) + "\n" + table("colors.bright", c[8..<16])
             return ([try asset(app.generated!, Data(text.utf8)), try alacrittyLoader(snapshot(app.config!), claims, path: path)], ["Alacritty: colours set in alacritty.toml itself still win"])
@@ -194,6 +195,14 @@ public enum ThemeApps {
                 "Selected Text Color": colour(pack.palette["foreground"]!)]
             for (index, value) in ansi(pack).enumerated() { profile["Ansi \(index) Color"] = colour(value) }
             return ([try asset(app.generated!, try ThemeDigest.encoded(JSONValue.object(["Profiles": .array([.object(profile)])])))], ["iTerm2: appears as a profile to pick; your default profile stays"])
+        case .claude:
+            return ([try asset(app.generated!, try claude(pack))], [])
+        case .warp:
+            let c = ansi(pack), p = pack.palette
+            func table(_ values: ArraySlice<String>) -> [String] { zip(names, values).map { "    \($0): '\($1)'" } }
+            return ([try asset(app.generated!, text([header(pack, "#"), "name: \(schemeName)", "accent: '\(p["accent"]!)'", "cursor: '\(p["bright_foreground"]!)'",
+                                                    "background: '\(p["background"]!)'", "foreground: '\(p["foreground"]!)'", "details: \(pack.dark ? "darker" : "lighter")",
+                                                    "terminal_colors:", "  normal:"] + table(c[0..<8]) + ["  bright:"] + table(c[8..<16])))], [])
         case .lazygit:
             return ([try lazygitLoader(snapshot(app.config!), claims, pack)], [])
         case .fish:
@@ -260,6 +269,29 @@ public enum ThemeApps {
             ("proc_pause_bg", "red"), ("proc_follow_bg", "blue"), ("proc_banner_bg", "selection"), ("proc_banner_fg", "bright_foreground"),
             ("followed_bg", "blue"), ("followed_fg", "background")]
         return text([header(pack, "#")] + keys.map { "theme[\($0.0)]=\"\(lifted[$0.0] ?? p[$0.1]!)\"" })
+    }
+
+    /// A Claude Code theme (its docs, Create a custom theme): the built-in one of the pack's mode, recoloured by the names its
+    /// Color token reference lists. Text is lifted to read on the terminal's ground, which is the pack's; a changed line's
+    /// ground is that one tinted green or red, its changed words more so.
+    static func claude(_ pack: ThemePack) throws -> Data {
+        let p = pack.palette, ground = p["background"]!, ink = p["foreground"]!
+        func mix(_ a: String, _ b: String, _ share: Double) -> String {
+            String(format: "#%06X", Contrast.hex(Contrast.mix(Contrast.rgb(Contrast.hex(b)), Contrast.rgb(Contrast.hex(a)), share)))
+        }
+        func lift(_ role: String, _ minimum: Double = 4.5) -> String { Contrast.readable(p[role]!, on: [ground], toward: ink, minimum: minimum) }
+        func tint(_ role: String, _ share: Double) -> String { mix(ground, p[role]!, share) }
+        var colours = ["text": ink, "inverseText": ground, "inactive": lift("muted"), "subtle": lift("muted", 3), "suggestion": lift("accent"), "claude": lift("accent"),
+                       "permission": lift("blue"), "remember": lift("blue"), "success": lift("green"), "error": lift("red"), "warning": lift("yellow"), "merged": lift("magenta"),
+                       "promptBorder": lift("muted", 3), "planMode": lift("cyan"), "autoAccept": lift("magenta"), "bashBorder": lift("magenta"), "ide": lift("blue"),
+                       "userMessageBackground": p["lighter_background"]!, "userMessageBackgroundHover": p["selection"]!, "bashMessageBackgroundColor": p["lighter_background"]!,
+                       "memoryBackgroundColor": p["lighter_background"]!, "selectionBg": p["selection"]!, "composerSidebarBackground": p["dark_background"]!,
+                       "rate_limit_fill": lift("accent", 3), "rate_limit_empty": p["lighter_background"]!, "briefLabelYou": lift("blue"), "briefLabelClaude": lift("accent")]
+        for (name, role) in [("diffAdded", "green"), ("diffRemoved", "red")] {
+            (colours[name], colours[name + "Dimmed"], colours[name + "Word"]) = (tint(role, 0.2), tint(role, 0.1), tint(role, 0.38))
+        }
+        for name in ["claude", "warning", "permission", "promptBorder", "inactive"] { colours[name + "Shimmer"] = mix(colours[name]!, p["bright_foreground"]!, 0.4) }
+        return try ThemeDigest.encoded(JSONValue.object(["name": .string(schemeName), "base": .string(pack.dark ? "dark" : "light"), "overrides": .object(colours.mapValues(JSONValue.string))]))
     }
 
     static let neovimScheme = "pilot"

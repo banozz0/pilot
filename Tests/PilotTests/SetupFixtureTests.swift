@@ -90,8 +90,22 @@ struct SetupFixtureTests {
         try Self.make(vault + "/.obsidian")
         let listed = try JSONSerialization.data(withJSONObject: ["vaults": ["a1b2c3": ["path": vault, "ts": 1]]])
         try Self.make(home + "/Library/Application Support/\(spelled)/obsidian.json", listed)
+        try Self.make(home + "/Applications/Obsidian.app/Contents")
         let found = ThemeCoordinator.detectApps(home: home, within: home)
         #expect(found.vaults.map(\.root) == [vault])
+    }
+
+    /// Sven, 2027-01-01: the list of apps a theme recolours showed VS Code and Cursor, of which only the settings were left.
+    @Test("An app whose settings folder stayed after it went is no app a theme recolours; one with its app or command is")
+    func leftoverThemeApps() throws {
+        let home = try Self.sandbox()
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        for folder in ["Library/Application Support/Code/User", "Library/Application Support/Cursor/User", ".config/btop", ".config/fish", ".config/zed"] { try Self.make(home + "/" + folder) }
+        try Self.make(home + "/Applications/Cursor.app/Contents")
+        try Self.make(home + "/bin/fish", Data())
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/bin/fish")
+        let found = ThemeCoordinator.detectApps(home: home, within: home)
+        #expect(found.apps.map(\.kind) == [.cursor, .fish] && found.zed == nil && !found.ghostty)
     }
 
     /// Bug 11 (2026-11-09): Ghostty's config is a link into a dotfiles repo; Apply refused it, "target escapes bound root".

@@ -1,4 +1,4 @@
-"""VS Code, Cursor, Windsurf, Kitty, Alacritty, WezTerm, iTerm2, btop, lazygit, Neovim, fish and Vesktop through a real Allow, in fixtures shaped like each app's
+"""VS Code, Cursor, Windsurf, VSCodium, Kitty, Alacritty, WezTerm, iTerm2, Warp, btop, lazygit, Neovim, fish, Vesktop and Claude Code through a real Allow, in fixtures shaped like each app's
 documented files: links out of the folder, comments, trailing commas and missing files. btop, lazygit, Neovim and fish, when on
 this Mac, also read what Pilot wrote, each in a throwaway config folder."""
 import importlib.util, json, os, re, shutil, subprocess, tomllib
@@ -7,7 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 spec = importlib.util.spec_from_file_location('lifecycle', HERE / 'lifecycle.py'); life = importlib.util.module_from_spec(spec); spec.loader.exec_module(life)
 SUPPORT = 'Library/Application Support'
-NAMES = ['VS Code', 'Cursor', 'Windsurf', 'Kitty', 'Alacritty', 'WezTerm', 'iTerm2', 'btop', 'lazygit', 'Neovim', 'fish', 'Vesktop']
+NAMES = ['VS Code', 'Cursor', 'Windsurf', 'Kitty', 'Alacritty', 'WezTerm', 'iTerm2', 'btop', 'lazygit', 'Neovim', 'fish', 'Vesktop', 'VSCodium', 'Warp', 'Claude Code']
 JSONC = b'// mine\n{\n  "editor.fontSize": 14, /* keep */\n  "files.autoSave": "off",\n}\n'
 
 
@@ -21,7 +21,8 @@ def setup(label, **options):
     for pack in f.packs: pack['adapters'] = {'ghostty': {}}; f.save_pack(pack)
     roots = dict(vscode=home / SUPPORT / 'Code/User', cursor=home / SUPPORT / 'Cursor/User', windsurf=home / SUPPORT / 'Windsurf/User',
                  kitty=home / '.config/kitty', alacritty=home / '.config/alacritty', wezterm=home / '.config/wezterm', iterm2=home / SUPPORT / 'iTerm2', btop=home / '.config/btop',
-                 lazygit=home / SUPPORT / 'lazygit', neovim=home / '.config/nvim', fish=home / '.config/fish', vesktop=home / SUPPORT / 'vesktop')
+                 lazygit=home / SUPPORT / 'lazygit', neovim=home / '.config/nvim', fish=home / '.config/fish', vesktop=home / SUPPORT / 'vesktop',
+                 vscodium=home / SUPPORT / 'VSCodium/User', warp=home / '.warp', claude=home / '.claude')
     for kind in options.get('apps', roots):
         roots[kind].mkdir(parents=True, exist_ok=True)
     f.settings['detectHome'] = str(home); f.manifest.write_text(json.dumps(f.settings))
@@ -68,6 +69,12 @@ def checks(passed):
         profile = json.loads((roots['iterm2'] / 'DynamicProfiles/pilot-theme.json').read_text())['Profiles'][0]
         assert profile['Name'] == 'Pilot Theme' and profile['Guid'] and 0 <= profile['Ansi 15 Color']['Red Component'] <= 1, profile
         assert not (roots['wezterm'] / 'wezterm.lua').exists(), 'wrote a Lua config'
+        made = json.loads((roots['claude'] / 'themes/pilot.json').read_text())
+        assert made['name'] == 'Pilot Theme' and made['base'] in ['dark', 'light'] and made['overrides']['text'] == f.packs[0]['palette']['foreground'], made
+        assert all(re.fullmatch('#[0-9A-Fa-f]{6}', v) for v in made['overrides'].values()), made
+        warp = (roots['warp'] / 'themes/pilot.yaml').read_text()
+        assert len(re.findall(r"^    \w+: '#[0-9A-Fa-f]{6}'$", warp, re.M)) == 16 and f"background: '{f.packs[0]['palette']['background']}'" in warp, warp
+        assert not (roots['claude'] / 'settings.json').exists(), "wrote Claude Code's settings"
         assert f.apply('b')['status'] == 'applied'
         f.stop(); f.start()
         # ln -sf to the same target is no change.
@@ -181,7 +188,7 @@ def checks(passed):
         # Review blocker 2: installed with no config folder yet, and WezTerm configured by ~/.wezterm.lua alone.
         f, home, roots, tree = setup('in', apps=[])
         (home / SUPPORT).mkdir(parents=True)
-        for bundle in ['Visual Studio Code.app', 'kitty.app', 'Alacritty.app', 'iTerm.app', 'vesktop.app']: (home / 'Applications' / bundle).mkdir(parents=True)
+        for bundle in ['Visual Studio Code.app', 'kitty.app', 'Alacritty.app', 'iTerm.app', 'vesktop.app', 'WezTerm.app']: (home / 'Applications' / bundle).mkdir(parents=True)
         lua = home / '.wezterm.lua'; lua.write_text('local wezterm = require "wezterm"\nreturn {}\n')
         before = tree(); f.start()
         plan = f.call('theme', 'plan', 'apply', 'a'); shown = '\n'.join(plan['review']['changes'])
@@ -203,6 +210,41 @@ def checks(passed):
         before = tree(); f.start(); plan = f.call('theme', 'plan', 'apply', 'a')
         assert [x for x in plan['review']['skipped'] if x.startswith('Alacritty skipped') and '.alacritty.toml' in x], plan['review']
         f.call('theme', 'apply', plan['id']); assert tree() == before and not (home / '.config').exists(); f.stop()
+
+    def gone_apps():
+        # An app removed since the theme: its old settings stay byte for byte through every theme, its switch off is kept for
+        # when it is back, and Restore alone puts the person's own settings back.
+        f, home, roots, tree = setup('gn', apps=['vscode', 'cursor', 'btop', 'claude'])
+        (roots['vscode'] / 'settings.json').write_bytes(JSONC); (roots['cursor'] / 'settings.json').write_bytes(JSONC)
+        before = tree(); f.start(); assert f.apply()['status'] == 'applied'
+        f.call('theme', 'follow', 'cursor', 'off'); f.stop()
+        f.gone = {'Visual Studio Code.app', 'Cursor.app', 'btop', 'claude'}
+        for bundle in ['Visual Studio Code.app', 'Cursor.app']: (home / 'Applications' / bundle).rmdir()
+        for command in ['btop', 'claude']: (f.root / 'bin' / command).unlink()
+        left = tree(); f.start()
+        status = f.call('theme', 'status')['apps']
+        assert status['apps'] == [] and status['ghosttyFound'] and status['ghosttyOn'], status
+        plan = f.call('theme', 'plan', 'apply', 'b'); shown = '\n'.join(plan['review']['changes'])
+        assert not any(name in shown for name in NAMES), shown
+        for _ in range(2): assert f.apply('b')['status'] == 'applied' and f.apply('a')['status'] == 'applied'
+        f.call('theme', 'follow', 'apps', 'off'); assert f.apply('b')['status'] == 'applied'; f.call('theme', 'follow', 'apps', 'on')
+        assert tree() == left, 'a theme touched the settings of an app that is gone'
+        (home / 'Applications/Cursor.app').mkdir(); f.gone.discard('Cursor.app')
+        assert {a['kind']: a['on'] for a in f.call('theme', 'status')['apps']['apps']} == {'cursor': False}, 'the saved off switch was lost'
+        assert f.restore()['status'] == 'restored' and tree() == before, 'Restore was not exact'
+        f.stop()
+
+    def ghostty_switch():
+        f, home, roots, tree = setup('gs', apps=['kitty'])
+        before = (f.config.read_bytes(), f.generated.exists()); f.start()
+        f.call('theme', 'follow', 'ghostty', 'off')
+        assert f.apply()['status'] == 'applied' and (f.config.read_bytes(), f.generated.exists()) == before, 'switched off, Ghostty still changed'
+        f.stop(); f.start(); assert f.call('theme', 'status')['apps']['ghosttyOn'] is False
+        f.call('theme', 'follow', 'ghostty', 'on')
+        assert f.apply('b')['status'] == 'applied' and f.generated.exists() and f.config.read_bytes() != before[0]
+        f.call('theme', 'follow', 'ghostty', 'off')
+        assert f.apply()['status'] == 'applied' and (f.config.read_bytes(), f.generated.exists()) == before, 'switching off did not take the colours out'
+        f.preserved(); assert f.restore()['status'] == 'restored'; f.stop()
 
     def ghostty_reloads():
         # Apply and Restore press Ghostty › Reload Configuration themselves; the fixture records the press, never a real menu.
@@ -516,19 +558,21 @@ def checks(passed):
         print(f'  real lazygit ({lazygit}) with CONFIG_DIR=fixture: started, no config error, active border drawn in {accent} (38;2;{rgb})', flush=True)
         (roots['lazygit'] / 'state.yml').unlink(); shutil.rmtree(repo)
 
-    for label, check in [('all twelve follow together, Preview names real files, links stay, Restore byte exact', everything),
+    for label, check in [('every app follows together, Preview names real files, links stay, Restore byte exact', everything),
                          ('Alacritty inside an existing [general], with no file, and skipped with its own import list', alacritty_general),
                          ('a settings file Pilot made survives the editor rewriting it', made_settings_survive_the_editor),
                          ('an absent app gets nothing; each switch persists and releases', absent_and_switches),
                          ("owned-value rules: someone else's file skips, a later edit is written over with a copy saved, own colours come back", owned_values),
                          ('a reformatted settings.json is still Pilot\'s; a colour the person changed takes the theme too, with a copy saved', reformatted),
                          ('installed apps with no config folder yet, and WezTerm by ~/.wezterm.lua, follow; Apply makes the folders and Restore removes them; Alacritty on ~/.alacritty.toml skips with why', installed_without_folders),
+                         ('an app that is gone keeps its old settings byte for byte; its switch off is kept; Restore puts the person\'s back', gone_apps),
+                         ('Ghostty\'s own switch keeps it out, survives a restart and takes the colours out', ghostty_switch),
                          ('Apply and Restore reload Ghostty through its menu; a missing item or a closed Ghostty says so plainly', ghostty_reloads),
                          ('a broken link and a link for the generated file skip the app and write nothing', refuses),
                          ("lazygit and Neovim: Sven's shapes set and put back byte for byte and read by the real apps; under a gui of the person's; skips with why; init.vim, an own line, a return, no init", lazygit_neovim),
                          ("fish and Vesktop: Sven's shapes set and put back byte for byte, real fish reads its colours; Vencord's whole-file rewrite keeps the entry Pilot's; turned off in Vesktop comes back on", fish_vesktop),
                          ('btop: every theme key, its config set and put back byte for byte, with a config and without; a btop rewrite gets Pilot\'s part again', btop),
-                         ('Allow names all twelve', many)]:
+                         ('Allow names every app', many)]:
         check(); passed('apps ' + label)
 
 
