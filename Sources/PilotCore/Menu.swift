@@ -896,7 +896,7 @@ public struct MenuNavigator: Sendable {
     /// empty anywhere else (MenuGroups.headings).
     public private(set) var homeHeadings: [Int: MenuGroups.Group] = [:]
     /// Where the favourites stand on the root before typing; empty anywhere else.
-    private var favouriteRows = 0..<0
+    public private(set) var favouriteRows = 0..<0
     /// Hub's apps and actions as listed and by name, kept while they stay the same: the rows that arrive as the menu opens
     /// (windows, bookmarks, the call to join) refresh the root several times and change neither, so they sort once.
     private var homeNamed: (listed: [MenuEntry], named: [MenuEntry]) = ([], [])

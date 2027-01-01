@@ -2497,8 +2497,8 @@ extension MenuModel {
     /// Whether ⌘1 to ⌘9 run the rows that wear them: the favourites as either look opens (launcher-best T13), and any list
     /// of Column's but the Files view, whose filters they step; never over Cmd+K.
     var numbersRun: Bool { numbered && nav.actions == nil }
-    /// Whether rows wear a ⌘ number (MenuNavigator.number(at:)).
-    var numbered: Bool { atRoot || look == .column && !nav.inFiles }
+    /// Whether rows wear a ⌘ number (MenuNavigator.number(at:)); none does on a first screen without favourites.
+    var numbered: Bool { atRoot ? !nav.favouriteRows.isEmpty : look == .column && !nav.inFiles }
     /// A narrow list (the root's, Trigger's, Capture's) shows only the current row's count, key and chevron
     /// (mockup A); the wide ones keep each row's key.
     var quiet: Bool { look == .column && shape == .narrow }
