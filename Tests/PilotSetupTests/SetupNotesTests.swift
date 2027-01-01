@@ -112,7 +112,7 @@ import PilotCore
         #expect(bert.apply.run()?.end == .done)
         bert.apply.halt = { [bert] in if $0 == "half notes/anna.md" { bert.write("notes/anna.md", "theirs") } }
         let came = try #require(try bert.apply.addNotes())
-        #expect(bert.text("notes/anna.md") == "theirs" && came.left.contains { $0.hasPrefix("anna.md: did not come") } && !names(came).contains("notes/anna.md"), "\(came)")
+        #expect(bert.text("notes/anna.md") == "theirs" && came.left.contains { $0.hasPrefix("anna.md did not come over") } && !names(came).contains("notes/anna.md"), "\(came)")
         #expect(try stays(bert, change.kept).count == 5)
     }
 
