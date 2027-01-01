@@ -7,6 +7,7 @@ import Synchronization
 /// processor was busy (`busyShare`); each line holds the processor time so far (`cpu`, in seconds). It is written
 /// to `memory-log.txt` in Pilot's folder on this Mac and nothing sends it anywhere. A line holds a time, the build,
 /// numbers and names from `Mark` alone: no text can reach it, so no window title, file name or typed word does.
+/// A settled, a moved and an hourly line also split the memory by what macOS has it down as (`kinds`).
 ///
 /// Dev builds and the sandbox host only (`isOn`): a public release writes none. Between uses it costs one kernel read
 /// every 5 s, on Diagnostics' own timer; it has no timer of its own.
@@ -26,7 +27,7 @@ public final class MemoryLog: Sendable {
         case settingsOpened, settingsClosed, barPopover, notificationCard
     }
 
-    enum Phase: String { case started, used, settled, moved, busy }
+    enum Phase: String { case started, used, settled, moved, busy, hourly }
 
     /// This process's memory, in MB, as the kernel counts it: `peak` is the highest footprint since it started, `graphics`
     /// what of the footprint the GPU's buffers and textures hold. `cpu` is its processor time so far, in seconds.
@@ -47,6 +48,8 @@ public final class MemoryLog: Sendable {
         var used: Set<Mark> = []
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
+        /// When the last line that splits the memory was due, in uptime nanoseconds.
+        var split: UInt64 = 0
         /// The last look's uptime in nanoseconds and processor time in seconds.
         var looked: (at: UInt64, cpu: Double)?
     }
@@ -85,12 +88,13 @@ public final class MemoryLog: Sendable {
     func look() {
         guard let now = Self.read() else { return }
         let at = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        let (moved, busy, last) = state.withLock { s in
+        let (moved, busy, hour, last) = state.withLock { s in
             defer { s.looked = (at, now.cpu) }
             return (abs(now.footprint - s.written.footprint) >= Self.step || now.peak - s.written.peak >= Self.step,
-                    s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false, s.last)
+                    s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false,
+                    at - max(s.split, began) >= 3_600_000_000_000, s.last)
         }
-        if moved || busy { write(last?.mark ?? .launch, moved ? .moved : .busy, now, after: last?.at) }
+        if moved || busy || hour { write(last?.mark ?? .launch, moved ? .moved : hour ? .hourly : .busy, now, after: last?.at) }
     }
 
     private func settled(_ mark: Mark, after seconds: Double) {
@@ -103,16 +107,19 @@ public final class MemoryLog: Sendable {
 
     /// `after`: when the use a moved line names was, in uptime nanoseconds.
     private func write(_ mark: Mark, _ phase: Phase, _ now: Reading, after: UInt64? = nil) {
-        state.withLock { $0.written = now }
         let uptime = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), date = Date.now
+        let split = phase == .settled || phase == .moved || phase == .hourly
+        state.withLock { $0.written = now; if split { $0.split = uptime } }
         queue.async { [self] in
-            // The heap's own count walks every zone, so it is read here and never on the main thread.
+            // The heap's own count walks every zone, and the split every region (40 ms), so both are read here and never
+            // on the main thread.
             var heap = malloc_statistics_t()
-            if phase == .settled || phase == .moved { malloc_zone_statistics(nil, &heap) }
+            if split { malloc_zone_statistics(nil, &heap) }
             var line = "\(date.formatted(.iso8601)) build=\(build) up=\((uptime - began) / 1_000_000_000) \(phase.rawValue)=\(mark.rawValue)"
             line += String(format: " mb=%.1f peak=%.1f graphics=%.1f compressed=%.1f cpu=%.1f",
                            now.footprint, now.peak, now.graphics, now.compressed, now.cpu)
             if heap.size_in_use > 0 { line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) }
+            if split { line += Self.kinds() }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")
         }
@@ -133,6 +140,35 @@ public final class MemoryLog: Sendable {
         defer { try? handle.close() }
         _ = try? handle.seekToEnd()
         try? handle.write(contentsOf: Data(line.utf8))
+    }
+
+    /// What this process has written to, in MB, by macOS's own number for what a region is for (`VM_MEMORY_*`: 2 is small
+    /// blocks, 51 layers, 52 pictures, 0 nothing said), with how many regions hold it, then the largest that say nothing.
+    static func kinds() -> String {
+        var sums: [UInt32: (mb: Double, regions: Int)] = [:], unsaid: [(mb: Double, size: Double)] = []
+        var address: mach_vm_address_t = 0, depth: natural_t = 0
+        while true {
+            var size: mach_vm_size_t = 0, info = vm_region_submap_info_64()
+            var count = mach_msg_type_number_t(MemoryLayout<vm_region_submap_info_64>.size / MemoryLayout<integer_t>.size)
+            let result = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                    mach_vm_region_recurse(mach_task_self_, &address, &size, &depth, $0, &count)
+                }
+            }
+            guard result == KERN_SUCCESS else { break }
+            if info.is_submap != 0 { depth += 1; continue }
+            address += size
+            let pages = UInt64(info.pages_dirtied) + UInt64(info.pages_swapped_out)
+            guard pages > 0 else { continue }
+            let held = mb(pages * UInt64(getpagesize()))
+            sums[info.user_tag, default: (0, 0)].mb += held
+            sums[info.user_tag]?.regions += 1
+            if info.user_tag == 0 { unsaid.append((held, mb(size))) }
+        }
+        let all = sums.filter { $0.value.mb >= 0.3 }.sorted { $0.value.mb > $1.value.mb }
+            .map { String(format: "%u:%.1f/%d", $0.key, $0.value.mb, $0.value.regions) }
+        let most = unsaid.sorted { $0.mb > $1.mb }.prefix(8).map { String(format: "%.2fof%.2f", $0.mb, $0.size) }
+        return " kinds=\(all.joined(separator: ",")) unsaid=\(most.joined(separator: ","))"
     }
 
     private static func mb(_ bytes: some BinaryInteger) -> Double { Double(bytes) / 1_048_576 }
