@@ -476,7 +476,7 @@ struct DictationLastTakeTests {
 
     @Test("The tap counts keys that reach the app, his Returns and Pilot's own apart; what Hyper takes is none")
     func counts() throws {
-        let tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand))
+        var tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand))
         tap.isBound = { _ in true }
         func press(_ code: Int64, _ flags: CGEventFlags = [], own: Bool = false) throws {
             let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true))
@@ -496,6 +496,7 @@ struct DictationLastTakeTests {
         tap.touched()
         #expect(tap.keyTouches.hand == 4 && tap.touchesNow() == nil, "no tap, no counts to trust")
         // For Show desktop: his last key was Command-Tab, its switcher's arrows with it; the next key or bind ends that.
+        tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand)) // nothing bound: a bound Command-Tab is the bind's
         #expect(tap.switcher == .closed)
         try press(KeyCode.tab, .maskCommand)
         try press(KeyCode.rightArrow, .maskCommand)
@@ -527,7 +528,6 @@ struct DictationLastTakeTests {
         tap.setSecureInput(false)
         #expect(tap.switcher == .closed)
         try commandTab()
-        tap.isBound = { _ in false }
         #expect(!tap.mouseButton(4, isDown: true) && tap.switcher == .closed)
     }
 }
