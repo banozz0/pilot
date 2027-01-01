@@ -32,6 +32,11 @@ func scheduleCancellableCompleteRefreshSession(
     }
 }
 
+/// Pilot (W50): the apps a window just left (closed, minimised, or the app quit), and when that was told. The next session
+/// looks at these alone and lays out, before it waits for every other app to answer (layOutWithoutLeft). Kept here and not
+/// on the session: what comes with a close (focus, another app in front, the mouse going up) cancels one and starts the next.
+@MainActor var leftApps: [pid_t: ContinuousClock.Instant] = [:]
+
 @MainActor
 func runHeavyCompleteRefreshSession(
     _ event: RefreshSessionEvent,
@@ -43,15 +48,16 @@ func runHeavyCompleteRefreshSession(
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
     if !isTilerEnabled { return }
-    if isUnitTest { return } // Pilot: refresh() asks the real apps for their windows, and a test would lay them out
+    if isUnitTest, !MacApp.refreshesInTests { return } // Pilot: refresh() asks the real apps for their windows, and a test would lay them out
     let res = await Result {
         try await withFaultBoundary { try await $refreshSessionEvent.withValue(event) {
-            let shape = laidOut ? LayoutShape() : nil
+            var shape = laidOut ? LayoutShape() : nil
             gcMonitors() // Pilot: before the focused window registers, on a workspace still shown (live bug 2026-10-15)
             let nativeFocused = try await getNativeFocusedWindow(.cancellable)
             try updateFocusCache(nativeFocused)
 
-            if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
+            if shouldLayoutWorkspaces, let laid = try await layOutWithoutLeft() { shape = laid }
+            else if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
 
             try await refreshModel_nonCancellable()
             try await refresh()
@@ -63,6 +69,46 @@ func runHeavyCompleteRefreshSession(
         } }
     }
     endRefreshSession(res, assumeCancellable: assumeCancellable)
+}
+
+/// Pilot (W50): the others take a gone window's room now: only the apps in `leftApps` are asked, by the same steps as the
+/// complete refresh after it, which lays out again only if it finds something new. What was laid out; nil when nothing
+/// was, or a slow app's window was skipped. While Show desktop has windows away the complete refresh does it alone: who
+/// left decides there what comes back (settlePutAway).
+@MainActor
+private func layOutWithoutLeft() async throws -> LayoutShape? {
+    let left = leftApps
+    guard !left.isEmpty else { return nil }
+    var laid: LayoutShape?
+    if !Workspace.anyPutAway, appFront.lastPicks.isEmpty {
+        let before = LayoutShape(), skips = slowAppSkips
+        try await refreshModel_nonCancellable()
+        var asked: Set<pid_t> = []  // no window of theirs had gone, so one may be minimised
+        for pid in left.keys where MacWindow.allWindows.contains(where: { $0.macApp.pid == pid && $0.parent is TilingContainer }) {
+            if try await !refresh(only: pid) { asked.insert(pid) }
+        }
+        try await normalizeLayoutReason(of: asked)
+        if LayoutShape() != before {
+            try await layoutWorkspaces()
+            if slowAppSkips == skips { laid = LayoutShape() }
+            if let told = left.values.min() {
+                tilerLog.notice("re-tile: laid out \(Int((ContinuousClock.now - told) / .milliseconds(1)), privacy: .public) ms after a window went")
+            }
+        }
+    }
+    leftApps = leftApps.filter { left[$0.key] != $0.value } // one told meanwhile stays for the next session
+    return laid
+}
+
+/// Pilot (W50): refresh() for one app; whether a window of it had gone. One no longer registered has quit.
+@MainActor
+private func refresh(only pid: pid_t) async throws -> Bool {
+    let app = MacApp.allAppsMap[pid]
+    let alive = try await app?.refreshAndGetAliveWindowIds(frontmostAppBundleId: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) ?? []
+    let gone = MacWindow.allWindows.filter { $0.macApp.pid == pid && !alive.contains($0.windowId) }
+    for window in gone { try window.garbageCollect(skipClosedWindowsCache: false) }
+    if let app { try await registerWindows(of: app, alive) }
+    return !gone.isEmpty
 }
 
 /// Pilot (perf-round; Sven on combined-5: a swap sometimes lagged): what a complete refresh can change that layout reads,
@@ -202,16 +248,49 @@ private func refresh() async throws {
     Workspace.garbageCollectUnusedWorkspaces()
 }
 
-func refreshObs(_: AXObserver, _: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
-    refreshOnWindowEvent(notif as String)
+func refreshObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
+    let notif = notif as String
+    refreshOnWindowEvent(notif, left: [kAXUIElementDestroyedNotification, kAXWindowMiniaturizedNotification].contains(notif) ? ax.pid : nil)
 }
 
-/// Pilot: also what Pilot's own windows post (OwnApp).
-func refreshOnWindowEvent(_ notif: String) {
+/// Pilot: also what Pilot's own windows post (OwnApp). `left`, the app a window of which closed or was minimised.
+func refreshOnWindowEvent(_ notif: String, left pid: pid_t? = nil) {
     Task.startUnstructured { @MainActor in
         if !isTilerEnabled { return }
+        if let pid { windowLeft(pid) }
         scheduleCancellableCompleteRefreshSession(.ax(notif))
     }
+}
+
+@MainActor func windowLeft(_ pid: pid_t) { leftApps[pid] = .now }
+
+@MainActor private var minimiseWatch: Task<Void, any Error>? = nil
+
+/// Pilot (W50): `window` may be going to the Dock. macOS tells of a minimise only once its animation has ended
+/// (NSWindow's _finishMinimizeToDock), but the window says it is minimised from the start (_prepareToMinimize): asked a
+/// few times over the next 0.3 s, the others take its room while it shrinks.
+@MainActor func watchMinimise(of window: Window?) {
+    minimiseWatch?.cancel()
+    guard isTilerEnabled, let window, window.parent is TilingContainer else { return }
+    minimiseWatch = Task { @MainActor in
+        for _ in 0 ..< 10 {
+            guard window.parent is TilingContainer else { return }
+            if try await window.isMacosMinimized(.cancellable) { return refreshOnWindowEvent(kAXWindowMiniaturizedNotification, left: window.app.pid) }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+    }
+}
+
+/// Pilot (W50): Command-M was pressed.
+@MainActor public func focusedMayMinimise() { watchMinimise(of: focus.windowOrNil) }
+/// Pilot (W50): Pilot minimised this window.
+@MainActor public func minimised(_ window: UInt32) { watchMinimise(of: MacWindow.allWindowsMap[window]) }
+
+/// Pilot (W50): a click let go at `point`, where a tile of `workspace` has its yellow button.
+@MainActor func clickMayMinimise(at point: CGPoint, in workspace: Workspace) {
+    guard let tile = try? point.findWindowRecursively(in: workspace.rootTilingContainer, virtual: false),
+          let rect = tile.lastAppliedLayoutPhysicalRect, point.x < rect.minX + 80, point.y < rect.minY + 40 else { return }
+    watchMinimise(of: tile)
 }
 
 enum OptimalHideCorner {

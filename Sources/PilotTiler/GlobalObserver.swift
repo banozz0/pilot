@@ -20,7 +20,10 @@ enum GlobalObserver {
                 }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
-                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue { tellLeft(pid, quits: true) }
+                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue {
+                    tellLeft(pid, quits: true)
+                    if let pid { windowLeft(pid) }
+                }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
             }
         }
@@ -101,6 +104,7 @@ enum GlobalObserver {
                     // Detect close button clicks for unfocused windows. Yes, kAXUIElementDestroyedNotification is that unreliable
                     //  And trigger new window detection that could be delayed due to mouseDown event
                     default:
+                        clickMayMinimise(at: mouseLocation, in: clickedMonitor.activeWorkspace)
                         scheduleCancellableCompleteRefreshSession(.globalObserverLeftMouseUp)
                 }
             }

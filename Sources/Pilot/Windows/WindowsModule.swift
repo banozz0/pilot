@@ -38,7 +38,11 @@ enum WindowsModule {
         // Floating windows (stories 65 and 66). Hyper+Shift+T is the old tiler's float key.
         add(&registry, "toggleFloat", "Float or tile window", Key("t", shift: true)) { toggleFloat(tiler) }
         add(&registry, "toggleFloatWorkspace", "Float or tile workspace", Key("t", .ctrl)) { toggleFloatWorkspace(tiler, observers: observers) }
-        add(&registry, "minimise", "Minimise", nil) { timed("minimise") { inSight()?.minimise() != nil } }
+        add(&registry, "minimise", "Minimise", nil) {
+            let window = inSight()
+            timed("minimise") { window?.minimise() != nil }
+            if let id = window?.windowID { minimised(id) }
+        }
         // Tiled window keys (stories 8, 9, 11 and 67) on the old tiler's keys of the interim layout: focus on Hyper+H J K L,
         // swap with Shift. The Omarchy layout ticket moves them (focus to Hyper+arrows, split flip to Hyper+J). The vim
         // pair is the same action a second time, since a bind holds one trigger: the Omarchy preset puts it on left

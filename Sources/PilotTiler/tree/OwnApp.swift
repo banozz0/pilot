@@ -84,8 +84,8 @@ final class OwnApp: MacApp {
         guard observers.isEmpty else { return }
         let events: [(Notification.Name, @MainActor (UInt32) -> Void)] = [
             (NSWindow.didBecomeKeyNotification, { _ in refreshOnWindowEvent(kAXFocusedWindowChangedNotification) }),
-            (NSWindow.willCloseNotification, { _ in refreshOnWindowEvent(kAXUIElementDestroyedNotification) }),
-            (NSWindow.didMiniaturizeNotification, { _ in refreshOnWindowEvent(kAXWindowMiniaturizedNotification) }),
+            (NSWindow.willCloseNotification, { _ in refreshOnWindowEvent(kAXUIElementDestroyedNotification, left: myPid) }),
+            (NSWindow.didMiniaturizeNotification, { _ in refreshOnWindowEvent(kAXWindowMiniaturizedNotification, left: myPid) }),
             (NSWindow.didDeminiaturizeNotification, { _ in refreshOnWindowEvent(kAXWindowDeminiaturizedNotification) }),
             (NSWindow.didMoveNotification, { if !isWritingFrame { windowMoved($0, kAXMovedNotification) } }),
             (NSWindow.didResizeNotification, { if !isWritingFrame { windowResized($0, kAXResizedNotification) } }),

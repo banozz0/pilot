@@ -646,6 +646,9 @@ final class HyperTap: @unchecked Sendable {
     /// Command came up with it open.
     @TapLocked var onSwitcherLetGo: () -> Void = { }
 
+    /// Command-M went on to the app in front: the tiler looks whether its window goes to the Dock.
+    @TapLocked var onMinimiseKey: () -> Void = { }
+
     /// His keys by now for the tiler; nil while the tap may not see every key.
     func handKeys() -> HandKeys? {
         lock.lock(); defer { lock.unlock() }
@@ -670,6 +673,7 @@ final class HyperTap: @unchecked Sendable {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             let switches = code == KeyCode.tab || switcher == .open && [KeyCode.leftArrow, KeyCode.rightArrow].contains(code)
             switcher = switches && event.flags.contains(.maskCommand) ? .open : .closed
+            if event.flags.contains(.maskCommand), event.getIntegerValueField(.keyboardEventAutorepeat) == 0, Self.characters(of: event) == "m" { onMinimiseKey() }
             if code == KeyCode.returnKey || code == KeyCode.keypadEnter, event.flags.isDisjoint(with: [.maskShift, .maskAlternate]) { touches.returns += 1 }
         }
         return passed
