@@ -166,7 +166,7 @@ struct ChipMenuView: View {
                 }
                 .scrollIndicators(.never)
                 .fadesAtEdges()
-                .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: Array(chip.visible.indices)) }
+                .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: chip.visible.indices) }
                 // As tall as its rows, headings and rules, scrolling past 380.
                 .frame(height: min(CGFloat(max(chip.visible.count, 1)) * 30 + CGFloat(headings) * 26 + CGFloat(rules) * 11, 380))
             }

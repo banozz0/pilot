@@ -57,7 +57,7 @@ private struct EdgeFade: ViewModifier {
         content
             .onScrollGeometryChange(for: Depth.self) { scroll in
                 let above = scroll.contentOffset.y + scroll.contentInsets.top
-                let below = scroll.contentSize.height + scroll.contentInsets.bottom - scroll.containerSize.height - scroll.contentOffset.y
+                let below = scroll.contentSize.height - scroll.containerSize.height - above
                 return Depth(top: edges.contains(.top) ? BarEdge.depth(above) : 0, bottom: edges.contains(.bottom) ? BarEdge.depth(below) : 0)
             } action: { self.depth = $1 }
             // The content fades, not a strip of ground over it: on glass a strip would show.
@@ -76,11 +76,22 @@ private struct EdgeFade: ViewModifier {
 }
 
 extension Cut {
-    /// Brings `new` into view clear of EdgeFade as the selection moved from `old`: the row past it the way it moved shows too.
-    @MainActor static func near<ID: Hashable>(_ proxy: ScrollViewProxy, from old: Int?, to new: Int?, in ids: [ID]) {
+    /// Brings the picked row, `new` of `ids`, into view clear of the fade, wherever the list was scrolled to: the row, then
+    /// the one before and after it (`step` away in a grid), each in a turn of its own, as only a turn's last scroll counts.
+    /// The first line's rows bring the list's very top, heading and all, and the last line's its end. A list under
+    /// `fadesAtEdges` whose keys move a pick scrolls with this.
+    @MainActor static func near<IDs: RandomAccessCollection>(_ proxy: ScrollViewProxy, to new: Int?, in ids: IDs, step: Int = 1)
+        where IDs.Index == Int, IDs.Element: Hashable {
         guard let new, ids.indices.contains(new) else { return }
-        let next = new + (new > old ?? new ? 1 : new < old ?? new ? -1 : 0)
-        proxy.scrollTo(ids[ids.indices.contains(next) ? next : new])
+        if new < step { return proxy.scrollTo(ids[new], anchor: .bottom) }
+        if new >= ids.count - step { return proxy.scrollTo(ids[new], anchor: .top) }
+        let before = ids[new - step], after = ids[new + step]
+        proxy.scrollTo(ids[new])
+        Task {
+            proxy.scrollTo(before)
+            await Task.yield()
+            proxy.scrollTo(after)
+        }
     }
 }
 

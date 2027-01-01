@@ -104,6 +104,7 @@ struct AIChatTranscript<Empty: View>: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         // No rule under the header (Sven on build 29): the turns fade out under it instead.
         .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Cut.fade); Color.black } }
+        .fadesAtEdges(.bottom)
     }
 
     @ViewBuilder private func turn(_ turn: AIChat.Turn) -> some View {

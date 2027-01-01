@@ -403,7 +403,7 @@ struct AppPicker: View {
                     .scrollIndicators(.never)
                     .fadesAtEdges(.top)
                     .frame(height: height - Self.field)
-                    .onChange(of: highlighted) { Cut.near(scroll, from: $0, to: $1, in: Array(rows.indices)) }
+                    .onChange(of: highlighted) { _, new in Cut.near(scroll, to: new, in: rows.indices) }
                 }
             }
         }

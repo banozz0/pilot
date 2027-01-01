@@ -308,11 +308,11 @@ struct NotesList: View {
                 }
                 .scrollIndicators(.never)
                 .fadesAtEdges()
-                .onChange(of: model.selection) { _, id in
-                    if let id { proxy.scrollTo(id) }
+                // The drawer comes in on the open note too, wherever it is in the list.
+                .onChange(of: model.selection, initial: true) { _, id in
+                    let ids = model.rows.map(\.id)
+                    Cut.near(proxy, to: ids.firstIndex { $0 == id }, in: ids)
                 }
-                // The drawer comes in on the open note, wherever it is in the list.
-                .onAppear { if let id = model.selection { proxy.scrollTo(id) } }
             }
             if folder != nil {
                 trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { EdgeRule() }

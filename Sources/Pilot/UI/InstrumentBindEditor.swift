@@ -180,7 +180,7 @@ extension BindEditor {
                 .fadesAtEdges()
                 // Its rows for the window; it gives up to two rows' height when a warning above needs the room.
                 .frame(minHeight: Self.rowHeight * 2, idealHeight: listHeight, maxHeight: listHeight)
-                .onChange(of: finder.highlighted) { Cut.near(scroll, from: $0, to: $1, in: lines.map(\.id)) }
+                .onChange(of: finder.highlighted) { _, new in Cut.near(scroll, to: new, in: lines.lazy.map(\.id)) }
             }
         }
     }

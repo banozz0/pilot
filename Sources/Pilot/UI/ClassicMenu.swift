@@ -89,7 +89,7 @@ struct ClassicRoot: View {
             }
             .scrollIndicators(.never)
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: nav.rows.map(\.id)) }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: nav.rows.lazy.map(\.id)) }
         }
         .allowsHitTesting(nav.actions == nil)
     }

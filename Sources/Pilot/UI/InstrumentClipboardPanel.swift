@@ -140,7 +140,7 @@ struct InstrumentClipboardPanel: View {
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: model.rows.map(\.id)) }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: model.rows.lazy.map(\.id)) }
         }
     }
 
@@ -166,7 +166,7 @@ struct InstrumentClipboardPanel: View {
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: model.snippetRows.map(\.id)) }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: model.snippetRows.lazy.map(\.id)) }
         }
     }
 
@@ -512,7 +512,7 @@ private struct InstrumentClipPreview: View {
                         }
                     }
                 }
-                .scrollsToSelection(pointing) { _, new in if let new { proxy.scrollTo(new) } }
+                .scrollsToSelection(pointing) { if let new = $0 { proxy.scrollTo(new) } }
             }
             if count == 0 { Text(empty).styleText(\.caption).foregroundStyle(style.color(\.text3)) }
             Spacer(minLength: 0)

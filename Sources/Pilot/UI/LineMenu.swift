@@ -231,7 +231,7 @@ private struct LineActions: View {
             }
             .scrollIndicators(.never)
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: menu.visible) }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: menu.visible) }
         }
     }
 }

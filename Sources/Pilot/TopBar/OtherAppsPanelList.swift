@@ -48,7 +48,7 @@ struct OtherAppsList: View {
                     .frame(maxHeight: min(460, max((room ?? 600) - 140, 160)))
                     .scrollIndicators(.never)
                     .fadesAtEdges()
-                .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: Array(0..<sections.reduce(0) { $0 + $1.apps.count })) }
+                    .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: 0..<sections.reduce(0) { $0 + $1.apps.count }) }
                 }
             }
             EdgeRule()

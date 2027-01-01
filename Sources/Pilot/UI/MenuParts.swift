@@ -122,7 +122,7 @@ struct MenuBody: View {
                 .padding(.horizontal, 8).padding(.vertical, 6)
             }
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: nav.rows.map(\.id)) }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: nav.rows.lazy.map(\.id)) }
         }
         // While Cmd+K's actions show over it, the list waits for them (MenuView's reason).
         .allowsHitTesting(nav.actions == nil)
@@ -560,13 +560,13 @@ private struct InstrumentRowActions: View {
             ScrollViewReader { proxy in
                 ViewThatFits(in: .vertical) {
                     actions
-                    ScrollView { Cut.ends { actions } }.scrollIndicators(.never)
+                    ScrollView { actions }.scrollIndicators(.never)
                         .onScrollGeometryChange(for: Cut.self, of: Cut.init) { cut = $1 }
                         .mask { Cut.Fade(cut: cut) }
                         .overlay(alignment: .top) { if cut.above { arrow("chevron.compact.up") } }
                         .overlay(alignment: .bottom) { if cut.below { arrow("chevron.compact.down") } }
                 }
-                .scrollsToSelection(pointing) { Cut.scroll(proxy, from: $0, to: $1, in: menu.visible) }
+                .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: menu.visible) }
             }
             EdgeRule()
             HStack(spacing: 8) {

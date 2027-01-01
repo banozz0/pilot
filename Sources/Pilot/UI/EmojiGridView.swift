@@ -31,12 +31,7 @@ struct EmojiGridView: View {
             }
             .scrollIndicators(.never)
             .fadesAtEdges()
-            .scrollsToSelection(pointing) { old, new in
-                // A row on, the way it moved, so the fade stays clear of the one picked.
-                guard let old, let new else { return }
-                let next = new + (new > old ? EmojiGrid.columns : -EmojiGrid.columns)
-                proxy.scrollTo(rows.indices.contains(next) ? next : new)
-            }
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: rows.indices, step: EmojiGrid.columns) }
         }
         .allowsHitTesting(nav.actions == nil && model.chip == nil)
     }

@@ -116,7 +116,7 @@ struct DefineRows: View {
                 .padding(.vertical, 12).padding(.horizontal, 6)
             }
             .fadesAtEdges()
-            .onChange(of: nav.selection) { old, new in Cut.near(proxy, from: old, to: new, in: Array(rows.indices)) }
+            .onChange(of: nav.selection) { _, new in Cut.near(proxy, to: new, in: rows.indices) }
         }
     }
 
