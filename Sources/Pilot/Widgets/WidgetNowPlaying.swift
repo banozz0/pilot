@@ -89,7 +89,7 @@ final class NowPlaying {
     }
 
     private func start() {
-        guard Self.helper else { return problem = "Now playing reads through Pilot.app's media helper, missing in this build" }
+        guard Self.helper else { return problem = "Now playing can't work, because this build of Pilot has no media helper" }
         generation += 1
         let mine = generation
         let lines: @Sendable (String) -> Void = { text in

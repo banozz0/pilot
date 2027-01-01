@@ -61,7 +61,7 @@ struct WidgetEditSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(widget.icon)  \(WidgetAsks.shown(widget.title))").font(ink.ui(15, .semibold)).foregroundStyle(ink.text)
-                Text("On the desktop: these settings are this one's own.")
+                Text("These settings are only for this one on the desktop.")
                     .font(ink.ui(11.5)).foregroundStyle(ink.muted)
             }
             field("Shows on") {
@@ -76,14 +76,14 @@ struct WidgetEditSheet: View {
             if widget.offersLayout {
                 field("Layout") {
                     Picker("", selection: $layout) {
-                        Text("Auto: by its size").tag(Widget.SizeClass?.none)
+                        Text("Auto, which goes by its size").tag(Widget.SizeClass?.none)
                         ForEach(Widget.SizeClass.allCases, id: \.self) { Text($0.title).tag(Widget.SizeClass?.some($0)) }
                     }
                     .labelsHidden().fixedSize()
                 }
             }
             if widget.settings.isEmpty && !widget.offersLayout {
-                Text("It has no settings of its own.").font(ink.ui(12)).foregroundStyle(ink.text2)
+                Text("This widget has no settings.").font(ink.ui(12)).foregroundStyle(ink.text2)
             }
             ForEach(widget.settings, id: \.name) { setting in field(setting.label) { editor(setting) } }
             HStack {
@@ -131,7 +131,7 @@ struct WidgetEditSheet: View {
                 Button("Choose…") { if let path = FilePanel.file(for: field, current: text.wrappedValue) { text.wrappedValue = path } }.buttonStyle(.pilot)
             }
         case .password:
-            SecureField("Saved in the Keychain; type to replace", text: Binding(get: { passwords[field.name] ?? "" }, set: { passwords[field.name] = $0 }))
+            SecureField("Saved in the Keychain. Type to replace it", text: Binding(get: { passwords[field.name] ?? "" }, set: { passwords[field.name] = $0 }))
                 .pilotField().secureFieldTip()
             Text("Shared by every copy of this widget.").font(ink.ui(11)).foregroundStyle(ink.muted)
         case .note:
@@ -167,7 +167,7 @@ struct WidgetActionsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            WidgetPicksList(picks: $picks, choices: choices, empty: "No buttons yet.", missing: "not in Pilot now")
+            WidgetPicksList(picks: $picks, choices: choices, empty: "No buttons yet.", missing: "no longer in Pilot")
             // Its groups in the list's own order.
             let left = choices.filter { !picks.contains($0.id) }
             let groups = left.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -222,10 +222,10 @@ struct WidgetLauncherEditor: View {
         let taken = Set(picks), full = taken.count >= Widget.mostMenuPicks
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.vertical) {
-                WidgetPicksList(picks: $picks, choices: choices, empty: "No tiles yet.", missing: "not in Hyper+Space now")
+                WidgetPicksList(picks: $picks, choices: choices, empty: "No tiles yet.", missing: "no longer in Hyper+Space")
             }
             .frame(maxHeight: 150).fixedSize(horizontal: false, vertical: true)
-            TextField("Add a tile: search apps, actions, menus", text: $query).pilotField()
+            TextField("Search apps, actions and menus to add a tile", text: $query).pilotField()
                 .disabled(full)
             let found = Self.found(choices.filter { !taken.contains($0.id) }, query)
             ScrollView(.vertical) {

@@ -55,8 +55,8 @@ struct RecordingControlBar: View {
             Divider().overlay(Color.white.opacity(0.2)).frame(width: 26)
             button(recorder.phase == .paused ? "play.fill" : "pause.fill", recorder.phase == .paused ? "Resume" : "Pause",
                    enabled: recorder.phase == .recording || recorder.phase == .paused) { recorder.pauseOrResume() }
-            confirming(.restart, "arrow.counterclockwise", "Restart: drops this take and counts down again") { recorder.restart() }
-            confirming(.delete, "trash", "Delete: drops this take, nothing is saved") { recorder.discard() }
+            confirming(.restart, "arrow.counterclockwise", "Throw this recording away and start again after the countdown") { recorder.restart() }
+            confirming(.delete, "trash", "Throw this recording away. Nothing is saved") { recorder.discard() }
             if recorder.hasBubble {
                 button(recorder.cameraOn ? "video.fill" : "video.slash.fill", recorder.cameraOn ? "Camera off" : "Camera on") {
                     recorder.toggleCamera()

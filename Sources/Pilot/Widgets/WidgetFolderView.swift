@@ -347,7 +347,7 @@ struct WidgetFolderField: View {
         if field.name == WidgetFolder.favouritesName {
             let lines = WidgetFolder.Setting.lines(text)
             VStack(alignment: .leading, spacing: 4) {
-                if lines.isEmpty { Text("None yet: Places always show.").font(ink.ui(11.5)).foregroundStyle(ink.muted) }
+                if lines.isEmpty { Text("You have no favourites yet. Places always show.").font(ink.ui(11.5)).foregroundStyle(ink.muted) }
                 ForEach(lines.indices, id: \.self) { i in
                     HStack(spacing: 6) {
                         Image(systemName: "folder").foregroundStyle(ink.muted)

@@ -15,7 +15,7 @@ final class RecordingWriter: @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .nothingRecorded: "Nothing was recorded."
-            case .notWritten(let why): "The recording was not written: \(why)"
+            case .notWritten(let why): "Pilot could not save the recording. \(why)"
             }
         }
     }
@@ -60,7 +60,7 @@ final class RecordingWriter: @unchecked Sendable {
         self.inputs = inputs
         // A fragment every 2 s: a crash or a power cut leaves a file that plays up to its last fragment.
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
-        guard writer.startWriting() else { throw Problem.notWritten(writer.error?.localizedDescription ?? "the writer did not start") }
+        guard writer.startWriting() else { throw Problem.notWritten(writer.error?.localizedDescription ?? "Pilot could not open the video file.") }
     }
 
     /// H.264 at a quality the encoder holds frame by frame, CABAC, tagged BT.709 as ScreenCaptureKit's frames are. An
@@ -157,7 +157,7 @@ final class RecordingWriter: @unchecked Sendable {
         writer.endSession(atSourceTime: CMTime(seconds: end, preferredTimescale: 600))
         let writer = self.writer
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in writer.finishWriting { done.resume() } }
-        guard writer.status == .completed else { throw Problem.notWritten(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)") }
+        guard writer.status == .completed else { throw Problem.notWritten(writer.error?.localizedDescription ?? "The video file stopped with status \(writer.status.rawValue).") }
         return end
     }
 

@@ -126,7 +126,7 @@ final class VideoEditorModel {
             VideoEditor.log.notice("video editor: \(Int(natural.width))×\(Int(natural.height)), \(RecordingClock.label(duration), privacy: .public), \(pointer?.clicks.count ?? 0) clicks, \(self.edit.zooms.count) zooms")
             await loadPictures(duration: duration)
         } catch {
-            failed = "The recording could not be read: \(error.localizedDescription)"
+            failed = "Pilot could not read the recording. \(error.localizedDescription)"
             VideoEditor.log.error("video editor: \(String(describing: error), privacy: .public)")
         }
     }
@@ -231,7 +231,7 @@ final class VideoEditorModel {
     func play() {
         guard loaded, let item = player.currentItem else { return }
         let pieces = edit.pieces
-        guard let first = pieces.first, let last = pieces.last else { return hint("Nothing is kept: every part is cut") }
+        guard let first = pieces.first, let last = pieces.last else { return hint("There is nothing to play or export, because you cut every part") }
         guard let go = edit.playing(from: playhead >= last.end - 0.05 ? first.start : playhead) else { return }
         if go.time != playhead { show(go.time) }
         item.forwardPlaybackEndTime = CMTime(seconds: last.end, preferredTimescale: 600)
@@ -353,7 +353,7 @@ final class VideoEditorModel {
     /// S: the part under the playhead split there.
     func split() {
         var next = edit
-        guard next.split(at: playhead) else { return hint("Too close to a split to split again") }
+        guard next.split(at: playhead) else { return hint("This is too close to another split") }
         change { $0 = next }
     }
 
@@ -403,10 +403,10 @@ final class VideoEditorModel {
         guard !edit.zooms.contains(where: { t >= $0.start && t < $0.end }) else { return }
         let previous = edit.zooms.filter { $0.end <= t }.map(\.end).max() ?? 0
         let next = edit.zooms.filter { $0.start > t }.map(\.start).min() ?? edit.duration
-        guard next - previous >= ZoomSegment.shortest else { return hint("No room for a zoom here") }
+        guard next - previous >= ZoomSegment.shortest else { return hint("There is no space for a zoom here") }
         let start = max(previous, min(t, next - ZoomSegment.shortest))
         let end = min(next, start + 2)
-        guard end - start >= ZoomSegment.shortest else { return hint("No room for a zoom here") }
+        guard end - start >= ZoomSegment.shortest else { return hint("There is no space for a zoom here") }
         let zoom = ZoomSegment(start: start, end: end)
         change { $0.zooms = ($0.zooms + [zoom]).sorted { $0.start < $1.start } }
         selected = zoom.id
@@ -556,7 +556,7 @@ final class VideoEditorModel {
     /// Writes the edit beside the recording, off the main thread, its progress in the bar; Cancel or closing stops it.
     func export() {
         guard loaded, progress == nil, !cropping else { return }
-        guard edit.length > 0 else { return hint("Nothing is kept: every part is cut") }
+        guard edit.length > 0 else { return hint("There is nothing to play or export, because you cut every part") }
         pause()
         let target = VideoExport.destination(for: url, format: format)
         let asset = self.asset, edit = self.edit, pointer = self.pointer, format = self.format, size = self.exportSize, poster = self.poster

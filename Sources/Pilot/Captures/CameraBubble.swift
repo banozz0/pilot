@@ -286,7 +286,7 @@ final class CameraStage {
         let stage = CameraStage(look, store: store)
         guard await stage.start(on: screen) else {
             stage.close()
-            HUD.tip("No camera to show: plug one in, or pick No camera.")
+            HUD.tip("Pilot finds no camera. Plug one in, or pick No camera.")
             return nil
         }
         return stage

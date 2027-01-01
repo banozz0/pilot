@@ -926,7 +926,7 @@ final class EditorModel {
             let covered = document.marks(on: .capture).compactMap { if case .box(let r, _) = $0.kind { r.insetBy(dx: -1, dy: -1) } else { nil } }
             let fresh = found.filter { f in !covered.contains { $0.contains(f.rect) } }
             PilotCapture.log.notice("auto-redact: \(found.count, privacy: .public) found, \(fresh.count, privacy: .public) new")
-            guard !fresh.isEmpty else { return say(found.isEmpty ? "Nothing sensitive found" : "All covered already") }
+            guard !fresh.isEmpty else { return say(found.isEmpty ? "Nothing sensitive found" : "Everything sensitive is already covered") }
             document.add(fresh.map { .box($0.rect, erase: style(of: .box) == 1) }, colour: 0, size: size(of: .box))
             pick(.select)
             let kinds = Dictionary(grouping: fresh, by: \.kind)

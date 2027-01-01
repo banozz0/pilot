@@ -21,19 +21,19 @@ enum ReadyWidgets {
     private static let manifests: [String: String] = [
         thisMac: """
             {"id": "pilot-this-mac", "title": "This Mac", "icon": "💻", "version": "1.0",
-             "description": "CPU, memory, disk and battery, as Pilot reads them.",
+             "description": "Shows CPU, memory, disk and battery.",
              "draw": "blocks", "data": {"reading": ["cpu", "memory", "disk", "battery"]}, "size": {"width": 260, "height": 230}}
             """,
         clock: """
             {"id": "pilot-clock", "title": "Clock and calendar", "icon": "🕐", "version": "1.0",
-             "description": "The time and today's events, once Calendar access is given in the clock's popover.",
+             "description": "Shows the time and today's events. For the events, click the clock in the top bar and allow Calendar access.",
              "draw": "blocks", "data": {"reading": ["clock", "calendar"]}, "size": {"width": 260, "height": 220}}
             """,
         // A JSON widget with buttons (Q696, Q697): disk and memory, and Update and Clean, each its Hyper+Space step, which
         // asks before it runs.
         upkeep: """
             {"id": "pilot-upkeep", "title": "Mac upkeep", "icon": "🧹", "version": "1.0",
-             "description": "Disk and memory, with Update and Clean a click away: each opens its step in Hyper+Space, which asks before it runs.",
+             "description": "Shows disk and memory, with buttons for Update and Clean. Each one opens in Hyper+Space and asks before it runs.",
              "draw": "blocks", "data": {"reading": ["disk", "memory"]}, "size": {"width": 260, "height": 160},
              "buttons": [{"title": "Clean", "action": "apps.clean"}, {"title": "Update", "action": "apps.update"}]}
             """,
@@ -42,7 +42,7 @@ enum ReadyWidgets {
         // Launcher placed before keeps its picks.
         launcher: """
             {"id": "pilot-launcher", "title": "Launcher", "icon": "🚀", "version": "1.0",
-             "description": "Anything Hyper+Space lists a click away, as a grid of tiles: pick them in Edit widget.",
+             "description": "Shows a grid of tiles that open things from Hyper+Space with one click. You pick them in Edit widget.",
              "draw": "blocks", "size": {"width": 300, "height": 170},
              "settings": [{"name": "actions", "label": "Tiles", "type": "menu",
                            "default": ["action:apps.clean", "action:apps.update", "action:notes.toggle", "action:apps.install"]}]}
@@ -50,27 +50,27 @@ enum ReadyWidgets {
         // Pilot's notes, by title (a click opens one) or one in full, as its setting picks (WidgetNotes).
         notes: """
             {"id": "pilot-notes", "title": "Notes", "icon": "📒", "version": "1.0",
-             "description": "Your notes by title, a click opening one, or one note in full: pick in Edit widget.",
+             "description": "Shows a list of your notes, where a click opens one, or one whole note. You pick which in Edit widget.",
              "draw": "blocks", "data": {"notes": "note"}, "size": {"width": 280, "height": 260},
              "settings": [{"name": "note", "label": "Shows", "type": "note", "default": ""}]}
             """,
         // The repos folder's repos with work not committed or pushed (Q725), a click opening one (WidgetRepos).
         repos: """
             {"id": "pilot-repos", "title": "Repos", "icon": "🌿", "version": "1.0",
-             "description": "Your repos in the repos folder (~/code unless picked on Extras › Desktop widgets) with changes not committed or commits not pushed, read every 5 minutes; a click shows one in Finder.",
+             "description": "Shows your repos with changes you haven't committed or pushed, checked every 5 minutes. Click one to see it in Finder. It reads ~/code, or the folder you pick on Extras › Desktop widgets.",
              "draw": "blocks", "data": {"repos": true}, "size": {"width": 280, "height": 200}}
             """,
         // A GitHub user's contributions (P82), gh's signed-in user unless Edit widget names one (WidgetGitHub).
         github: """
             {"id": "pilot-github", "title": "GitHub", "icon": "🟩", "version": "1.0",
-             "description": "Your GitHub contributions over the last year, read by the GitHub CLI (gh) each hour while it shows; another user in Edit widget.",
+             "description": "Shows your GitHub contributions of the last year. The GitHub CLI (gh) reads them every hour while the widget shows. You can pick another user in Edit widget.",
              "draw": "blocks", "data": {"github": true}, "size": {"width": 540, "height": 190},
              "settings": [{"name": "user", "label": "GitHub user (empty: gh's)", "type": "text", "default": ""}]}
             """,
         // What the Mac plays, its cover and its controls (Q726, Q727; WidgetNowPlaying).
         nowPlaying: """
             {"id": "pilot-now-playing", "title": "Now playing", "icon": "🎵", "version": "1.0",
-             "description": "What your Mac plays, from any app or browser tab, with its cover, previous, play or pause and next.",
+             "description": "Shows what your Mac plays from any app or browser tab, with its cover and buttons for previous, play or pause, and next.",
              "draw": "blocks", "data": {"nowPlaying": true}, "size": {"width": 190, "height": 190}}
             """,
         folder: WidgetFolder.manifest,
@@ -78,7 +78,7 @@ enum ReadyWidgets {
         // its chart, several a list.
         markets: """
             {"id": "pilot-markets", "title": "Markets", "icon": "📈", "version": "1.0",
-             "description": "Prices of any coins, stocks, currencies and indices you pick, every minute while it shows, from the Markets extension: one draws its chart, several a list.",
+             "description": "Shows the prices of the coins, stocks, currencies and indices you pick, every minute while it shows. One gives a chart, and more give a list. It needs the Markets extension.",
              "draw": "blocks", "data": {"markets": "symbols"}, "size": {"width": 300, "height": 240},
              "settings": [{"name": "symbols", "label": "Symbols", "type": "text",
                            "default": ["pair:BITSTAMP:BTCUSD", "pair:BITSTAMP:ETHUSD", "stock:NASDAQ:NVDA", "stock:NASDAQ:AAPL", "pair:FX:EURUSD"]},
@@ -86,9 +86,9 @@ enum ReadyWidgets {
             """,
         note: """
             {"id": "pilot-note", "title": "Note", "icon": "📝", "version": "1.0",
-             "description": "A note on the desktop: its text is this widget's setting.",
+             "description": "Shows a note on your desktop. You write it in the widget's settings.",
              "draw": "blocks", "data": {"setting": "text"}, "size": {"width": 240, "height": 160},
-             "settings": [{"name": "text", "label": "Note", "type": "text", "default": "Write this note in its settings: right-click it and pick Edit widget."}]}
+             "settings": [{"name": "text", "label": "Note", "type": "text", "default": "To write this note, right-click it and pick Edit widget."}]}
             """,
     ]
 

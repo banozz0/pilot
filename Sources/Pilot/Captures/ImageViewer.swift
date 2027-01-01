@@ -369,7 +369,7 @@ final class ImageViewerModel {
             defer { busy = false }
             let read = await Task.detached(priority: .userInitiated) { ViewerImages.decode(url, longest: nil).map(Unchecked.init) }.value
             guard let read = read?.value, let lines = await CaptureText.read(read.image, scale: read.scale, with: reader) else {
-                return say("The text could not be read")
+                return say("Pilot could not read the text")
             }
             guard !lines.isEmpty else { return say("No text found") }
             pasteboard.clearContents()

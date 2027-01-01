@@ -15,7 +15,7 @@ enum WidgetFolder {
     /// Its widget.json, as Duplicate to edit writes it out.
     nonisolated static let manifest = """
         {"id": "pilot-folder", "title": "Folder", "icon": "📁", "version": "1.0",
-         "description": "A folder, read-only: go into its folders, open, drag out or Quick Look its files. Pick the folder and favourites in Edit widget.",
+         "description": "Shows a folder. You can go into its folders, and open its files, drag them out or see them in Quick Look. It is read-only. Pick the folder and favourites in Edit widget.",
          "draw": "blocks", "size": {"width": 660, "height": 340},
          "settings": [{"name": "folder", "label": "Folder", "type": "text", "default": "~/Downloads"},
                       {"name": "favourites", "label": "Favourites", "type": "text", "default": ""}]}
@@ -188,7 +188,7 @@ final class WidgetFolderModel {
     static func problem(_ error: any Error) -> String {
         let code = (error as NSError).code
         return code == NSFileReadNoPermissionError || code == NSFileReadUnknownError
-            ? "Pilot may not read this folder: give it Full Disk Access in System Settings › Privacy & Security."
+            ? "Pilot isn't allowed to read this folder. Give it Full Disk Access in System Settings › Privacy & Security."
             : code == NSFileReadNoSuchFileError ? "This folder is gone." : error.localizedDescription
     }
 

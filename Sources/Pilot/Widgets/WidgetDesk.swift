@@ -486,7 +486,7 @@ final class WidgetDesk: ScreenPausing {
         let store = store, id = placement.id, size = Widget.Size(width: placement.width, height: placement.height)
         // widget.json (up to 2 MB) is read off the main actor.
         let read = { @concurrent () async -> Widget? in store.widget(placement.widget) }
-        let unread = "No widget \(placement.widget) is installed, or its widget.json does not read: pilot widget check \(placement.widget) says why"
+        let unread = "The widget \(placement.widget) is not installed, or Pilot can't read its widget.json. Run pilot widget check \(placement.widget) to see why"
         return Task { [weak self] in
             guard let model = self?.models[id] else { return }
             var first = await read()
@@ -550,7 +550,7 @@ final class WidgetDesk: ScreenPausing {
                     switch run.answer {
                     case _ where !run.trust.runs: model.blocks = []; model.locked = current; self?.endPage(id)
                     case .blocks(let blocks): model.blocks = blocks; model.message = nil
-                    case .data(let data): if let page { self?.deliver(data, to: page, placement: id, widget: widget.id) } else { model.message = "It sent data, which only a page draws" }
+                    case .data(let data): if let page { self?.deliver(data, to: page, placement: id, widget: widget.id) } else { model.message = "It sent data, which only a widget with a page can show" }
                     // The tile shows what the program said; status keeps Pilot's reason only.
                     case .error(let reason, let said): model.message = [reason, said].compactMap { $0 }.joined(separator: ": "); why = reason
                     }
@@ -567,7 +567,7 @@ final class WidgetDesk: ScreenPausing {
                 while !Task.isCancelled {
                     await page.refresh()
                     if Task.isCancelled { return }
-                    let why = page.gone ? "No extension \(extID) with a page is installed" : page.problem
+                    let why = page.gone ? "The extension \(extID) is not installed, or has no page" : page.problem
                     (model.blocks, model.message) = (page.blocks ?? [], why)
                     self.lastAnswers[id] = (.now, "extension", why)
                     try? await Task.sleep(for: .seconds(max(page.every, Widget.fewestSeconds)))
@@ -614,7 +614,7 @@ final class WidgetDesk: ScreenPausing {
             case .none:
                 if page == nil {
                     model.message = widget.actionsField == nil && widget.menuField == nil ? widget.description
-                        : model.picked.isEmpty && model.tiles.isEmpty ? "Nothing picked yet: right-click it › Edit widget to pick its tiles." : nil
+                        : model.picked.isEmpty && model.tiles.isEmpty ? "There are no tiles yet. Right-click and pick Edit widget to add some." : nil
                 }
                 self?.idle.insert(id)
             }

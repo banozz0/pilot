@@ -80,7 +80,7 @@ struct CaptureGrabTests {
         let capture = PilotCapture(grabber: grabber, store: CaptureSettingsStore(defaults: defaults), defaults: defaults,
                                    tell: { lines.append($0); if let a = $1 { actions.append(a) } })
         capture.run(.area)
-        #expect(lines.last == "Captures need Screen Recording. Pilot captures only when you press a capture key.")
+        #expect(lines.last == "Pilot needs Screen Recording to capture your screen. It captures only when you press a capture key.")
         #expect(actions.last?.title == "Allow…")
         actions.last?.run()
         #expect(grabber.calls == ["allowed", "ask"])
@@ -165,7 +165,7 @@ struct CaptureGrabTests {
         capture.grabTimeout = .milliseconds(50)
         capture.run(.fullScreen)
         await Self.settle { !told.isEmpty }
-        #expect(told == ["The screen did not answer. Press again."])
+        #expect(told == ["The screen did not answer. Press the key again."])
         capture.run(.fullScreen)
         await Self.settle { grabber.calls.filter { $0 == "displays" }.count == 2 }
         #expect(grabber.calls.filter { $0 == "displays" }.count == 2)
@@ -179,7 +179,7 @@ struct CaptureGrabTests {
         capture.run(.area)
         await Self.settle { capture.overlay != nil }
         capture.overlay?.close(.area(Self.grab, CGRect(x: 10, y: 10, width: 80, height: 0)))
-        #expect(told == ["Nothing captured: the area had no width or no height."])
+        #expect(told == ["Nothing was captured, because the area is too small. Drag a bigger one."])
     }
 
     @Test("The window that closed before its capture is named in plain words")

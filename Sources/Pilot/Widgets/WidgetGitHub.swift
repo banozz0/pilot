@@ -56,7 +56,7 @@ enum WidgetGitHub {
     static func preview(_ model: WidgetTileModel, user: String) async {
         let file = cacheFile(user)
         let kept = await Task.detached(priority: .utility) { WidgetGitHub.kept(file) }.value
-        model.contributions = Shown(calendar: kept, note: kept == nil ? "Read by gh once placed" : nil)
+        model.contributions = Shown(calendar: kept, note: kept == nil ? "Shows when it is on the desktop" : nil)
     }
 
     /// `user`'s calendar, shared with a read under way.
@@ -93,7 +93,7 @@ enum WidgetGitHub {
         environment["GH_PROMPT_DISABLED"] = "1"; environment["GH_NO_UPDATE_NOTIFIER"] = "1"; environment["NO_COLOR"] = "1"
         do {
             let answer = try await ChildProcess.data(gh, GitHubContributions.arguments(user: user), environment: environment, timeout: timeout)
-            guard let calendar = GitHubContributions(answer: answer, read: Date()) else { return Shown(calendar: kept, problem: .failed("gh's answer was not a calendar")) }
+            guard let calendar = GitHubContributions(answer: answer, read: Date()) else { return Shown(calendar: kept, problem: .failed("gh did not send a calendar")) }
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? JSONEncoder().encode(calendar).write(to: file, options: .atomic)
             return Shown(calendar: calendar)

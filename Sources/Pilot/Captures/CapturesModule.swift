@@ -30,7 +30,7 @@ enum CapturesModule {
         add(&registry, "editVideo", "Edit video…", nil) { DispatchQueue.main.async { VideoEditor.pick() } }
         add(&registry, "toggleDesktopIcons", "Hide desktop icons in captures", nil) { DispatchQueue.main.async { toggleDesktopIcons() } }
         add(&registry, "restoreThumbnail", "Show the last thumbnail again", nil) {
-            DispatchQueue.main.async { if !CaptureThumbnails.restore() { HUD.tip("No thumbnail to show again yet.") } }
+            DispatchQueue.main.async { if !CaptureThumbnails.restore() { HUD.tip("There is no thumbnail to show again yet.") } }
         }
         capture(&registry, "repeatArea", "Capture the last area again", Key("s", .alt), .repeatArea)
         capture(&registry, "scrollingUp", "Capture scrolling, upward", nil, .scrollUp)
@@ -71,7 +71,7 @@ enum CapturesModule {
     static func toggleDesktopIcons() {
         let store = CaptureSettingsStore.shared
         store.settings.hideDesktopIcons.toggle()
-        HUD.tip(store.settings.hideDesktopIcons ? "Desktop icons are left out of captures and recordings." : "Desktop icons are in captures again.")
+        HUD.tip(store.settings.hideDesktopIcons ? "Your captures and recordings now leave out the desktop icons." : "Your captures show the desktop icons again.")
     }
 
     /// Whether a file the menu lists is one of Pilot's captures, which Return opens in the editor (CP10).
@@ -83,7 +83,7 @@ enum CapturesModule {
 
     /// Opens a capture file in the editor, its scale from its DPI; Done writes back over it.
     static func edit(_ path: String) {
-        Task { @MainActor in if await !open(URL(filePath: path)) { HUD.tip("That capture could not be opened.") } }
+        Task { @MainActor in if await !open(URL(filePath: path)) { HUD.tip("Pilot could not open that capture.") } }
     }
 
     /// A capture file in the editor, read off the main thread; false when it could not be read.
@@ -109,7 +109,7 @@ enum CapturesModule {
     /// thumbnail on screen, else the newest capture in the captures folder.
     static func editLast() {
         Task { @MainActor in
-            if await !editLast(in: CaptureSettingsStore.shared.folder(.capture)) { HUD.tip("No capture to edit yet.") }
+            if await !editLast(in: CaptureSettingsStore.shared.folder(.capture)) { HUD.tip("There is no capture to edit yet.") }
         }
     }
 
@@ -125,7 +125,7 @@ enum CapturesModule {
         let folder = CaptureSettingsStore.shared.folder(.capture)
         Task { @MainActor in
             let newest = await Task.detached { Pins.newest(in: folder).map(Unchecked.init) }.value
-            guard let (image, scale) = newest?.value else { return HUD.tip("No capture to pin yet.") }
+            guard let (image, scale) = newest?.value else { return HUD.tip("There is no capture to pin yet.") }
             Pins.pin(image, scale: scale)
         }
     }

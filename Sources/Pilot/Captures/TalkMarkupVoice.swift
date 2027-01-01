@@ -82,11 +82,11 @@ final class TalkMarkupVoice: ScreenPausing {
             }
             switch status {
             case 3: off(MicrophoneGrant.offTip, MicrophoneGrant.open)
-            case 5: off("macOS has no English speech on this Mac, so Pilot cannot listen for “Hey Pilot, mark up”.")
+            case 5: off("macOS has no English speech recognition on this Mac, so Pilot can't listen for “Hey Pilot, mark up”.")
             case 4: again = CoreAudioSystem().watch([]) { [weak self] devices in if devices, MicrophoneGrant.hasInput() { self?.retry() } }
             default:
                 failures += status == 0 ? 0 : 1
-                if failures == 5 { failures = 0; return off("Pilot cannot listen for “Hey Pilot, mark up” now, so Start by voice is off.") }
+                if failures == 5 { failures = 0; return off("Pilot can't listen for “Hey Pilot, mark up” right now, so it turned Start by voice off.") }
                 // The microphone changed or went: once more.
                 again = Watch.after(status == 0 ? 2 : 30) { [weak self] in self?.retry() }
             }

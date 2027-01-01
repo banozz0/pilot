@@ -38,10 +38,10 @@ struct TalkMarkupPaste {
         } catch { TalkMarkup.log.error("talk and mark up: not copied: \(error.localizedDescription, privacy: .public)") }
         let kept = keep(MarkedClip.item(words: words, pictures: pictures))
         if ScreenEvents.isLocked() || ScreenEvents.isAsleep() { return tell("Your screen was off, so nothing was pasted.", kept) }
-        if IsSecureEventInputEnabled() { return tell("A password field has the keyboard, so nothing was pasted.", kept) }
-        guard let target, Place.now == target else { return tell("You moved somewhere else, so nothing was pasted.", kept) }
+        if IsSecureEventInputEnabled() { return tell("You're in a password field, so nothing was pasted.", kept) }
+        guard let target, Place.now == target else { return tell("You went to another place, so nothing was pasted.", kept) }
         let files = { (try? TerminalPaste.files(MarkedClip.pastes(words: words, pictures: pictures, terminal: true))) ?? [] }
-        let unwritten = "The pictures could not be written for the terminal, so nothing was pasted."
+        let unwritten = "Pilot could not save the pictures for the terminal, so nothing was pasted."
         let steps = MarkedClip.pastes(words: words, pictures: pictures, terminal: false)
         switch target {
         case .drop:
@@ -50,7 +50,7 @@ struct TalkMarkupPaste {
             for step in files { TerminalDrop.shared.surface?.paste(step.text) }
             return
         case .own(let text):
-            guard text.isEditable else { return tell("There is no text box to paste into.", kept) }
+            guard text.isEditable else { return tell("There is no text field to paste into.", kept) }
             return paste(steps, kept, while: { Place.now == target })
         case .app: break
         }
@@ -58,7 +58,7 @@ struct TalkMarkupPaste {
         let bundle = front.bundleIdentifier, pid = front.processIdentifier
         let field = await SelectionEdit.offMain { Self.field(bundle, pid) }
         let still: @MainActor () -> Bool = { !IsSecureEventInputEnabled() && Place.now == target }
-        guard field != .none, still() else { return tell("There is no text box to paste into.", kept) }
+        guard field != .none, still() else { return tell("There is no text field to paste into.", kept) }
         let pastes = field == .files ? files() : steps
         guard !pastes.isEmpty else { return tell(unwritten, kept) }
         paste(pastes, kept, while: still)
@@ -72,7 +72,7 @@ struct TalkMarkupPaste {
             if moved { return }
             if still() { return Post.key(KeyCode.v, .cmd) }
             moved = true
-            tell("You moved somewhere else, so only a part was pasted.", kept)
+            tell("You went to another place, so only a part was pasted.", kept)
         } }).run(pastes)
     }
 

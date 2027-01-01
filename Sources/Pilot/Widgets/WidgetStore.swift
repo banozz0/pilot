@@ -241,7 +241,7 @@ struct WidgetStore: Sendable {
         guard !saved.isEmpty || passwords != 0 else { return nil }
         // Counts, not names, so the line stays within the questions' budget (Widget.longestCommand).
         let counted = passwords.map { "\($0) password\($0 == 1 ? "" : "s")" } ?? "passwords unknown"
-        return "Saved under \(widget.id) from before, which it can read once trusted: \(saved.count) setting\(saved.count == 1 ? "" : "s"), \(counted)"
+        return "Once trusted, it can read what was saved under \(widget.id) before: \(saved.count) setting\(saved.count == 1 ? "" : "s"), \(counted)"
     }
 
     /// The Keychain service a widget's passwords are saved under; written and counted by this one name.

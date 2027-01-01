@@ -329,8 +329,8 @@ private struct MarketsOne: View {
         } else if !board.loaded.contains(symbol.key) {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            Text(board.errors[symbol.key] == nil && figures.quote != nil && board.range == .day ? "Its line fills in as prices are read."
-                 : "No line for \(board.range.rawValue): no free source keeps its history.")
+            Text(board.errors[symbol.key] == nil && figures.quote != nil && board.range == .day ? "The line grows as new prices come in."
+                 : "There is no line for \(board.range.rawValue), because no free source keeps its history.")
                 .font(kit.mono(10)).foregroundStyle(kit.text3).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .multilineTextAlignment(.center)
         }
@@ -465,8 +465,8 @@ struct WidgetMarketsEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.vertical) { WidgetPicksList(picks: keys, choices: titles, empty: "No symbols yet.", missing: "") }
                 .frame(maxHeight: 150).fixedSize(horizontal: false, vertical: true)
-            Text("One symbol draws its chart. Two or more draw a list.").font(ink.ui(11)).foregroundStyle(ink.muted)
-            TextField("Add a symbol: BTC, AAPL, EURUSD, SPX", text: $query).pilotField().disabled(full)
+            Text("One symbol gives a chart. Two or more give a list.").font(ink.ui(11)).foregroundStyle(ink.muted)
+            TextField("Add a symbol, such as BTC, AAPL, EURUSD or SPX", text: $query).pilotField().disabled(full)
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 2) {

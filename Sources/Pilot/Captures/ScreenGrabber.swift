@@ -51,8 +51,8 @@ enum GrabError: Error, LocalizedError {
 /// off, with where to allow it, or granted since Pilot opened, which macOS applies only once Pilot reopens (Sven, Build 71).
 @MainActor
 enum ScreenRecordingLine {
-    static let off = "Screen Recording is off for Pilot. Allow it in Privacy & Security, then press again."
-    static let reopen = "Quit and reopen Pilot to finish allowing Screen Recording."
+    static let off = "Screen Recording is off for Pilot. Allow it in Privacy & Security, then press the key again."
+    static let reopen = "Quit and reopen Pilot. Screen Recording works after that."
 
     /// The line and its button for a press that found no grant (`granted` false) or a stream macOS refused anyway.
     static func tell(granted: Bool) -> (String, HUD.TipAction) {

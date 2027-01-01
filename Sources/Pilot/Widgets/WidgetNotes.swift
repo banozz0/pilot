@@ -29,13 +29,13 @@ enum WidgetNotes {
         func open(_ note: Note, _ title: String) -> Extension.Item.Action { .init(kind: .pilot(openPrefix + note.id), title: title) }
         if !picked.isEmpty {
             guard let note = notes.first(where: { $0.id == picked }) else {
-                return ([.note(.init(text: "That note is gone: pick another in Edit widget."))], [])
+                return ([.note(.init(text: "That note is gone. Pick another one in Edit widget."))], [])
             }
             let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
             return ([.markdown(text.isEmpty ? "*Empty*" : text), .buttons([open(note, "Open")])], [note.id])
         }
         let shown = notes.prefix(most)
-        guard !shown.isEmpty else { return ([.note(.init(text: "No notes yet: Hyper+Shift+N writes one."))], []) }
+        guard !shown.isEmpty else { return ([.note(.init(text: "You have no notes yet. Press Hyper+Shift+N to write one."))], []) }
         let rows = shown.map { note in
             Extension.Item(id: note.id, title: note.title, subtitle: NotesText.stamp(note.edited, clock: false),
                            icon: note.pinned ? "📌" : nil, actions: [open(note, "Open \(note.title)")])

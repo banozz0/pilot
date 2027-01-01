@@ -246,7 +246,7 @@ final class PlanCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         guard let instruction = request.videoCompositionInstruction as? PlanInstruction,
               let source = request.sourceFrame(byTrackID: instruction.track),
               let out = request.renderContext.newPixelBuffer() else {
-            return request.finish(with: VideoExport.Problem.notWritten("a frame was missing"))
+            return request.finish(with: VideoExport.Problem.notWritten("A frame was missing."))
         }
         let image = instruction.plan.frame(CIImage(cvPixelBuffer: source), at: request.compositionTime.seconds)
         let size = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(out), height: CVPixelBufferGetHeight(out))
@@ -265,7 +265,7 @@ enum VideoExport {
         var errorDescription: String? {
             switch self {
             case .noVideo: "The recording has no picture."
-            case .notWritten(let why): "The export was not written: \(why)"
+            case .notWritten(let why): "Pilot could not save the export. \(why)"
             }
         }
     }
@@ -274,7 +274,7 @@ enum VideoExport {
     static func run(_ asset: AVAsset, edit: VideoEdit, pointer: CursorTrack?, picture: CGImage?, format: VideoFormat, size: VideoSize,
                     to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         do {
-            guard edit.length > 0 else { throw Problem.notWritten("every part is cut") }
+            guard edit.length > 0 else { throw Problem.notWritten("You cut every part.") }
             let (composition, source) = try await trimmed(asset, edit: edit)
             let full = VideoLayout(source: source, edit: edit).canvas
             // The theme's halo colours, read only when a ring will draw.
@@ -327,7 +327,7 @@ enum VideoExport {
     private static func movie(_ composition: AVComposition, plan: VideoPlan, context: CIContext, hevc: Bool, to url: URL,
                               progress: @escaping @Sendable (Double) -> Void) async throws {
         let preset = hevc ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
-        guard let session = AVAssetExportSession(asset: composition, presetName: preset) else { throw Problem.notWritten("no exporter for \(preset)") }
+        guard let session = AVAssetExportSession(asset: composition, presetName: preset) else { throw Problem.notWritten("This Mac can't export in \(preset).") }
         session.videoComposition = try await VideoPlan.composition(plan, over: composition, context: context)
         session.audioTimePitchAlgorithm = .spectral
         session.shouldOptimizeForNetworkUse = true
@@ -352,15 +352,15 @@ enum VideoExport {
                                                          videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         output.videoComposition = try await VideoPlan.composition(plan, over: composition, context: context, fps: fps)
         output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw Problem.notWritten("the frames could not be read") }
+        guard reader.canAdd(output) else { throw Problem.notWritten("Pilot could not read the frames.") }
         reader.add(output)
         let frames = max(1, Int((length * Double(fps)).rounded(.up)))
         guard let file = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frames, nil) else {
-            throw Problem.notWritten("the GIF could not be made")
+            throw Problem.notWritten("Pilot could not make the GIF.")
         }
         CGImageDestinationSetProperties(file, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
         let delay = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1.0 / Double(fps), kCGImagePropertyGIFUnclampedDelayTime: 1.0 / Double(fps)]] as CFDictionary
-        guard reader.startReading() else { throw Problem.notWritten(reader.error?.localizedDescription ?? "the frames could not be read") }
+        guard reader.startReading() else { throw Problem.notWritten(reader.error?.localizedDescription ?? "Pilot could not read the frames.") }
         var written = 0
         while let sample = output.copyNextSampleBuffer() {
             if Task.isCancelled {
@@ -374,8 +374,8 @@ enum VideoExport {
             written += 1
             progress(min(0.99, sample.presentationTimeStamp.seconds / max(length, 0.01)))
         }
-        guard reader.status == .completed, written > 0 else { throw Problem.notWritten(reader.error?.localizedDescription ?? "no frames were read") }
-        guard CGImageDestinationFinalize(file) else { throw Problem.notWritten("the GIF could not be finished") }
+        guard reader.status == .completed, written > 0 else { throw Problem.notWritten(reader.error?.localizedDescription ?? "Pilot could not read any frames.") }
+        guard CGImageDestinationFinalize(file) else { throw Problem.notWritten("Pilot could not finish the GIF.") }
         progress(1)
     }
 

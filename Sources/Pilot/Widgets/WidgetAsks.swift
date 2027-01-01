@@ -42,24 +42,24 @@ enum WidgetAsks {
     /// `picks`: the buttons a placement will start with (`pilot add widgets --values`), named instead of the default.
     static func asking(_ widget: Widget, picks: [String]? = nil) -> Asking {
         var asking = Asking()
-        if widget.draw == .html { asking.lines.append("Loads its page (\(Widget.entryName)), which may reach any website") }
+        if widget.draw == .html { asking.lines.append("Loads its page (\(Widget.entryName)), which can reach any website") }
         // The sites it says it uses are shown, not enforced (Q680); hosts are checked to be plain addresses.
         asking.lines.append(widget.hosts.isEmpty ? "Sites it lists: none" : "Sites it lists: \(widget.hosts.joined(separator: ", "))")
         if case .reading(let readings) = widget.data { asking.lines.append("Readings: \(readings.map(\.rawValue).joined(separator: ", "))") }
         if case .extensionPage(let id) = widget.data {
-            asking.lines.append("Shows extension \(id)'s page; its buttons do what they do on that page")
+            asking.lines.append("Shows the page of extension \(id), with buttons that work as on that page")
         }
-        if case .notes = widget.data { asking.lines.append("Shows your notes, as Pilot draws them; a click opens one in the notes panel") }
-        if widget.data == .repos { asking.lines.append("Shows your repos in ~/code with work not committed or pushed, as Pilot reads them; a click opens one") }
-        if widget.data == .nowPlaying { asking.lines.append("Shows what is playing with its cover; its buttons play or pause, skip and go back") }
+        if case .notes = widget.data { asking.lines.append("Shows your notes. A click opens one in the notes panel") }
+        if widget.data == .repos { asking.lines.append("Shows the repos in your repos folder with work not committed or pushed. A click opens one") }
+        if widget.data == .nowPlaying { asking.lines.append("Shows what is playing and its cover, with buttons to play or pause, skip and go back") }
         if !widget.buttons.isEmpty { asking.lines.append(Widget.buttonsLine(widget.buttons)) }
         // Its list or its actions setting, never both (Widget.init), so the question has one buttons line either way.
         if let field = widget.actionsField { asking.lines.append(Widget.picksLine(picks ?? Widget.picks(field.initial))) }
         if let command = command(widget) {
             let every = if case .command(_, let every) = widget.data { Widget.every(every) } else { Widget.fewestSeconds }
-            let program = command.missing ? "; its program is not an executable file in the widget's folder or on its PATH"
-                : command.outside ? "; its program is outside the widget's folder" : ""
-            asking.header = "Runs, as you, every \(every) s while it shows\(program), these \(command.words.count) words, each a row from №:"
+            let program = command.missing ? " (Pilot finds no program to run in the widget's folder or on its PATH)"
+                : command.outside ? " (its program is outside the widget's folder)" : ""
+            asking.header = "Runs as you every \(every) s while it shows\(program). Its \(command.words.count) words, each on a row from №:"
             asking.words = command.words
         }
         return asking
