@@ -315,7 +315,7 @@ struct SetupImport {
         for (unit, files) in units.sorted(by: { $0.key < $1.key }) {
             guard !files.allSatisfy({ here[.file(.support, $0.path)]?.identity == $0.value.identity }) else { continue }
             let places = files.map { SetupPlace.file(.support, SetupStore.waiting($0.path, runs: $0.value.executable)) }
-            guard places.allSatisfy({ (($0.path?.path ?? "") as NSString).lastPathComponent.utf8.count <= 255 }) else { plan.left.append("\(unit): the name of a file in it is too long"); continue }
+            guard places.allSatisfy({ SetupPlace.isPlain($0.path?.path ?? "") }) else { plan.left.append("\(unit): the name of a file in it is too long"); continue }
             if !unit.hasPrefix("Scripts/"), !clear(SetupStore.offFolder + unit + "/", for: places) { continue }
             // A script that waits is one file: with its mark gone or come, the other name of it goes.
             if unit.hasPrefix("Scripts/") { gone.formUnion(files.compactMap { self.places[SetupPlace.file(.support, SetupStore.waiting($0.path, runs: !$0.value.executable)).folded] }) }
@@ -367,6 +367,11 @@ struct SetupImport {
             if file.path == "pins.json" { continue }
             if file.path == ".style.json" { set(place, file.value, .notes); continue }
             var value = file.value
+            // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
+            if file.root == .canvases, let json = (try? value.data()).flatMap({ try? SetupJSON.read($0) }), !store.marks.fits(json, inside: "", most: 1e10) {
+                plan.left.append("\(file.path): has a number in it that Pilot does not take")
+                continue
+            }
             let moved = renamed[file.root] ?? [:]
             if !moved.isEmpty { value = try relinked(value, moved, canvas: file.root == .canvases) }
             if file.root == .notes, file.path == NoteStore.scratch {

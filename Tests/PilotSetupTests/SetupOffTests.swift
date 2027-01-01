@@ -198,4 +198,17 @@ import PilotCore
         #expect(bert.text("elsewhere/mine.sh") == "mine")
         #expect(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path(percentEncoded: false)) == ["mine.sh"])
     }
+
+    /// Scripts in a folder of their own wait, are listed and are turned on under that folder's name.
+    @Test func aFolderOfScriptsIsListedToo() throws {
+        anna.write("support/Scripts/lib/common.sh", "echo common")
+        anna.write("support/Scripts/lib.off/more.sh", "echo more", executable: true)
+        try anna.save(to: file)
+        let result = try open(bert)
+        #expect(try bert.store.waitingOff().map(\.name).filter { $0.hasPrefix("Scripts/") } == ["Scripts/anna.sh", "Scripts/lib", "Scripts/lib.off"])
+        #expect(Set(result.after.off.filter { $0.hasPrefix("Scripts/") }) == ["Scripts/anna.sh", "Scripts/lib", "Scripts/lib.off"])
+        bert.clock += 60
+        try bert.apply.ready(on: ["Scripts/lib"], pilot: "1.2")
+        #expect(bert.apply.run()?.end == .done && bert.text("support/Scripts/lib/common.sh") == "echo common" && bert.text("support/Scripts/anna.sh") == nil)
+    }
 }

@@ -45,13 +45,19 @@ final class MadeUpMac {
 
     /// The roots the person picked.
     var picked: Set<SetupRoot> = []
-    lazy var store = SetupStore(settings: through ?? settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
-                                picked: picked,
-                                now: { [unowned self] in clock },
-                                trash: { [trash] url in
-                                    try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-                                    try FileManager.default.moveItem(at: url, to: trash.appending(path: url.lastPathComponent))
-                                })
+    /// A link that stands where Pilot looks for the notes folder.
+    var notesLink: URL?
+    lazy var store = opened()
+    /// The store as a start of Pilot finds it.
+    func opened() -> SetupStore {
+        SetupStore(settings: through ?? settings, support: support, notes: notesLink ?? notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
+                   picked: picked,
+                   now: { [unowned self] in clock },
+                   trash: { [trash] url in
+                       try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+                       try FileManager.default.moveItem(at: url, to: trash.appending(path: url.lastPathComponent))
+                   })
+    }
     lazy var apply = SetupApply(store, hasApp: { $0 == "com.apple.Safari" })
 
     init(_ name: String, filled: Bool = true) {

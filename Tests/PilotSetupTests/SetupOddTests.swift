@@ -157,6 +157,16 @@ import PilotCore
         #expect(row.fields["values"]?.fields["city"]?.string == "anna")
     }
 
+    /// A canvas whose marks are numbered or placed past what Pilot counts with is not taken.
+    @Test func aCanvasWithSuchANumberIsNotTaken() throws {
+        for odd in ["\"id\":\(Int.max)", #""at":[1e308,-1e308]"#] {
+            let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+            from.write("canvases/Odd.pilotcanvas", #"{"id":"44444444-4444-4444-8444-444444444445","marks":[{\#(odd)}]}"#)
+            let result = try open(from, to)
+            #expect(to.text("canvases/Odd.pilotcanvas") == nil && result.left.contains { $0.hasPrefix("Odd.pilotcanvas: ") }, "\(result.left)")
+        }
+    }
+
     /// Captures go where the person on this Mac said, unless the file names a folder in the home folder.
     @Test func capturesAreNotSavedJustAnywhere() throws {
         for (theirs, ends) in [("/Volumes/Stick/Shots", "/Users/bert/Mine"), ("/Users/Shared/Shots", "/Users/bert/Mine"), ("/Users/anna/../x", "/Users/bert/Mine"), ("/Users/anna/Shots", "/Users/bert/Shots")] {

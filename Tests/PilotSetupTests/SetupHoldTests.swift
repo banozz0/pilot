@@ -13,7 +13,17 @@ import PilotCore
         try anna.save(to: file)
     }
 
-    private func next(_ mac: MadeUpMac) -> SetupApply { SetupApply(mac.store, hasApp: { _ in true }) }
+    private func next(_ mac: MadeUpMac) -> SetupApply { SetupApply(mac.opened(), hasApp: { _ in true }) }
+
+    /// Whose folder it is: one the person picked, a link to it, or Pilot's own.
+    enum Whose: CaseIterable { case picked, linked, own }
+    private func put(_ mac: MadeUpMac, _ whose: Whose) throws {
+        if whose == .picked { mac.picked = [.notes] }
+        guard whose == .linked else { return }
+        let link = mac.root.appending(path: "Linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: mac.notes)
+        mac.notesLink = link
+    }
 
     enum Way: CaseIterable { case `in`, inAndUndone, on, onAndUndone, back, backAndUndone }
 
@@ -59,8 +69,8 @@ import PilotCore
     }
 
     /// A drive that is out at the next start: nothing is counted, lost or made, and the change goes on once it is back.
-    @Test(arguments: [false, true]) func aDriveThatIsOutIsWaitedFor(_ undoing: Bool) throws {
-        bert.picked = [.notes]
+    @Test(arguments: [false, true], Whose.allCases) func aDriveThatIsOutIsWaitedFor(_ undoing: Bool, _ whose: Whose) throws {
+        try put(bert, whose)
         let before = bert.state(), whole = bert.twin()
         try whole.apply.ready(file, kinds: Self.all, pilot: "1.2")
         #expect(whole.apply.run()?.end == .done)
@@ -83,6 +93,37 @@ import PilotCore
         try FileManager.default.moveItem(at: out, to: bert.notes)
         #expect(next(bert).run()?.end == (undoing ? .unchanged : .done) && !next(bert).isWaiting)
         #expect(MadeUpMac.differs(undoing ? before : whole.state(), bert.state()).filter { undoing || !$0.hasPrefix("notes/") && !$0.hasPrefix("support/") && !$0.hasPrefix("canvases/") } == [])
+    }
+
+    /// The drive goes out while the change is made, or while it goes back: nothing on it is called back before it is.
+    @Test(arguments: [(false, 1), (false, 2), (false, 4), (true, 1), (true, 2), (true, 4)], Whose.allCases)
+    func aDriveThatGoesOutMeanwhile(_ stop: (undoing: Bool, at: Int), _ whose: Whose) throws {
+        let (undoing, at) = stop
+        try put(bert, whose)
+        let before = bert.state(), out = bert.root.appending(path: "drive"), notes = bert.notes
+        try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
+        var seen = 0
+        bert.apply.halt = { step in
+            if step.hasPrefix(undoing ? "undo file:notes/" : "take file:notes/") { seen += 1; if seen == at { try FileManager.default.moveItem(at: notes, to: out) } }
+            if undoing, step == "taken" { throw SetupError("made up") }
+        }
+        let held = try #require(bert.apply.run())
+        #expect(held.end == .partly && held.why?.contains("Connect it") == true && next(bert).isWaiting, "\(held)")
+        #expect(!FileManager.default.fileExists(atPath: notes.path(percentEncoded: false)))
+        try FileManager.default.moveItem(at: out, to: notes)
+        #expect(next(bert).run()?.end == .unchanged && !next(bert).isWaiting)
+        #expect(MadeUpMac.differs(before, bert.state()) == [])
+    }
+
+    /// Nothing goes back without the kept copy: Pilot names it, and does not ask for room.
+    @Test func aCopyThatIsGoneIsNamed() throws {
+        let change = try bert.apply.ready(file, kinds: Self.all, pilot: "1.2"), copy = bert.store.setups.appending(path: change.kept)
+        bert.apply.halt = { if $0 == "taken" { try FileManager.default.removeItem(at: copy); throw SetupHalt() } }
+        _ = bert.apply.run()
+        let later = next(bert)
+        later.halt = { if $0 == "taken" { throw SetupError("made up") } }
+        let result = try #require(later.run())
+        #expect(result.end == .partly && result.why?.contains(change.kept) == true && result.why?.contains("Make room") == false && next(bert).isWaiting, "\(result)")
     }
 
     /// Another folder was picked in between: it is not touched, what it is about is named, and the rest goes back.

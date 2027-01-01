@@ -76,8 +76,9 @@ public final class SetupStore {
     public let macName: String
     /// A folder that left: to the Trash, or a test's own.
     let trash: (URL) throws -> Void
-    /// The roots a person picked: one that is not there is a drive that is out, never an empty folder.
-    let picked: Set<SetupRoot>
+    /// The roots that have to be there: a person picked it, or it stood when the change under way began. One that is not there
+    /// is a drive that is out, never an empty folder.
+    var awaited: Set<SetupRoot>
     let now: () -> Date
 
     public init(settings: any SetupSettings, support: URL, notes: URL, canvases: URL, marks: SetupMarks, home: String, macName: String,
@@ -90,7 +91,7 @@ public final class SetupStore {
         self.marks = marks
         self.home = home.hasSuffix("/") ? String(home.dropLast()) : home
         self.macName = macName
-        self.picked = picked
+        awaited = picked
         self.now = now
         self.trash = trash
     }
@@ -238,7 +239,7 @@ public final class SetupStore {
             }
         }
         guard let names = try Self.names(in: roots[root]!) else {
-            if picked.contains(root) {
+            if isOut(root) {
                 snapshot.missing.insert(root)
                 snapshot.leave("Your \(root.rawValue) folder", .missing, "file:\(root.rawValue)")
             }
@@ -293,12 +294,25 @@ public final class SetupStore {
         switch place {
         case .setting(let key): return try settings.value(key).map(SetupValue.setting)
         case .file(let root, let path):
-            guard try reachable(root, path) == .file else { return nil }
+            guard try reachable(root, path) == .file else { return try nothing(in: root) }
             return try .file(url(root, path))
         case .field(let root, let path, let name):
-            guard try reachable(root, path) == .file, let value = try SetupJSON.read(Data(contentsOf: url(root, path))).fields[name] else { return nil }
-            return .bytes(try SetupJSON.line(value))
+            guard try reachable(root, path) == .file else { return try nothing(in: root) }
+            return try SetupJSON.read(Data(contentsOf: url(root, path))).fields[name].map { .bytes(try SetupJSON.line($0)) }
         }
+    }
+
+    /// A root whose drive is out, also when a link to it is all that is left here. Nothing is known of what is in it.
+    func isOut(_ root: SetupRoot) -> Bool {
+        var facts = stat()
+        let path = roots[root]!.path(percentEncoded: false), at = path.hasSuffix("/") ? String(path.dropLast()) : path
+        return stat(at, &facts) != 0 && (awaited.contains(root) || lstat(at, &facts) == 0)
+    }
+
+    /// Nothing at a place, looked at after the place itself: a drive that went out in between took the file with it.
+    private func nothing(in root: SetupRoot) throws -> SetupValue? {
+        if isOut(root) { throw SetupError("your \(root.rawValue) folder is not there.") }
+        return nil
     }
 
     /// Whether a folder in a root is a plain one, or is not there yet.
