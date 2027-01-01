@@ -218,9 +218,7 @@ private struct PagePart: View {
                     HeldSearch(model: model) { InstrumentBindsList(seed: $0, picked: .allActions) { model.go($0) } }
                 } else {
                     HeldSearch(model: model) {
-                        if DrawnBinds.isOn { DrawnBindsPage(search: $0, startOnPlain: section == .plainCombos, model: model) }
-                        else { BindsKeyboardPage(search: $0, startOnPlain: section == .plainCombos, editBind: model.editBind, tookEdit: { model.editBind = nil }) { model.go($0) }
-                            .equatable() }
+                        DrawnBindsPage(search: $0, startOnPlain: section == .plainCombos, model: model)
                     }
                 }
             }

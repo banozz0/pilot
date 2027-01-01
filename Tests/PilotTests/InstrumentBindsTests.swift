@@ -155,22 +155,6 @@ struct InstrumentBindsTests {
         #expect(InstrumentBindsPage.pin(columnTop: -400, column: 600, inspector: 640, inset: 20) == 0)
     }
 
-    @Test("A double-click opens what Return opens (Bind editor T3): a bound key's bind, a free key a new bind on it with the tab's sublayer, a free Plain key a new bind with no keys preset")
-    func opens() throws {
-        var opened: [BindEditing] = []
-        let acts = BindsKeyboardPage.Acts(pick: { _ in }, show: { _, _ in }, edit: { opened.append($0) }, clear: { _ in }, reset: { _ in },
-                                          switchTo: { _ in }, resetAll: {}, go: { _ in })
-        let t = try #require(KeyNames.code(for: "T")), b = try #require(KeyNames.code(for: "B"))
-        let bound: [Int64: [String]] = [b: ["apps.zen"]]
-        acts.open(b, bound: bound, layer: .hyper)
-        acts.open(t, bound: bound, layer: .hyper)
-        acts.open(t, bound: bound, layer: .shift)
-        acts.open(t, bound: bound, layer: .plain)
-        let hyper = try #require(BindsKeyboard.Layer.hyper.sublayer), shift = try #require(BindsKeyboard.Layer.shift.sublayer)
-        #expect(opened == [.init(action: "apps.zen"), .init(action: nil, startKey: Key(keyCode: t, modifiers: hyper.modifiers)),
-                           .init(action: nil, startKey: Key(keyCode: t, modifiers: shift.modifiers)), .init(action: nil)])
-    }
-
     @Test("One click on a key picks it at once and opens nothing; a double-click picks it and opens it at the speed set in macOS, real mouse events in a window never shown")
     func doubleClick() throws {
         var picks = 0, opens = 0
@@ -214,5 +198,37 @@ struct InstrumentBindsTests {
         try click(2)
         PanelTestSupport.pump(0.2)
         #expect(opens == 1 && picks == 3)
+    }
+}
+
+extension SharedLook {
+    @MainActor
+    @Suite("Drawn Binds")
+    struct DrawnBindsTests {
+        @Test("A double-click opens what Return opens (Bind editor T3): a bound key's bind, a free key a new bind on it with the tab's sublayer, a free Plain key a new bind with no keys preset")
+        func opens() throws {
+            let engine = try HomeRenders.engine(), state = DrawnBindsState(.hyper), look = Look.shared
+            let view = DrawnBindsView(engine: engine, model: AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite()))), state: state,
+                                      style: StyleTokens.of(look.style, theme: look.theme))
+            view.frame = CGRect(x: 0, y: 0, width: 1400, height: 1000)
+            func open(_ code: Int64, on tab: BindsKeyboard.Layer) throws -> BindEditing? {
+                state.editing = nil
+                state.tab = tab
+                view.redoAll()
+                view.layoutSubtreeIfNeeded()
+                let key = try #require(view.panels.flatMap(\.sheet.spots).first { $0.id == "key \(code)" })
+                let twice = try #require(key.twice)
+                twice()
+                return state.editing
+            }
+            let bound = HomeBinds(engine: engine, layer: .hyper).bound, b = try #require(KeyNames.code(for: "B")), action = try #require(bound[b]?.first)
+            #expect(try open(b, on: .hyper) == .init(action: action))
+            for tab in [BindsKeyboard.Layer.hyper, .shift, .plain] {
+                let held = HomeBinds(engine: engine, layer: tab).bound
+                let codes = BindsKeyboard.Board(.ansi, compact: true).spots.filter { $0.modifier == nil }.compactMap(\.code)
+                let free = try #require(codes.first { held[$0] == nil })
+                #expect(try open(free, on: tab) == .init(action: nil, startKey: tab.sublayer.map { Key(keyCode: free, modifiers: $0.modifiers) }))
+            }
+        }
     }
 }

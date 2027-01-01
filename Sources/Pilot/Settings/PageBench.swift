@@ -7,7 +7,7 @@ import SwiftUI
 /// the pages of `PILOT_BENCH_PLAN` (`binds,upkeep,general,…`) `PILOT_BENCH_ROUNDS` times and writes each visit's times.
 /// `PILOT_BENCH_SAMPLE=1` samples the main thread a thousand times a second during the visits, its stacks beside the times.
 /// `PILOT_BENCH_SIZE=<width>x<height>` is the window's size, else the one it first opens with.
-/// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=0` shows the SwiftUI Binds; one build shows all.
+/// `PILOT_KEPT=<n>` keeps n pages.
 /// `PILOT_BENCH_FILM=<folder>` keeps a picture of the window after each redraw of a visit, named by its time in the visit.
 /// `PILOT_BENCH_CHECK=1` tries the drawn page's keys, mouse, search and VoiceOver.
 @MainActor
@@ -107,7 +107,7 @@ enum PageBench {
                 }
             }
             let tail = env["PILOT_BENCH_STAY"].flatMap(Double.init) ?? 0
-            let report = Report(drawn: DrawnBinds.isOn, kept: PageDeck.cap, visits: visits, idle: Double(ProcessCost.now().footprint) / 1_048_576)
+            let report = Report(kept: PageDeck.cap, visits: visits, idle: Double(ProcessCost.now().footprint) / 1_048_576)
             try? JSONEncoder().encode(report).write(to: URL(filePath: out))
             sampler?.write(to: out + ".stacks")
             if let shot = env["PILOT_BENCH_SHOT"] { await shoot(shot) }
@@ -119,7 +119,7 @@ enum PageBench {
             exit(0)
         }
     }
-    struct Report: Codable { let drawn: Bool, kept: Int, visits: [Visit], idle: Double }
+    struct Report: Codable { let kept: Int, visits: [Visit], idle: Double }
 
     /// The window's own drawing of each page of the plan as a picture (no screen is read).
     private static func shoot(_ folder: String) async {

@@ -71,6 +71,10 @@ struct AnyPageRenders {
         defaults.set(try JSONEncoder().encode(floats), forKey: "pilotBlock")
         let block = PilotBlockStore(tiler: EngineObservers().tiler, defaults: defaults) { _ in [:] }
         let apps = await AppsModule.pickableAppsOffMain()
+        let pilot = PilotPageState()
+        pilot.read(engine)
+        for _ in 0..<200 where pilot.tools == nil { try await Task.sleep(for: .milliseconds(10)) }
+        await pilot.readUse()
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
             LookRenders.mirror(look, spot: nil)
@@ -88,6 +92,7 @@ struct AnyPageRenders {
             try shot("neverSearch", NeverSearchPopup(settings: .shared))
             try shot("aliases", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.aliases)))
             try shot("quicklinks", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.quicklinks)))
+            for popup in [PilotPageState.Popup.status, .tools, .folder, .credits, .save, .open] { try shot("pilot-\(popup)", PilotPopup(popup: popup, state: pilot)) }
         }
     }
 }

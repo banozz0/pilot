@@ -173,7 +173,8 @@ struct StyleTests {
     func binds() throws {
         let (look, _) = LookPageTests().look()
         DisplayFaces.directory = LookThemeTests.fonts
-        let page = BindsKeyboardPage(search: "") { _ in }.environment(Engine()), binds = StyleSurface.page(.binds)
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
+        let page = DrawnBindsPage(search: "", model: model).environment(Engine()), binds = StyleSurface.page(.binds)
         look.style = .instrument
         let dark = try settled(page.styled(binds, look: look), look: look)
         look.style = .instrument
