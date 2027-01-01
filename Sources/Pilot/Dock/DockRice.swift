@@ -1,18 +1,17 @@
 import AppKit
-import CoreImage
 import PilotCore
 
 /// The dock's rice look (Sven 2026-11-13, Q220 A over B and C, Q221, Q222; `~/pages/pilot-dock-rice.html`): icons
 /// recoloured from the theme, and a spectrum along the screen's foot out from the pill to both edges.
 
-/// Recolours an icon from the theme through Core Image: greyscale (CIColorControls); a light tile turned dark
-/// (CIColorInvert) so every tile reads one way, as the reference's; the tile's grey stretched to the end (CIColorMatrix);
-/// then the tile to `tile` and the glyph to `glyph` (CIFalseColor), the icon's own alpha kept (CIBlendWithAlphaMask).
-/// One image per icon, colour pair and size, cached; a theme change makes new pairs, so the icons follow it. Measured on
-/// an M4: 2.7 ms an icon, 33 ms once for the context (round 1's prototype).
+/// Recolours an icon from the theme: greyscale; a light tile turned dark so every tile reads one way, as the reference's;
+/// the tile's grey stretched to the end; then the tile to `tile` and the glyph to `glyph`, the icon's own alpha kept.
+/// In linear light, the sums Core Image's filters did (CIColorControls, CIColorInvert, CIColorMatrix, CIFalseColor),
+/// within 0.2 of 255 on average over macOS's 65 apps: done here so Core Image never loads for it, and made at the size
+/// the dock draws, not the icon's own 256 px (24 icons took 16 MB a theme and take 2; W18).
+/// One image per icon, colour pair and size, cached; a theme change makes new pairs, so the icons follow it.
 @MainActor
 enum DockTinter {
-    static let context = CIContext(options: [.cacheIntermediates: false])
     /// One theme's icons at one size, and room for a theme change's while the old ones age out.
     private static let made: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
@@ -38,12 +37,7 @@ enum DockTinter {
         return c[0] << 16 | c[1] << 8 | c[2]
     }
 
-    static func ci(_ hex: UInt32) -> CIColor {
-        let c = rgb(hex)
-        return CIColor(red: c[0] / 255, green: c[1] / 255, blue: c[2] / 255)
-    }
-
-    /// `image` at `points` (drawn at 2x) in the pair `ends`; the image itself when Core Image cannot draw it.
+    /// `image` at `points` (drawn at 2x) in the pair `ends`; the image itself when it cannot be drawn.
     static func tinted(_ image: NSImage, key: String, ends: (tile: UInt32, glyph: UInt32), points: CGFloat) -> NSImage {
         let id = "\(key)|\(ends.tile)|\(ends.glyph)|\(Int(points))" as NSString
         if let hit = made.object(forKey: id) { return hit }
@@ -52,40 +46,76 @@ enum DockTinter {
         return out
     }
 
-    /// The tile's luminance, 0 to 1: two patches inside its left and right edges, where most macOS tiles show their ground.
-    static func luminance(_ source: CIImage) -> Double {
-        let e = source.extent
-        let patches = [CGRect(x: e.width * 0.13, y: e.height * 0.42, width: e.width * 0.05, height: e.height * 0.16),
-                       CGRect(x: e.width * 0.82, y: e.height * 0.42, width: e.width * 0.05, height: e.height * 0.16)]
-        var sum = 0.0, n = 0.0
-        for patch in patches {
-            let mean = source.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: patch)])
-            var px = [Float](repeating: 0, count: 4)
-            context.render(mean, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
-            guard px[3] > 0.05 else { continue }
-            sum += Double((0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]) / px[3])
-            n += 1
+    private static let linear: [Float] = (0..<256).map { let v = Float($0) / 255; return v <= 0.04045 ? v / 12.92 : powf((v + 0.055) / 1.055, 2.4) }
+    private static func encoded(_ v: Float) -> Float { v <= 0.0031308 ? v * 12.92 : 1.055 * powf(v, 1 / 2.4) - 0.055 }
+
+    /// `icon` in an sRGB bitmap `width` by `height`. macOS 26's icons say they hold more than white (a headroom of 1.2),
+    /// which a plain draw squeezes into it, darker than they show; 1 draws them as they are.
+    private static func bitmap(_ icon: CGImage, _ width: Int, _ height: Int) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(CGImageCreateCopyWithContentHeadroom(1, icon) ?? icon, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context
+    }
+
+    /// The pixel at `i`'s luminance in linear light, times its alpha, and the alpha.
+    private static func light(_ pixels: UnsafeMutableBufferPointer<UInt8>, _ i: Int) -> (luminance: Float, alpha: Float) {
+        let alpha = Float(pixels[i + 3]) / 255
+        guard alpha > 0 else { return (0, 0) }
+        func channel(_ k: Int) -> Float { linear[min(255, Int((Float(pixels[i + k]) / alpha).rounded()))] }
+        return ((0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2)) * alpha, alpha)
+    }
+
+    private static func pixels(_ context: CGContext) -> UnsafeMutableBufferPointer<UInt8>? {
+        let count = context.bytesPerRow * context.height
+        return context.data.map { UnsafeMutableBufferPointer(start: $0.bindMemory(to: UInt8.self, capacity: count), count: count) }
+    }
+
+    /// The tile's luminance, 0 to 1: two patches inside its left and right edges, where most macOS tiles show their
+    /// ground. Read at the icon's own size, so an icon near the middle falls the same way at every dock size.
+    static func luminance(_ icon: CGImage) -> Double {
+        let width = icon.width, height = icon.height
+        guard let context = bitmap(icon, width, height), let pixels = self.pixels(context) else { return 0 }
+        func inside(_ from: Double, _ length: Double, of side: Int) -> Range<Int> {
+            let low = Int((Double(side) * from).rounded(.up))
+            return low..<max(low, Int(Double(side) * (from + length)))
         }
-        return n > 0 ? sum / n : 0
+        var sum = 0.0, seen = 0.0
+        for left in [0.13, 0.82] {
+            let columns = inside(left, 0.05, of: width), rows = inside(0.42, 0.16, of: height)
+            var luminance: Float = 0, alpha: Float = 0
+            for row in rows {
+                for column in columns {
+                    let pixel = light(pixels, ((height - 1 - row) * width + column) * 4)
+                    luminance += pixel.luminance
+                    alpha += pixel.alpha
+                }
+            }
+            guard alpha > 0.05 * Float(columns.count * rows.count) else { continue }
+            sum += Double(luminance / alpha)
+            seen += 1
+        }
+        return seen > 0 ? sum / seen : 0
     }
 
     static func render(_ image: NSImage, ends: (tile: UInt32, glyph: UInt32), points: CGFloat) -> NSImage? {
-        var rect = CGRect(x: 0, y: 0, width: points * 2, height: points * 2)
-        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
-        let source = CIImage(cgImage: cg)
-        let lum = luminance(source)
-        var grey = source.composited(over: CIImage(color: .black).cropped(to: source.extent))
-            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0, kCIInputContrastKey: 1.1])
-        if lum > 0.5 { grey = grey.applyingFilter("CIColorInvert") }
-        let tile = min(0.8, lum > 0.5 ? 1 - lum : lum), s = 1 / (1 - tile)
-        let stretched = grey.applyingFilter("CIColorMatrix", parameters: [
-            "inputRVector": CIVector(x: s, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: s, z: 0, w: 0),
-            "inputBVector": CIVector(x: 0, y: 0, z: s, w: 0), "inputBiasVector": CIVector(x: -tile * s, y: -tile * s, z: -tile * s, w: 0),
-        ]).applyingFilter("CIColorClamp")
-        let toned = stretched.applyingFilter("CIFalseColor", parameters: ["inputColor0": ci(ends.tile), "inputColor1": ci(ends.glyph)])
-        let kept = toned.applyingFilter("CIBlendWithAlphaMask", parameters: [kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: source])
-        guard let done = context.createCGImage(kept, from: source.extent) else { return nil }
-        return NSImage(cgImage: done, size: NSSize(width: points, height: points))
+        let side = Int((points * 2).rounded(.up))
+        var rect = CGRect(x: 0, y: 0, width: side, height: side)
+        guard side > 0, let icon = image.cgImage(forProposedRect: &rect, context: nil, hints: nil),
+              let context = bitmap(icon, min(side, icon.width), min(side, icon.height)), let pixels = self.pixels(context) else { return nil }
+        let luminance = self.luminance(icon), light = luminance > 0.5
+        let tile = Float(min(0.8, light ? 1 - luminance : luminance)), stretch = 1 / (1 - tile)
+        let from = rgb(ends.tile).map { linear[Int($0)] }, to = rgb(ends.glyph).map { linear[Int($0)] }
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let pixel = self.light(pixels, i)
+            guard pixel.alpha > 0 else { continue }
+            let contrasted = (pixel.luminance - 0.5) * 1.1 + 0.5
+            let share = max(0, min(1, ((light ? 1 - contrasted : contrasted) - tile) * stretch))
+            for k in 0..<3 { pixels[i + k] = UInt8((min(1, encoded(from[k] + (to[k] - from[k]) * share)) * pixel.alpha * 255).rounded()) }
+        }
+        return context.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: points, height: points)) }
     }
 }
 
