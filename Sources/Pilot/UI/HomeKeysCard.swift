@@ -4,8 +4,8 @@ import SwiftUI
 
 // Home's Your keys (Sven, Q887 "keys"): the keyboard coloured by how often each key's bind ran, and one bind to try.
 
-/// What Your keys shows: the Hyper binds, how often each ran by any route (its key, a mouse button, a menu), and one that
-/// has not been counted yet.
+/// What Your keys shows: the Hyper binds, how often each ran by its key, a mouse button or a ring, and one that has
+/// not been counted yet.
 @MainActor
 struct HomeKeyUse {
     let binds: HomeBinds

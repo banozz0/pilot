@@ -90,6 +90,10 @@ struct HomePageTests {
         #expect(HomeKeys.cap(Key("b")) == "B")
         #expect(HomeKeys.cap(Key("escape")) == "Esc")
         #expect(HomeKeys.cap(Key("n", shift: true)) == "⇧N")
+        // On a German keyboard the key right of T types Z.
+        let german = BindsKeyboard.Board(.iso, legends: [16: "z"], compact: true)
+        #expect(HomeKeys.cap(Key("y"), board: german) == "Z")
+        #expect(HomeKeys.cap(Key("y", .leftAlt, hyper: false), board: german) == "Left Alt+Z")
         #expect(HomeKeys.cap(Key("v", .leftAlt, hyper: false)) == "Left Alt+V")
     }
 

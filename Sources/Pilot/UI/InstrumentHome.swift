@@ -191,12 +191,12 @@ private struct HomeCardsShown: View {
         let never = mode == .big || mode == .small ? use.never : nil
         HomeCardGrid(mode: mode, never: never != nil) { Staged {
             if mode != .small { HomeKeysCard(use: use, boards: boards, mode: mode) }
-            if mode.busiestOnTop { HomeBusiestCard(now: now, open: open) }
+            if mode.busiestOnTop { HomeBusiestCard(now: now, board: boards.compact, open: open) }
             if let never { HomeNeverCard(never: never, page: never.page(binds), row: mode == .small, open: open) }
             HomeJumpBack(keys: cards.recent, schema: cards.schema, open: cards.openSetting)
             HomeWorkspacesCard(open: open)
             HomeTodayCard(now: now, wide: mode == .big)
-            if !mode.busiestOnTop { HomeBusiestCard(now: now, open: open) }
+            if !mode.busiestOnTop { HomeBusiestCard(now: now, board: boards.compact, open: open) }
         } }
         .onPageArrive(readBoards)
         .onReceive(DistributedNotificationCenter.default().publisher(for: BindsKeyboardPage.inputSourceChanged)) { _ in readBoards() }
@@ -344,7 +344,7 @@ private struct HomeJumpBack: View {
     /// A long value shortens in its middle before the setting's name gives way; a short one stays whole.
     private func line(_ row: Row, page: Bool) -> some View {
         let short = row.value.count <= 12
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             Text(row.name).styleText(\.row).foregroundStyle(style.color(\.text)).layoutPriority(1)
             if page { Text(row.place.page.title).styleText(\.body).foregroundStyle(style.color(\.text3)).fixedSize() }
             Text(row.value).styleText(\.mono).foregroundStyle(style.color(\.text2)).truncationMode(.middle)
@@ -538,6 +538,8 @@ private struct HomeBusiestCard: View {
     @Environment(Engine.self) private var engine
     @Environment(\.style) private var style
     let now: Date
+    /// Names the keys as the layout in use prints them.
+    let board: BindsKeyboard.Board
     let open: (AppPlace) -> Void
 
     static let most = 5
@@ -557,7 +559,7 @@ private struct HomeBusiestCard: View {
                 HStack(spacing: 10) {
                     Text(engine.action(press.action)?.label ?? press.action).styleText(\.row).foregroundStyle(style.color(\.text)).lineLimit(1)
                     Spacer(minLength: 8)
-                    if let trigger = engine.binds.store.trigger(for: press.action) { HomeKeys(trigger: trigger) }
+                    if let trigger = engine.binds.store.trigger(for: press.action) { HomeKeys(trigger: trigger, board: board) }
                     Text("\(press.count)").styleText(\.mono).foregroundStyle(style.color(\.text2)).frame(minWidth: 26, alignment: .trailing)
                 }
                 .padding(.horizontal, 16).frame(height: style.points(40))
