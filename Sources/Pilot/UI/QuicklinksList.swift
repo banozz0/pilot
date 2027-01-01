@@ -34,9 +34,9 @@ struct QuicklinksList: View {
     /// The section's one line saying what a quicklink is (Sven 2026-10-10: "what are quicklinks"), the first link taking
     /// words its example.
     private static func note(_ links: [Quicklink]) -> String {
-        let what = "A quicklink opens a site from Hyper+Space by its keyword"
+        let what = "A quicklink opens a site from Hyper+Space when you type its keyword"
         guard let link = links.first(where: \.takesQuery) else { return what + "." }
-        return what + ": type \(link.keyword) pilot to search \(link.name) for pilot."
+        return what + ". Type \(link.keyword) pilot to search \(link.name) for pilot."
     }
 
     var body: some View {
@@ -45,7 +45,7 @@ struct QuicklinksList: View {
             AccentLink(title: "Add quicklink", chevron: "plus", action: add)
         } content: {
             if links.isEmpty && draft == nil {
-                EmptyState(title: "No quicklinks", line: "Add one, and its keyword opens it from Hyper+Space.")
+                EmptyState(title: "No quicklinks", line: "Add one, then type its keyword in Hyper+Space to open it.")
             } else {
                 CardGrid(minimum: 300, fit: true, stretch: true) {
                     ForEach(links) { link in
@@ -214,15 +214,15 @@ private struct QuicklinkEditor: View {
     }
 
     private var name: some View {
-        field("Name", .name, prompt: "GitHub", info: "What the link is called in Hyper+Space and on its card.", text: $draft.name)
+        field("Name", .name, prompt: "GitHub", info: "The link's name in Hyper+Space and on its card.", text: $draft.name)
     }
     private var keyword: some View {
-        field("Keyword", .keyword, prompt: "gh", info: "What you type in Hyper+Space to open it: lowercase letters and digits.",
+        field("Keyword", .keyword, prompt: "gh", info: "Type this in Hyper+Space to open the link. Use lowercase letters and digits.",
               text: $draft.keyword).frame(width: 120)
     }
     private var url: some View {
         field("URL", .url, prompt: "https://github.com/search?q={query}",
-              info: "The page it opens; {query} in it takes the words typed after the keyword.", text: $draft.url)
+              info: "The page that opens. If you put {query} in it, Pilot fills in the words you type after the keyword.", text: $draft.url)
     }
 
     /// A field with its label and ⓘ over it; the keyword and URL in mono.
@@ -249,7 +249,7 @@ private struct QuicklinkEditor: View {
             if !link.keyword.isEmpty, let opens = link.url(query: "pilot") {
                 Text("Hyper+Space \(Text(verbatim: typed).font(mono).foregroundStyle(ink.text2)) opens \(Text(verbatim: opens.absoluteString).font(mono))")
             } else {
-                Text("\(Text(verbatim: Quicklink.placeholder).font(mono).foregroundStyle(ink.mark(ink.accentText))) in the URL takes the words typed after the keyword.")
+                Text("\(Text(verbatim: Quicklink.placeholder).font(mono).foregroundStyle(ink.mark(ink.accentText))) in the URL is replaced by the words you type after the keyword.")
             }
         }
         .font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1).truncationMode(.middle).padding(.horizontal, 2)

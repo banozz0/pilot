@@ -276,6 +276,14 @@ final class HyperTap: @unchecked Sendable {
         return heldSides.last { $0.at <= time }.flatMap { KeyEvent(kind: .keyDown, keyCode: 0, flags: $0.flags).plainCombos.first?.modifiers }
     }
 
+    /// The Control that is not Hyper's was held at `time`, by the same changes: macOS names no side in a shortcut, so one
+    /// pressed under Hyper does not say it was there too.
+    func wasOtherControlHeld(at time: TimeInterval) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let control = controlIsHyper, let held = heldSides.last(where: { $0.at <= time }) else { return false }
+        return control.without(held.flags) & KeyEvent.ctrlMask != 0
+    }
+
     /// Hyper's Control is down by macOS's flags now, whatever the tap was told.
     var isHyperControlDownNow: Bool { controlIsHyper?.isHeld(in: modifiersNow()) == true }
 
@@ -375,7 +383,7 @@ final class HyperTap: @unchecked Sendable {
     /// "Cmd+C sometimes types ç"): their flags and the HID service that sent each, never a key code or text.
     private var recentModifiers: [(flags: UInt64, own: Bool, sender: UInt64)] = []
     /// The keyboard's own last eight modifier changes, each with when, for the side of a shortcut pressed in a password
-    /// field (`sides(at:)`). Never one Pilot posts: what is held on the keyboard stays so.
+    /// field (`sides(at:)`, `wasOtherControlHeld(at:)`). Never one Pilot posts: what is held on the keyboard stays so.
     private var heldSides: [(flags: UInt64, at: TimeInterval)] = []
     /// Keys whose keyDown ran a bind, by key code, until their keyUp.
     private var down: [Int64: Key] = [:]

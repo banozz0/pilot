@@ -16,7 +16,7 @@ struct AppRolesBlock: View {
         self.automatic = automatic
     }
 
-    static let note = "The app or site each key opens. Automatic takes the first of the known apps you have, then macOS's own. The editor is under Opens with."
+    static let note = "Pick the app or site that each key opens. Automatic uses the first app you have from a short list, or else the one macOS uses. You can pick your editor under Opens with."
 
     var body: some View {
         KitBlock(title: "Apps for keys", symbol: "square.grid.2x2", note: Self.note) {
@@ -54,17 +54,17 @@ struct AppRolesBlock: View {
     /// Each role's ⓘ: what Automatic finds first, or Notes' own choice (page map ⓘ sweep, Sven 2026-10-17).
     static func info(_ role: AppRole) -> String {
         switch role {
-        case .terminal: "Automatic takes Ghostty, then iTerm2, then macOS's Terminal."
-        case .agent: "Opens a coding agent in a new window of the Terminal key's app. Automatic takes Claude Code, then Codex, Gemini CLI and opencode."
-        case .browser: "Automatic follows macOS's default browser, set under Opens with."
-        case .messages: "Automatic is macOS's Messages; pick Discord, Slack, WhatsApp or Discord's website here."
-        case .ai: "Automatic takes the Claude app, then ChatGPT's, then claude.ai in your browser."
-        case .mail: "Automatic follows macOS's default mail app; Gmail opens in your browser."
-        case .notes: "Pilot quick notes makes the key open Pilot's own notes panel instead of an app."
-        case .files: "Automatic takes macOS's Finder."
-        case .passwords: "Automatic takes 1Password, then Bitwarden, then macOS's Passwords."
-        case .music: "Automatic is macOS's Music; pick Spotify, its website or YouTube Music's here."
-        default: "Automatic takes macOS's own app for it."
+        case .terminal: "Automatic picks Ghostty if you have it, then iTerm2, then the macOS Terminal."
+        case .agent: "Opens a coding agent in a new window of the app that your Terminal key opens. Automatic picks Claude Code if you have it, then Codex, Gemini CLI and opencode."
+        case .browser: "Automatic uses the default browser of your Mac. You can change that under Opens with."
+        case .messages: "Automatic uses Messages. You can also pick Discord, Slack, WhatsApp or the Discord website here."
+        case .ai: "Automatic picks the Claude app if you have it, then the ChatGPT app, then claude.ai in your browser."
+        case .mail: "Automatic uses the default mail app of your Mac. Gmail opens in your browser."
+        case .notes: "If you pick Pilot quick notes, the key opens Pilot's own notes panel instead of an app."
+        case .files: "Automatic uses Finder."
+        case .passwords: "Automatic picks 1Password if you have it, then Bitwarden, then the macOS Passwords app."
+        case .music: "Automatic uses Music. You can also pick Spotify, the Spotify website or the YouTube Music website here."
+        default: "Automatic uses the app that comes with macOS."
         }
     }
 
@@ -73,7 +73,7 @@ struct AppRolesBlock: View {
         panel.directoryURL = URL(filePath: "/Applications")
         panel.allowedContentTypes = [.application]
         panel.prompt = "Use"
-        panel.message = "The app the \(role.label) key opens."
+        panel.message = "Pick the app that the \(role.label) key opens."
         guard panel.runModal() == .OK, let id = panel.url.flatMap({ Bundle(url: $0)?.bundleIdentifier }) else { return }
         picks.set(role, id)
     }

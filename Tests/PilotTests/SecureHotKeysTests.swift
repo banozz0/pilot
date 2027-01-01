@@ -421,6 +421,46 @@ struct SecureHotKeysTests {
         #expect(rig.keys.send(HotKey(ControlRig.j.keyCode, [.ctrl, .alt]), at: pressed) && rig.keys.send(ControlRig.j) && rig.runs.count == 1)
     }
 
+    @Test("The other Control held with Hyper counts: Hyper+Ctrl+J is never Hyper+J, whichever went down first, with Shift, Option or Command too; over before the main thread's turn, only a press that was Hyper+J runs as it",
+          arguments: [LayerKey.capsLock, .leftControl, .rightCommand], [true, false])
+    func otherControlCounts(_ key: LayerKey, hyperFirst: Bool) {
+        let isLeft = key == .leftControl, own = KeyEvent.flags(for: isLeft ? .leftCtrl : .rightCtrl), other = KeyEvent.flags(for: isLeft ? .rightCtrl : .leftCtrl)
+        let (ownCode, otherCode) = isLeft ? (KeyCode.leftControl, KeyCode.rightControl) : (KeyCode.rightControl, KeyCode.leftControl)
+        func held(late: Bool = false, _ check: (Rig, @escaping () -> Void) -> Void) {
+            let hyper = ControlRig(Rig(key)), rig = hyper.rig
+            rig.tap.isBound = { $0.keyCode == Rig.j.keyCode }
+            if hyperFirst { rig.modifier(ownCode, own) } else { rig.modifier(otherCode, other) }
+            rig.modifier(hyperFirst ? otherCode : ownCode, own | other)
+            hyper.isLate = late
+            check(rig) { rig.modifier(otherCode, own); rig.modifier(ownCode, 0); rig.keyDown = false }
+        }
+        for more: Modifiers in [[], .shift, .alt, .cmd] {
+            held { rig, _ in
+                #expect(rig.keys.send(HotKey(Rig.j.keyCode, more.union(.ctrl))) && rig.runs == [Key("j", more.union(.ctrl))], "with \(more)")
+            }
+        }
+        // ⌃⌥⌘ are Hyper themselves, so with all three held beside it the press is Hyper+J.
+        for (more, runs) in [([], []), (.shift, []), ([.alt, .cmd], [Key("j")])] as [(Modifiers, [Key])] {
+            held(late: true) { rig, letGo in
+                let pressed = ProcessInfo.processInfo.systemUptime
+                letGo()
+                #expect(rig.keys.send(HotKey(Rig.j.keyCode, more.union(.ctrl)), at: pressed) && rig.runs == runs, "told late, with \(more)")
+            }
+        }
+    }
+
+    @Test("Hyper+Option+Command+J over before the main thread's turn is not the ⌃⌥⌘J that stands for Hyper+J")
+    func lateOptionCommandIsNoChord() {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.isLate = true
+        hyper.control(true)
+        let pressed = ProcessInfo.processInfo.systemUptime
+        hyper.control(false)
+        rig.keyDown = false
+        #expect(rig.keys.send(HotKey(Rig.j.keyCode, SecureHotKeys.chord), at: pressed) && rig.runs.isEmpty)
+        #expect(rig.keys.send(HotKey(Rig.j.keyCode, SecureHotKeys.chord)) && rig.runs == [Key("j")], "⌃⌥⌘J itself still is")
+    }
+
     @Test("A ⌃ shortcut Pilot types goes through: the shortcuts step aside for it and come back, never with Hyper held")
     func stepsAside() {
         let hyper = ControlRig(), rig = hyper.rig

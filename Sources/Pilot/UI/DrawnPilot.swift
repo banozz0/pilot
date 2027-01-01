@@ -113,7 +113,7 @@ final class DrawnPilotView: DrawnPageView {
     private func needsCard(_ width: CGFloat) -> Piece {
         let grant = PilotGrants.access(engine)
         return kit.headed(CGSize(width: width, height: kit.head + 1 + 64), "exclamationmark.triangle", "Needs you") { [style, kit, engine] sheet in
-            let words = kit.titled(grant.name, "Keys and windows: Pilot does nothing without it", width: width - 220)
+            let words = kit.titled(grant.name, "Your keys and windows don't work without it", width: width - 220)
             let left = Piece.row([kit.icon("xmark.circle", style.colors.problem), words, kit.info(grant.info)], gap: 10)
             Piece.ends(left, kit.button("Grant", kind: .primary) { engine.gate.request() }, width: width - Self.side * 2, height: 64).put(sheet, CGPoint(x: Self.side, y: kit.head + 1))
         }
@@ -127,9 +127,9 @@ final class DrawnPilotView: DrawnPageView {
             kit.card(sheet, box, depth: style.depth.control, fill: Paint(colors.raised.rgb, colors.raised.alpha * 0.5), radius: style.radii.card)
             sheet.ring(box, style.radii.card, colors.line)
         }
-        let buttons = Piece.row((updates.counts ? [kit.pill(updates.label, tip: "Commits on main in \(updates.source ?? "the checkout") since this build; git-sync keeps main current")] : []) + [
+        let buttons = Piece.row((updates.counts ? [kit.pill(updates.label, tip: "New commits on main in \(updates.source ?? "the checkout") since this build. git-sync keeps main up to date")] : []) + [
             kit.button("Check for updates", tip: updates.checkHelp, enabled: updates.canCheck && updates.state != .checking) { updates.check() },
-            kit.button("Support", symbol: "heart", tip: "Back Pilot on GitHub Sponsors") { NSWorkspace.shared.open(GeneralPage.supportURL) },
+            kit.button("Support", symbol: "heart", tip: "Support Pilot on GitHub Sponsors") { NSWorkspace.shared.open(GeneralPage.supportURL) },
         ], gap: 10)
         let name = kit.text("Pilot", \.pageTitle, colors.text, heading: true), beside = room - 76 - 14 - buttons.size.width
         let full = kit.text(version, \.caption, colors.text2), fits = max(name.size.width, full.size.width) <= beside
@@ -148,7 +148,7 @@ final class DrawnPilotView: DrawnPageView {
         var own = [kit.text(engine.bindsArmed ? "Running" : "Not running", \.strong, colors.text)]
         if let use = state.use { own.append(kit.text([use.pilot.memory, use.pilot.cpu.map(Activity.cpuText)].compactMap(\.self).joined(separator: " · "), \.caption, colors.text2)) }
         let ask = missing == 0 ? [] : [kit.text("\(ExtensionsPageView.plural(missing, "permission")) to allow", \.caption, colors.text)]
-        let details = kit.button("Details…", label: "Status details", tip: "What Pilot uses, and whether its parts run") { [state] in state.popup = .status }
+        let details = kit.button("Details…", label: "Status details", tip: "How much Pilot uses, and if all its parts are running") { [state] in state.popup = .status }
         return Piece.ends(.row(own, gap: 10), .row(ask + [details], gap: 14), width: width - Self.side * 2, height: Self.line).inset(Self.side, width: width)
     }
 
@@ -178,8 +178,8 @@ final class DrawnPilotView: DrawnPageView {
             Row(symbol: "folder", title: "Open a setup", detail: "From another Mac, or from before a change",
                 right: [kit.button("Open…", label: "Open a setup") { state.popup = .open }]),
             // Q847: onboarding again from its first screen; nothing set up is undone, a run in progress resumes.
-            Row(symbol: "arrow.clockwise", title: "Run setup again", detail: "Nothing already set up is undone",
-                info: "Opens Welcome from the start: the Hyper key, \(AccessPage.current.name), then Set up for what is not on this Mac yet. A run still going picks up where it is.",
+            Row(symbol: "arrow.clockwise", title: "Run setup again", detail: "Keeps everything you already set up",
+                info: "Opens Welcome from the start. You go through the Hyper key and \(AccessPage.current.name), and then set up what isn't on this Mac yet. If a setup is still running, it goes on where it is.",
                 right: [kit.button("Run setup again") { OnboardingWindow.again(engine: engine) }]),
         ]
     }
@@ -238,9 +238,9 @@ final class DrawnPilotView: DrawnPageView {
         let settings = engine.settings, state = state, hidden = state.hiddenApps.bundles.count, top = kit.head + 1
         let line = state.loginLine, few = state.few.prefix(size.width < 560 ? 3 : 5).map { icon in Piece(size: CGSize(width: 18, height: 18)) { $0.image(icon, CGRect(origin: $1, size: CGSize(width: 18, height: 18))) } }
         let list = [
-            Row(symbol: "power", title: "Launch at login", detail: line?.text, info: "Pilot opens when you log in, so Hyper and your binds work from the start.", warns: line?.problem == true,
+            Row(symbol: "power", title: "Launch at login", detail: line?.text, info: "Opens Pilot when you log in, so Hyper and your binds work right away.", warns: line?.problem == true,
                 right: [kit.toggle("Launch at login", on: settings.launchAtLogin) { settings.launchAtLogin.toggle(); state.readLogin() }]),
-            Row(symbol: "eye.slash", title: "Hidden apps", detail: hidden == 0 ? "Hide one from Pilot's lists" : "\(hidden), not in search or lists",
+            Row(symbol: "eye.slash", title: "Hidden apps", detail: hidden == 0 ? "Hide one from Pilot's lists" : "\(hidden) hidden from search and lists",
                 right: (few.isEmpty ? [] : [Piece.row(few, gap: 9)]) + [kit.button(hidden == 0 ? "Hide an app…" : "Show all…", id: "hidden apps", label: "Show the hidden apps") { state.popup = .hidden }]),
             Row(symbol: "shippingbox", title: "Command-line tools", detail: HelpersList.count(state.tools) ?? "…", right: [kit.button("Show all…", label: "Show the command-line tools") { state.popup = .tools }]),
             Row(symbol: "folder", title: "Pilot's folder", detail: "Binds, settings and history", right: [kit.button("Show…", label: "Show Pilot's folder and command") { state.popup = .folder }]),
@@ -260,15 +260,15 @@ final class DrawnPilotView: DrawnPageView {
         }
         // A new GitHub issue in the browser; nothing is sent until he submits it.
         var faces = Feedback.Kind.allCases.map { kind in
-            wide(kind.label, kind == .bug ? "ladybug" : "lightbulb", tip: "Opens a new GitHub issue in your browser with this Mac's facts filled in; nothing is sent until you submit it.") { SendFeedback.open(kind, layerKeys: keys) }
+            wide(kind.label, kind == .bug ? "ladybug" : "lightbulb", tip: "Opens a new GitHub issue in your browser, with the details of this Mac filled in. Nothing is sent until you submit it.") { SendFeedback.open(kind, layerKeys: keys) }
         }
         // SH12 (Sven Q315): the report stays on this Mac; Finder shows it for the person to attach.
         if let crash = state.crash {
-            faces.append(wide("Reveal crash reports", nil, tip: "\(crash.process) left a crash report on \(crash.date.formatted(date: .abbreviated, time: .shortened)). Attaching \(crash.name) to a bug report is your choice; it may hold paths from this Mac.") {
+            faces.append(wide("Reveal crash reports", nil, tip: "\(crash.process) left a crash report on \(crash.date.formatted(date: .abbreviated, time: .shortened)). You can attach \(crash.name) to a bug report if you want. It can contain names of folders on this Mac.") {
                 NSWorkspace.shared.activateFileViewerSelecting([crash.url])
             })
         }
-        faces.append(wide("Acknowledgements…", nil, tip: "What Pilot bundles or downloads, each under its own licence") { state.popup = .credits })
+        faces.append(wide("Acknowledgements…", nil, tip: "The software Pilot includes or downloads, each with its own licence") { state.popup = .credits })
         let half = ((room - gap) / 2).rounded(.down)
         let lines = stride(from: 0, to: faces.count, by: 2).map { i in
             i + 1 < faces.count ? Piece.row([faces[i](half), faces[i + 1](room - gap - half)], gap: gap) : faces[i](room)
@@ -302,7 +302,7 @@ final class DrawnPilotView: DrawnPageView {
 
     private func footLine(_ width: CGFloat) -> Piece {
         .ends(kit.text("MIT, free and open source", \.caption, style.colors.text2),
-              kit.button("Uninstall…", kind: .ghost, symbol: "trash", tip: "Speech models, caches, your data or Pilot itself, to the Trash, where Finder can put them back") { [state] in state.popup = .uninstall },
+              kit.button("Uninstall…", kind: .ghost, symbol: "trash", tip: "Moves speech models, caches, your data or Pilot itself to the Trash. You can put them back from there") { [state] in state.popup = .uninstall },
               width: width, height: 54)
     }
 }

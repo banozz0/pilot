@@ -52,12 +52,14 @@ final class ControlWatch {
     /// The binds' change count since launch: a `binds` event carries it, the client reads the binds again.
     private(set) var bindsVersion = 0
 
-    func add(_ kinds: Set<Kind>, push: @escaping @Sendable (JSONValue) -> Void) -> Int {
+    /// `spawned`: the settings process Pilot spawned, the one that is sent the dock as it signs up; to any other watcher a
+    /// `store` event says a write.
+    func add(_ kinds: Set<Kind>, spawned: Bool = false, push: @escaping @Sendable (JSONValue) -> Void) -> Int {
         next += 1
         watchers[next] = Watcher(kinds: kinds, push: push)
         watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
         WatchFeeds.update(watched)
-        for kind in kinds where kind.pushedOnStart {
+        for kind in kinds where kind.pushedOnStart && (kind != .store || spawned) {
             Task { @MainActor in if let fields = WatchFeeds.now(kind) { push(Self.event(kind, fields)) } }
         }
         return next

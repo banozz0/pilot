@@ -65,7 +65,7 @@ struct ThemePackEditor: View {
             }
             Divider()
             HStack {
-                Text("Save keeps a pack. Apply is separate.").foregroundStyle(ink.text2)
+                Text("Save keeps your theme. Your look only changes when you apply it.").foregroundStyle(ink.text2)
                 Spacer()
                 Button("Cancel", action: cancel)
                 Button("Save draft", action: save)
@@ -79,7 +79,7 @@ struct ThemePackEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Palette").font(ink.ui(14))
             TextField("Name", text: editing.pack.title)
-            TextField("Identity", text: editing.pack.id).help("A distinct lowercase identity; factory identities are reserved.")
+            TextField("Identity", text: editing.pack.id).help("A name of its own for this theme, in lowercase. The ones of Pilot's own themes are taken.")
             Toggle("Dark appearance", isOn: Binding(get: { draft.pack.dark }, set: { dark in
                 if draft.pack.variants != nil {
                     draft.pack.variants?[draft.pack.dark ? "dark" : "light"] = draft.pack.palette
@@ -118,7 +118,7 @@ struct ThemePackEditor: View {
                     if !values.isEmpty { draft.pack.styles = values }
                 }))
             }
-            Text("Style keeps shape, type and spacing.").foregroundStyle(ink.text2)
+            Text("Your style still sets the shape, type and spacing.").foregroundStyle(ink.text2)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -141,7 +141,7 @@ struct ThemePackEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Wallpapers").font(ink.ui(14))
             HStack { Button("Add images…") { add(folder: false) }; Button("Add folder…") { add(folder: true) } }
-            Text("Any image count. Natural filename order; personal pins and cycling preferences stay.").foregroundStyle(ink.text2)
+            Text("Add as many images as you like. They go in order of their file names. Your pinned wallpapers and how they change stay as they are.").foregroundStyle(ink.text2)
             ScrollView(.horizontal) {
                 LazyHStack {
                     ForEach(draft.files.keys.filter { $0 != "PROVENANCE.md" }.sorted(), id: \.self) { path in
@@ -158,16 +158,16 @@ struct ThemePackEditor: View {
                     }
                 }
             }
-            if draft.pack.wallpapers.isEmpty { Text("No images · keep current wallpaper").foregroundStyle(ink.text2) }
+            if draft.pack.wallpapers.isEmpty { Text("No images, so your wallpaper stays").foregroundStyle(ink.text2) }
             Text("Apps & vaults").font(ink.ui(14))
             ForEach(["ghostty", "zed", "obsidian"], id: \.self) { app in
                 Toggle(app == "ghostty" ? "Ghostty" : app.capitalized, isOn: Binding(get: { draft.pack.adapters[app] != nil }, set: { on in
                     draft.pack.adapters[app] = on ? .object([:]) : nil
                 }))
             }
-            Text("Destinations and vault opt-outs stay personal. Choose them in the inspector before Review.").foregroundStyle(ink.text2)
+            Text("Where the files go, and the vaults you leave out, are your own settings. Pick them in the inspector before you press Review.").foregroundStyle(ink.text2)
             KitFold(title: "Advanced · compatible custom apps") {
-                Text("Built-in apps need no template. Custom JSON/JSONC keys, named text blocks and generated theme files only; app coverage and refresh remain app-specific.").foregroundStyle(ink.text2)
+                Text("Built-in apps need no template. Custom apps only work with JSON or JSONC keys, named text blocks and generated theme files. What a theme can change, and how it reloads, depends on the app.").foregroundStyle(ink.text2)
                 ForEach(Array((draft.pack.customMappings ?? []).indices), id: \.self) { index in
                     ThemeMappingFields(mapping: Binding(get: { draft.pack.customMappings![index] }, set: { draft.pack.customMappings?[index] = $0 }))
                     Button("Remove mapping") {
@@ -194,7 +194,7 @@ struct ThemePackEditor: View {
                 // A pack suggests Full strip as its Floating, the one with sizes to carry.
                 ForEach(BarPreset.allCases, id: \.self) { Text($0 == .floatingStrip ? "Full strip, Floating" : $0.title).tag($0.rawValue) }
             }
-            Text("A theme applies the material and bar layout it carries; Restore default puts yours back. Items, their order and fonts stay personal.").foregroundStyle(ink.text2)
+            Text("A theme sets the material and bar layout it comes with. Restore default brings yours back. Your items, their order and your fonts stay as they are.").foregroundStyle(ink.text2)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -267,7 +267,7 @@ private struct ThemeMappingFields: View {
                 TextField("Exact application (.app path)", text: $app)
                 TextField("Optional native helper inside this app's Contents/MacOS", text: $executable)
                 TextField("Fixed arguments (JSON string array)", text: $arguments)
-                Text("Selecting saves local authority after Allow. Save, import and Review execute nothing. After Apply commits files, an optional helper asks a separate Allow; no implicit restart.")
+                Text("When you select a destination, Pilot asks you to allow it, then saves it on this Mac. Save, import and Review never run anything. Once Apply has changed the files, the optional helper asks you again before it runs. Pilot doesn't restart an app by itself.")
                 Button("Select local destination") {
                     running = true
                     Task { @MainActor in

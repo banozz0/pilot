@@ -5,7 +5,7 @@ extension Extension.Item.Action {
     /// key, joined by `+`. Pressed on a row of an extension's list, the selected row's action with that key runs, as
     /// Return runs its first; Cmd+K lists each action with its key. A key needs Command, Control or Option (a plain or
     /// shifted one is typing), and one the search field or Pilot already owns is refused: ⌘A ⌘C ⌘V ⌘X (editing), ⌘K
-    /// (actions), ⌘Q ⌘W ⌘H ⌘M (the app's), ⌘1 to ⌘9 (Line's rows), an Option letter or digit (it types a character), and
+    /// (actions), ⌘Q ⌘W ⌘H ⌘M (the app's), ⌘1 to ⌘9 (the favourites, Column's rows), an Option letter or digit (it types a character), and
     /// ← → (the field's caret). Keys: a letter, a digit, return, delete, up, down.
     public struct Key: Hashable, Sendable {
         public let command: Bool, option: Bool, control: Bool, shift: Bool

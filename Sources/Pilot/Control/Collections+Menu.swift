@@ -95,7 +95,7 @@ extension ControlVerbs {
             return .object(row)
         }))
 
-        register(ControlCollection("favourites", help: "Menu rows ranked first (Cmd+K › Add to favourites).",
+        register(ControlCollection("favourites", help: "Menu rows that lead the launcher before you type, where ⌘1 to ⌘9 run them, and rank first in a search (Cmd+K › Add to favourites).",
                                    fields: [.init("row", help: Self.rowHelp)], rowKey: "row",
                                    list: { .array(s.favourites.rows.sorted().map { .object(["row": .string($0)]) }) },
                                    add: { args throws(ControlError) in

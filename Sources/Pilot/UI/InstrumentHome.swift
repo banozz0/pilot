@@ -317,7 +317,7 @@ private struct HomeJumpBack: View {
         let rows = keys.isEmpty ? [] : Self.rows(keys, schema: schema())
         HomeCard(title: "Jump back in") {
             if rows.isEmpty {
-                Text("The settings you change show here, with their values.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("The settings you change show up here, with what you set them to.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 16).frame(height: style.points(40))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .top) { InstrumentRule() }
@@ -406,7 +406,7 @@ private struct HomeWorkspacesCard: View {
         let (answering, cells, focused) = held.workspaces(engine, shown: shown)
         HomeCard(title: "Workspaces", trailing: answering ? nil : "Stopped", page: .workspaces, open: open) {
             if !answering {
-                Text("Tiling is stopped; the workspaces come back once it restarts.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+                Text("Tiling is stopped. Your workspaces come back when it starts again.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 16).frame(minHeight: style.points(40), alignment: .leading)
                     .overlay(alignment: .top) { InstrumentRule() }
             }

@@ -68,10 +68,10 @@ public enum MenuPanelSize {
     /// Hub's search box and its action bar.
     public static let hubSearch: CGFloat = 64, hubFoot: CGFloat = 44
 
-    /// Line's root: Classic's root (its rows under their rule heading, no recents since Sven 2026-10-20) at Line's 36 pt
-    /// rows, up to `room` (goToTallest), so every Go to row shows (T36).
-    public static func lineRoot(rows: Int, room: CGFloat? = nil) -> CGSize {
-        let listed = CGFloat(rows) * lineRow + classicRootHeading
+    /// Line's root: Classic's root (its rows under their rule heading, favourites under one of their own, no recents since
+    /// Sven 2026-10-20) at Line's 36 pt rows, up to `room` (goToTallest), so every Go to row shows (T36).
+    public static func lineRoot(rows: Int, headings: Int = 1, room: CGFloat? = nil) -> CGSize {
+        let listed = CGFloat(rows) * lineRow + CGFloat(max(headings, 1)) * classicRootHeading
         return CGSize(width: lineRootWidth, height: min(lineChrome + listed, goToTallest(room)))
     }
 

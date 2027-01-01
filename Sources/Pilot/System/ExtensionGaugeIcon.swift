@@ -48,7 +48,7 @@ enum ExtensionGaugeIcon {
         switch tone?.status {
         case .fine: .systemGreen
         case .warn: NSColor(Theme.yellow)
-        case .alert: NSColor(Theme.red)
+        case .alert: NSColor(Look.shared.colors.problem)
         case .rise, .fall, nil: .labelColor
         }
     }

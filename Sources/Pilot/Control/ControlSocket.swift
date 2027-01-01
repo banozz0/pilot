@@ -314,7 +314,7 @@ private final class ControlConnection: @unchecked Sendable {
             do throws(ControlError) { kinds = try ControlWatch.kinds(request.args, trusted: peer.trusted) } catch {
                 return self.queue.async { self.pending -= 1; self.send(.failure(request.id, error)); self.finishIfDone() }
             }
-            let id = ControlWatch.shared.add(kinds) { [weak self] event in self?.push(event, id: request.id) }
+            let id = ControlWatch.shared.add(kinds, spawned: peer.trusted) { [weak self] event in self?.push(event, id: request.id) }
             self.queue.async {
                 self.pending -= 1
                 self.watching = id

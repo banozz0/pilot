@@ -54,8 +54,8 @@ enum StatusInk {
         return switch light.state {
         case .working: Color(nsColor: .systemBlue)
         case .waiting: Theme.yellow
-        case .done: Theme.green
-        case .error: Theme.red
+        case .done: Look.shared.colors.good
+        case .error: Look.shared.colors.problem
         case .watching: privacy
         }
     }
@@ -166,7 +166,7 @@ struct StatusPopover: View {
                 Text(all.isEmpty ? "all quiet" : "\(all.count) lit").font(ink.detail).foregroundStyle(ink.muted)
             }
             if all.isEmpty {
-                Text("Nothing needs a glance: no agent, no microphone or camera, no download or build.").foregroundStyle(ink.muted)
+                Text("Nothing is going on right now. Agents, the microphone, the camera, downloads and builds show up here.").foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(StatusDots.groups(all), id: \.family) { group in

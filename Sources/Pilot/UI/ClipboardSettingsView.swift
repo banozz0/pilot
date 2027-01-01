@@ -24,8 +24,8 @@ struct ClipboardSettingsView: View {
         _tags = State(initialValue: history.tags())
     }
 
-    static let intro = "What you copy is kept here; passwords never are."
-    static let introInfo = "Anything an app marks as secret is never stored."
+    static let intro = "Pilot keeps what you copy here and leaves out anything an app marks as secret."
+    static let introInfo = "Password managers can mark what you copy as secret, and Pilot never stores those copies. A password you copy from a note isn't marked, so Pilot can keep it."
 
     /// The newest copies Recent shows: one short row of them (Sven, pages round 4: "make the recent part in front small");
     /// three, as the 780 pt panel fits three cards to a row and a fourth went to a row of its own (pilot-ui-redesign T17).
@@ -46,7 +46,7 @@ struct ClipboardSettingsView: View {
         .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
             Button("Clear history", role: .destructive) { history.clear() }
         } message: {
-            Text("Every item goes except the pinned ones.")
+            Text("This deletes everything except your pinned items.")
         }
     }
 
@@ -87,7 +87,7 @@ struct ClipboardSettingsView: View {
     @ViewBuilder private var keep: some View {
         BlockRow(first: true) {
             Text("Keep the last")
-            InfoMark(text: "Older items are deleted; pinned ones stay and never count.")
+            InfoMark(text: "When the history is full, or an item gets too old, the oldest items are deleted. Pinned items always stay and don't count towards the limit.")
             Spacer()
             TextField("Items", value: $settings.keepCount, format: .number).labelsHidden()
                 .multilineTextAlignment(.trailing).font(ink.mono(12)).pilotField().frame(width: 70)
@@ -98,12 +98,12 @@ struct ClipboardSettingsView: View {
             .labelsHidden().fixedSize()
         }
         .landingRing("clipboard.keepDays").landingRing("clipboard.keepCount")
-        BlockRow { Toggle("Save images", isOn: $settings.saveImages).toggleStyle(.pilotSwitchRow(info: "Off, a copied picture is left out of the history; text and files are still kept.")) }
+        BlockRow { Toggle("Save images", isOn: $settings.saveImages).toggleStyle(.pilotSwitchRow(info: "Keeps copied images in your clipboard history. When this is off, images are left out and everything else is still kept.")) }
             .landingRing("clipboard.saveImages")
         // Changed on the Binds screen.
         BlockRow {
             Text("Open with")
-            InfoMark(text: "The key that opens the clipboard panel; change it on Binds.")
+            InfoMark(text: "This key opens the clipboard panel. You can change it on the Binds page.")
             Spacer()
             BindKey(action: "apps.clipboard")
         }
@@ -113,7 +113,7 @@ struct ClipboardSettingsView: View {
     @ViewBuilder private var expire: some View {
         BlockRow(first: true) {
             Toggle("Expire card numbers and keys", isOn: $settings.expireSecrets)
-                .toggleStyle(.pilotSwitchRow(info: "A copied card number or API key leaves the history after the minutes below; a pinned one stays. Off, they are kept like any other copy."))
+                .toggleStyle(.pilotSwitchRow(info: "When you copy a card number or an API key, Pilot deletes it from the history after the time you set below. Pinned ones stay. When this is off, they're kept like anything else you copy."))
         }
         .landingRing("clipboard.expireSecrets")
         if settings.expireSecrets {
@@ -141,7 +141,7 @@ struct ClipboardSettingsView: View {
         BlockRow(first: settings.ignoredApps.isEmpty) {
             if settings.ignoredApps.isEmpty { Text("Every app is recorded").foregroundStyle(ink.muted) }
             Spacer()
-            InfoMark(text: "What you copy in an app on this list is never kept, as for a password manager.")
+            InfoMark(text: "Pilot never keeps what you copy in the apps on this list. It's a good place for apps like password managers.")
             Button("Add app…", action: addApps).buttonStyle(.pilot)
         }
     }
@@ -149,7 +149,7 @@ struct ClipboardSettingsView: View {
     @ViewBuilder private var panel: some View {
         BlockRow(first: true) {
             Text("Return")
-            InfoMark(text: "What Return does in the panel; ⌘C does the other.")
+            InfoMark(text: "Choose what the Return key does with the item you select in the panel. ⌘C does the other one.")
             Spacer()
             Segments(selection: $settings.returnAction, options: [(.paste, "Paste"), (.copy, "Copy only")], label: "Return in the panel")
         }
@@ -157,7 +157,7 @@ struct ClipboardSettingsView: View {
         // Card agent-bo-95422783: ⌘S and ⇧⌘S in the panel change it too.
         BlockRow {
             Text("Sort by")
-            InfoMark(text: "The order the panel lists items in; ⌘S and ⇧⌘S change it there too.")
+            InfoMark(text: "Choose the order of the items in the panel. You can also change it there: ⌘S picks the next order and ⇧⌘S reverses it.")
             Spacer()
             Picker("Sort by", selection: $settings.order.sort) {
                 ForEach(ClipSort.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -177,21 +177,21 @@ struct ClipboardSettingsView: View {
         let control = HyperAsControl(layerKeys: settings.layerKeys)
         return BlockRow(first: true) {
             TitledText(title: "Use Hyper in password fields",
-                       detail: control.map { "Your binds keep working there, but not Option with a letter, digit or sign. A \($0.side == .leftControl ? "left" : "right") Control key acts as Hyper too." }
-                           ?? "Hyper waits there while both Control keys are Hyper: one has to stay Control.").padding(.vertical, 4)
-            InfoMark(text: Self.passwordFieldsInfo)
+                       detail: control.map { "Keeps your binds working while you're in a password field, except Option with a letter, digit or sign. The \($0.side == .leftControl ? "left" : "right") Control key works as Hyper there too." }
+                           ?? "This doesn't work while both Control keys are set as Hyper. One of them has to stay a normal Control key.").padding(.vertical, 4)
+            InfoMark(text: Self.passwordFieldsInfo, width: 440)
             Spacer()
             Toggle("Use Hyper in password fields", isOn: $settings.hyperInFields).toggleStyle(.pilotSwitch).disabled(control == nil)
         }
         .landingRing(PilotSettings.hyperInFieldsKey)
     }
 
-    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends every Hyper key you picked as right Control for that time (as left Control when that is a Hyper key) and asks macOS for every shortcut with Control, so a Hyper bind can run. Every other bind with Command or Control runs there too. One with Option alone, or Option and Shift, on a letter, digit or sign does not: macOS keeps those for typing, so Option+V types √ there. Use Hyper or Command for it. Keys that type on their own or with Shift always go to the field. Where macOS has a Control shortcut of its own, such as Control+Left Arrow, it may take that key with Hyper first. A quick tap of Hyper is Escape there too, if you switched that on: at once with the launcher or the clipboard open, else up to about half a second later, and not right after a key you typed. Pilot still sees nothing you type. Rarely, a key pressed with Hyper can still reach the app as a real Control shortcut. The other Control stays itself, though its first fast shortcut may do nothing: press it again. A Command, Option or Shift you already hold as the field opens is Hyper there once you let it go. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field, a small helper it started for that field puts the key back; if the key ever stays Control, open Pilot again. A Hyper key another tool remaps, or makes from another key, waits there."
+    private static let passwordFieldsInfo = "Pilot can't see what you type in a password field, so your Hyper key doesn't work there.\n\nWhen this is on, your Hyper key acts as right Control while you're in the field, and macOS passes every Control shortcut to Pilot so your binds can run. If left Control is one of your Hyper keys, Pilot uses that instead. Your other binds with Command or Control work there too. Pilot still can't see anything you type.\n\nGood to know:\n• A bind with only Option, or Option and Shift, on a letter, digit or sign doesn't work there. macOS keeps those for typing, so Option+V types √. Use Hyper or Command instead.\n• Keys that type on their own or with Shift always go to the field.\n• If macOS has its own Control shortcut, like Control+Left Arrow, it may take that key before your Hyper bind.\n• A quick tap of Hyper is Escape there too, if you turned that on. It is instant while the launcher or the clipboard is open. Otherwise it takes up to about half a second, and it doesn't work right after a key you typed.\n• Now and then, a key you press with Hyper may reach the app as a normal Control shortcut.\n• Your other Control key works as usual. If its first shortcut does nothing, press it again.\n• If your Hyper key is Command, Option or Shift and you're holding it when the field opens, let go and press it again.\n• Tools that type Control shortcuts for you can't do that there.\n• Hyper won't work there if another tool changes your Hyper key or makes another key act as it.\n\nIf Pilot crashes in a password field, a small helper puts your keys back. If a key stays stuck as Control, open Pilot again."
 
     // Card agent-bo-95422782: made in the panel with ⌘T, renamed, recoloured and deleted here.
     @ViewBuilder private var tagRows: some View {
         if tags.isEmpty {
-            BlockRow(first: true) { Text("No tags yet. In the panel, ⌘T tags the item.").foregroundStyle(ink.muted) }
+            BlockRow(first: true) { Text("You don't have any tags yet. To add one, select an item in the panel and press ⌘T.").foregroundStyle(ink.muted) }
         }
         ForEach($tags, id: \.id) { $tag in
             BlockRow(first: tag.id == tags.first?.id) {
@@ -223,7 +223,7 @@ struct ClipboardSettingsView: View {
     /// when; the panel holds the rest.
     @ViewBuilder private func recent(_ clips: ArraySlice<StoredClip>) -> some View {
         if clips.isEmpty {
-            Text("Nothing copied yet: what you copy shows here, newest first.").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Text("Nothing here yet. While Clipboard is on, the things you copy show up here, newest first.").font(ink.ui(12)).foregroundStyle(ink.muted)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
         } else {
             CardGrid(minimum: 150, spacing: 8, most: Self.recentShown, stretch: true) {
@@ -261,7 +261,7 @@ struct ClipboardSettingsView: View {
     private var clear: some View {
         HStack {
             Spacer()
-            InfoMark(text: "Deletes every item but the pinned ones, after asking.")
+            InfoMark(text: "Deletes everything except your pinned items. Pilot asks you to confirm first.")
             Button("Clear history…") { confirmingClear = true }.buttonStyle(.pilotDestructive)
         }
     }

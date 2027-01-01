@@ -64,16 +64,16 @@ struct WebAppModesSection: View {
         }
     }
 
-    static let modeInfo = "Window: an app with its own windows and Dock icon. Menu-bar popover: one page under a menu-bar item, "
-        + "with no Dock icon or ⌘Tab entry; the item, or a Pilot key bound to the app, shows and hides it."
-    static let sleepInfo = "How long the app may stay hidden before it sleeps: its pages close to free their memory, and each "
-        + "loads again when you show it. Asleep, it shows no badges or alerts, so Automatic keeps a site that may notify you awake."
+    static let modeInfo = "Window gives you an app with its own windows and Dock icon. Menu-bar popover shows one page under a menu-bar item, "
+        + "without a Dock icon or a place in ⌘Tab. Click the item, or press a Pilot key bound to the app, to show or hide it."
+    static let sleepInfo = "How long the app can stay hidden before it sleeps. Its pages then close to free up memory, and each one "
+        + "loads again when you show it. A sleeping app shows no badges or alerts, so Automatic keeps a site awake if it may notify you."
 
     /// Names the copy the label makes, so the ⓘ says what Add account will build.
     private var accountInfo: String {
         let typed = label.trimmingCharacters(in: .whitespaces)
-        return "The same site again as a second app, \(Accounts.name(copying: app, label: typed.isEmpty ? "Work" : typed)), with "
-            + "logins of its own. Use it to keep two accounts, such as work and personal, signed in side by side."
+        return "Makes the same site again as a second app, \(Accounts.name(copying: app, label: typed.isEmpty ? "Work" : typed)), with "
+            + "its own logins. That way you can stay signed in to two accounts at once, like work and personal."
     }
 
     private func addAccount() {
@@ -87,7 +87,7 @@ struct WebAppModesSection: View {
                 let spec = try Accounts.checked(copying: app, label: label, in: folder)
                 let built = try await InstallModule.newWebApp { try await WebAppStamper.install(spec, into: folder) }
                 alog.notice("web app account built: \(spec.bundleID, privacy: .public)")
-                added = "Done: \(built.lastPathComponent), with logins of its own."
+                added = "Done. \(built.lastPathComponent) has its own logins."
                 label = ""
             } catch {
                 self.error = "Not added: \(String(describing: error))"

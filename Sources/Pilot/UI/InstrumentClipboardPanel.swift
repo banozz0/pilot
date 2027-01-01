@@ -344,7 +344,7 @@ private struct InstrumentClipPreview: View {
         case .rename:
             VStack(alignment: .leading, spacing: 10) {
                 InstrumentEyebrow(text: "Rename")
-                Text("The list shows this name instead of the text, and the search finds it. Empty shows the text again.")
+                Text("The list shows this name instead of the text, and search finds it too. Leave it empty to show the text again.")
                     .styleText(\.body).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
             }
         case .deleteTag(let tag):
@@ -352,7 +352,7 @@ private struct InstrumentClipPreview: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) { InstrumentTick(); InstrumentEyebrow(text: "Delete tag", role: \.text2) }
                 Text("#\(tag.name)").styleText(\.pageTitle).foregroundStyle(style.color(\.text)).lineLimit(1).padding(.top, 12)
-                Text(count == 1 ? "Comes off 1 item. It stays in the history." : "Comes off \(count) items. They stay in the history.")
+                Text(count == 1 ? "This takes the tag off 1 item. The item stays in your history." : "This takes the tag off \(count) items. They stay in your history.")
                     .styleText(\.body).foregroundStyle(style.color(\.text2)).padding(.top, 6)
             }
         case .edit:

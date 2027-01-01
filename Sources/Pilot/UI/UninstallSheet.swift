@@ -45,7 +45,7 @@ struct UninstallSheet: View {
     @ViewBuilder private var footer: some View {
         if case .failed(let failures) = model.phase {
             VStack(alignment: .leading, spacing: 8) {
-                Text("These did not go to the Trash:").foregroundStyle(ink.red)
+                Text("These could not be moved to the Trash:").foregroundStyle(ink.red)
                 ForEach(failures, id: \.self) { Text($0).font(ink.ui(11)).foregroundStyle(ink.muted).lineLimit(2) }
                 HStack { Spacer(); Button("Done") { model.end { dismiss() } }.buttonStyle(.pilot).keyboardShortcut(.defaultAction) }
             }
@@ -72,9 +72,9 @@ struct UninstallSheet: View {
     /// The once-only ask: what goes that does not come back by itself, and what Pilot does after.
     private var confirmation: String {
         let chosen = model.chosen
-        if chosen.contains(where: { $0.group == .pilot }) { return "Pilot goes to the Trash and quits. Sure?" }
+        if chosen.contains(where: { $0.group == .pilot }) { return "This moves Pilot to the Trash and quits it. Sure?" }
         let lost = chosen.filter(\.asks).map { $0.title.lowercased() }.joined(separator: ", ")
-        return chosen.contains(where: \.relaunches) ? "Removes \(lost); Pilot opens again after. Sure?" : "Removes \(lost). Sure?"
+        return chosen.contains(where: \.relaunches) ? "This removes \(lost), and Pilot opens again afterwards. Sure?" : "This removes \(lost). Sure?"
     }
 }
 

@@ -159,7 +159,7 @@ struct MapInk {
         theme = t
         let c = { Color(hex: $0) }
         ground = c(t.ground); surface = c(t.surface); raised = c(t.raised); line = c(t.line); line2 = c(t.line2)
-        text = c(t.text); text2 = c(t.text2); text3 = c(t.text3); accent = c(t.accent); onAccent = c(t.onAccent)
+        text = c(t.text); text2 = c(t.text2); text3 = c(t.asWords(t.text3)); accent = c(t.accent); onAccent = c(t.onAccent)
         // App the accent, as Binds colours it (Q252); Window the amber; Capture the second colour (the third where it repeats
         // the good one, the good one where it is a grey, so Void's Captures are green, not a second grey); Tool the second
         // text, Instrument's neutral, which no theme's accent sits near (judge, round 2).

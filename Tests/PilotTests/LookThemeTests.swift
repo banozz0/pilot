@@ -517,4 +517,24 @@ struct LookThemeTests {
         try ThemeDigest.encoded(ledger).write(to: system.appending(path: "state/ownership.json"))
         #expect(try !owner.adoptWallpaperFolders() && settings.sources == ["/Pictures/A", "/Pictures/B"])
     }
+
+    /// The colours go to `PILOT_THEME_DRAWN` when that names a file, for `Scripts/theme-proof/matrix.py`.
+    @Test("Quiet, good and problem words read at 4.5:1 on every ground Pilot writes them on, in every theme, in their own hue")
+    func wordsRead() throws {
+        var drawn: [String: [String: String]] = [:]
+        for theme in PilotTheme.designed {
+            let colors = ThemeColors(theme), desk = DeskKit(theme), style = StyleTokens.of(.instrument, theme: theme).colors
+            for (role, own, shown) in [("text3", theme.text3, [colors.quietWords.rgb, style.text3.rgb, desk.text3.rgb]),
+                                       ("good", theme.good, [colors.goodWords.rgb, desk.good.rgb]),
+                                       ("problem", theme.problem, [colors.problemWords.rgb, desk.problem.rgb])] {
+                let words = shown[0], turned = abs(Contrast.hsl(words).h - Contrast.hsl(own).h)
+                #expect(Set(shown).count == 1 && min(turned, 360 - turned) < 2, "\(theme.id) \(role)")
+                for ground in [theme.ground, theme.sidebar, theme.surface, theme.raised] {
+                    #expect(Contrast.ratio(words, ground) >= 4.5, "\(theme.id) \(role) on #\(String(ground, radix: 16)): \(Contrast.ratio(words, ground))")
+                }
+                drawn[theme.id, default: [:]][role] = String(format: "%06X", words)
+            }
+        }
+        if let path = ProcessInfo.processInfo.environment["PILOT_THEME_DRAWN"] { try JSONEncoder().encode(drawn).write(to: URL(fileURLWithPath: path)) }
+    }
 }

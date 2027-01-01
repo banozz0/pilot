@@ -26,12 +26,13 @@ enum Theme {
     static var line2: Color { colors.line2 }
     static var text: Color { colors.text }
     static var text2: Color { colors.text2 }
-    static var muted: Color { colors.text3 }
+    static var muted: Color { colors.quietWords }
     static var accent: Color { colors.accent }
     static var third: Color { colors.third }
-    static var green: Color { colors.good }
+    /// Green and red as words; a mark takes the theme's own (StatusInk).
+    static var green: Color { colors.goodWords }
     static var yellow: Color { colors.amber }
-    static var red: Color { colors.problem }
+    static var red: Color { colors.problemWords }
     /// A bound key cap's face, at the raised strength inside a see-through app window.
     static var keyFill: Color { Color(Layered(colour: colors.keyFill, role: .raised)) }
     static var keyHighlight: Color { colors.keyHighlight }
@@ -170,14 +171,14 @@ struct BindKey: View {
                     Text(Self.taken(refused, engine: engine)).font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
                 }
                 Button { AppWindowController.shared.open(AppPlace(.binds), editBind: action) } label: { Chip(text: "Set key", symbol: "plus") }
-                    .buttonStyle(.kitPress).help("Opens Binds' editor on it").accessibilityLabel("Set a key")
+                    .buttonStyle(.kitPress).help("Opens the Binds page so you can pick a key").accessibilityLabel("Set a key")
             }
         }
     }
 
     /// "Hyper+Ctrl+A is Sound settings' key".
     static func taken(_ refused: BindStore.Refusal, engine: Engine) -> String {
-        "\(refused.trigger.label) is \(engine.action(refused.takenBy)?.label ?? refused.takenBy)'s key"
+        "\(refused.trigger.label) is already used by \(engine.action(refused.takenBy)?.label ?? refused.takenBy)"
     }
 }
 
@@ -239,7 +240,7 @@ struct SecureFieldTipLine: View {
 
     var body: some View {
         if forced || Engine.shared?.hyperWorksInFields == false {
-            FinePrint(text: "macOS hides the keyboard while a password field has it, so Hyper waits until you leave the field.")
+            FinePrint(text: "macOS hides your keys from Pilot while you are in a password field. Hyper works again when you leave the field.")
         }
     }
 }

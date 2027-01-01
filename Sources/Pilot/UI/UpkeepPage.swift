@@ -96,7 +96,7 @@ struct UpkeepPage: View {
     private var update: some View {
         starter("Update", symbol: "arrow.triangle.2.circlepath", line: "Your apps, tools and macOS", running: running(.update)) {
             Button("Update…") { PilotMenu.shared.toggle(branch: .update) }.buttonStyle(.pilotPrimary)
-                .help("Shows every upgrade first, then asks before it runs.")
+                .help("Shows you every update first, then asks before it runs.")
         }
     }
 
@@ -107,12 +107,12 @@ struct UpkeepPage: View {
             let scanning = CleanModule.previewer.progress != nil
             starter("Clean", symbol: Self.wand, line: scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Trash", running: running(.clean)) {
                 Button(cleanList == nil ? "Show list" : "Scan again") { scan() }.buttonStyle(.pilotPrimary).disabled(scanning)
-                    .help("Lists what Clean would remove, part by part.")
+                    .help("Shows what Clean would remove, part by part.")
                 Button("Clean all…") { PilotMenu.shared.toggle(branch: .clean) }.buttonStyle(.pilot)
-                    .help("Shows what goes first, then asks before it runs.")
+                    .help("Shows you what goes first, then asks before it runs.")
             }
         } else {
-            starter("Clean", symbol: Self.wand, line: homebrew ? "Clean runs through Mole, which is not installed." : "Clean runs through Mole, which installs through Homebrew. Neither is installed.") {
+            starter("Clean", symbol: Self.wand, line: homebrew ? "Clean needs Mole, which is not installed." : "Clean needs Mole, and Mole needs Homebrew. Neither is installed.") {
                 Button(homebrew ? "Install Mole…" : "Install Homebrew and Mole…") { CleanModule.pick(.install) }.buttonStyle(.pilot)
             }
         }
@@ -166,6 +166,6 @@ struct SelfUpdatingRow: View {
             }))
             .toggleStyle(.pilotSwitchRow)
         }
-        .help("Apps such as Chrome and Zed update themselves. This lists them in Update as well.")
+        .help("Apps like Chrome and Zed update themselves. Turn this on to see them in Update as well.")
     }
 }
