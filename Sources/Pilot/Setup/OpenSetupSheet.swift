@@ -181,7 +181,7 @@ struct SetupPreview: View {
             }
             .font(ink.ui(12)).frame(minHeight: 34)
         }
-        .padding(18).frame(width: 720)
+        .padding(18).frame(width: 760)
         .task(id: kinds) { await read() }
         .onDisappear { if case .file(let copy) = choice, going == nil { try? FileManager.default.removeItem(at: copy) } }
     }
@@ -201,9 +201,12 @@ struct SetupPreview: View {
         KitBlock(title: "What changes here") {
             ForEach(SaveSetupSheet.kinds, id: \.id) { kind in
                 BlockRow(first: kind.id == "settings") {
-                    Toggle(kind.title, isOn: Binding { kinds.contains(kind.id) } set: { on in if on { kinds.insert(kind.id) } else { kinds.remove(kind.id) } }).toggleStyle(.checkbox).lineLimit(1).fixedSize()
-                    Spacer()
-                    Text(kinds.contains(kind.id) ? SetupWords.change(look, kind.id) : "Stays as it is").foregroundStyle(ink.muted).monospacedDigit()
+                    // One child, so a long count wraps in its own column and never moves the tick box.
+                    HStack(spacing: 8) {
+                        Toggle(kind.title, isOn: Binding { kinds.contains(kind.id) } set: { on in if on { kinds.insert(kind.id) } else { kinds.remove(kind.id) } }).toggleStyle(.checkbox).lineLimit(1).fixedSize()
+                        Spacer(minLength: 0)
+                        Text(kinds.contains(kind.id) ? SetupWords.change(look, kind.id) : "Stays as it is").foregroundStyle(ink.muted).monospacedDigit().multilineTextAlignment(.trailing)
+                    }
                 }
             }
         }
