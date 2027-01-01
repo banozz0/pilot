@@ -59,23 +59,28 @@ enum ClassicKinds {
 // MARK: - Root
 
 /// The root (frame D1): under `── go to`, the root's rows, the navigator's own, so the arrows, Return and → walk them;
-/// no recents or pins over them (Sven 2026-10-20: a simple menu). Update and Clean say what waits in them. Line draws it
-/// at its 36 pt rows (`row`).
+/// no recents over them (Sven 2026-10-20: a simple menu). Favourites, where there are any, lead under a heading of their
+/// own with their ⌘ numbers (launcher-best T13). Update and Clean say what waits in them. Line draws it at its 36 pt rows
+/// (`row`).
 struct ClassicRoot: View {
     @Bindable var model: MenuModel
     let pointer: PointerTrack
     var row: CGFloat = MenuPanelSize.classicRow
 
     var body: some View {
-        let nav = model.nav, pointing = model.pointedRows(pointer)
+        let nav = model.nav, pointing = model.pointedRows(pointer), headings = nav.homeHeadings
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ClassicHeading(title: "go to")
+                    if headings.isEmpty { ClassicHeading(title: "go to") }
                     ForEach(Array(nav.rows.enumerated()), id: \.element.id) { index, entry in
-                        ClassicRootRow(row: entry, on: index == nav.selection, right: model.waitingNote(entry), height: row)
-                            .pointerRow(pointing, index)
-                            .id(entry.id)
+                        // One view per row with its heading, so scrolling to a row brings its heading too.
+                        VStack(spacing: 0) {
+                            if let heading = headings[index] { ClassicHeading(title: heading.title(goTo: true)) }
+                            ClassicRootRow(row: entry, on: index == nav.selection, right: model.waitingNote(entry), number: nav.number(at: index), height: row)
+                                .pointerRow(pointing, index)
+                        }
+                        .id(entry.id)
                     }
                 }
                 .padding(.vertical, 6)
@@ -87,15 +92,14 @@ struct ClassicRoot: View {
     }
 }
 
-/// A root row, 38 pt (Line's 36): its icon or glyph, its name at 16 pt, at its right `right`, in the accent when it is a
-/// row's keys (`keyed`), else quiet (what waits in a branch, a window's workspace); current, the cursorline with its
-/// glyph in the accent.
+/// A root row, 38 pt (Line's 36): its icon or glyph, its name at 16 pt, at its right what waits in it (`right`) and a
+/// favourite's ⌘ number, quiet; current, the cursorline with its glyph in the accent.
 private struct ClassicRootRow: View {
     @Environment(\.style) private var style
     let row: MenuEntry
     let on: Bool
     let right: String?
-    var keyed = false
+    let number: Int?
     var height: CGFloat = MenuPanelSize.classicRow
 
     var body: some View {
@@ -104,8 +108,9 @@ private struct ClassicRootRow: View {
             Text(row.shownTitle).font(style.font(\.row, size: ClassicMenu.rootRow / style.scale)).foregroundStyle(style.color(\.text))
             Spacer(minLength: 8)
             if let right {
-                Text(right).styleText(\.caption).foregroundStyle(style.color(keyed ? \.accentText : \.text3))
+                Text(right).styleText(\.caption).foregroundStyle(style.color(\.text3))
             }
+            if let number { CommandNumber(number: number) }
         }
         .lineLimit(1)
         .padding(.horizontal, 20)

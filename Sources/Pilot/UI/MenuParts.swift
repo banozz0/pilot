@@ -31,8 +31,6 @@ struct MenuBody: View {
     let width: CGFloat
     /// A row's height when the layout sets its own (Line's 36 pt, MenuPanelSize.lineRow); Instrument's otherwise.
     var rowHeight: CGFloat?
-    /// The first nine rows wear their ⌘ number (Line, outside the Files view).
-    var numbered = false
     private var nav: MenuNavigator { model.nav }
 
     var body: some View {
@@ -80,7 +78,7 @@ struct MenuBody: View {
 
     private var list: some View {
         let rows = nav.rows, pointing = model.pointedRows(pointer)
-        let headings = model.headings, hub = model.look == .hub
+        let headings = model.headings, hub = model.look == .hub, numbered = model.numbered
         // System's switches follow where Sven is, not the panel's shape: the Rail draws System wide (Moody, T6).
         let (quiet, system, searching) = (model.quiet, model.inSystem, model.searchingRoot)
         // Only a typed search has a best match: a kind Tab lists whole before typing has none (T1's carry-over).
@@ -113,7 +111,7 @@ struct MenuBody: View {
                                 InstrumentMenuRow(row: row, on: index == nav.selection, quiet: quiet, system: system,
                                                   best: typed && index == 0, query: nav.query, alias: nav.alias(of: row),
                                                   layerKeys: model.layerKeys, tile: tile(of: row), window: window(of: row), bare: bare, hidden: shared,
-                                                  height: height, number: numbered && index < 9 ? index + 1 : nil,
+                                                  height: height, number: numbered ? nav.number(at: index) : nil,
                                                   kinds: hub, note: hub ? model.waitingNote(row) : nil)
                                     .pointerRow(pointing, index)
                             }
@@ -236,6 +234,17 @@ struct InstrumentMenuSearch: View {
 
 // MARK: - Rows
 
+/// The ⌘ number that runs a row, at its right end.
+struct CommandNumber: View {
+    @Environment(\.style) private var style
+    let number: Int
+
+    var body: some View {
+        Text("⌘\(number)").styleText(\.mono).foregroundStyle(style.color(\.text3)).frame(minWidth: 26, alignment: .trailing)
+            .accessibilityLabel("command \(number)")
+    }
+}
+
 /// One row (menu.html's .r): its icon, its title with what was typed underlined, its alias, what it belongs to muted
 /// after it; at the right a place, a version or a count in mono, the running dot, its keys (the Hyper one in the signal
 /// colour), a System switch, a file's day and a branch's chevron. A quiet list's rows stay bare but for the current one,
@@ -260,7 +269,7 @@ struct InstrumentMenuRow: View {
     /// The glyph every glyph row of the list shares, which none draws.
     var hidden: String?
     let height: CGFloat
-    /// Its ⌘ number in Line (⌘1 to ⌘9 run the first nine rows, menu-morph T3); nil elsewhere.
+    /// The ⌘ number that runs it (MenuNavigator.number(at:)); nil for none.
     var number: Int?
     /// Hub's rows: the kind at the right ("App", "Window"; none on a search offer), no chevron, the best match's kind not
     /// repeated in its words.
@@ -345,10 +354,7 @@ struct InstrumentMenuRow: View {
             Image(systemName: "chevron.right").font(style.font(\.small)).foregroundStyle(style.color(on ? \.text2 : \.text3))
                 .accessibilityHidden(true)
         }
-        if let number {
-            Text("⌘\(number)").styleText(\.mono).foregroundStyle(style.color(\.text3)).frame(minWidth: 26, alignment: .trailing)
-                .accessibilityLabel("command \(number)")
-        }
+        if let number { CommandNumber(number: number) }
     }
 
     /// `title` with each typed word's first match underlined in a hairline of `line` (menu.html's mark).

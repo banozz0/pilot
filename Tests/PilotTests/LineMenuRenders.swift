@@ -217,6 +217,9 @@ struct LineMenuRenders {
             switches: ["system.darkMode": true, "system.keepAwake": false, "system.idleLock": true, "system.nightShift": false, "system.wifi": true])
     }
 
+    /// Four favourites, one of each sort the first screen lists.
+    static let favourites: Set<String> = ["app:com.apple.Notes", "action:system.darkMode", "file:/Applications", "branch:update"]
+
     /// Every state, named for its frame.
     static func states() throws -> [(String, MenuModel)] {
         let windows = try AeroWindow.parse(Self.windows)
@@ -237,6 +240,8 @@ struct LineMenuRenders {
             return nav
         }
         var states: [(String, MenuModel)] = [("L1-root", model(MenuNavigator(entries: built)))]
+        // Favourites over Go to, each with its ⌘ number (launcher-best T13): an app, an action, a folder and a menu row.
+        states.append(("L1f-root-favourites", model(MenuNavigator(entries: built, favourites: favourites))))
         // More rows (Sven 2026-10-20): Files, Notes and Activity switched on, Files moved over Apps, the others after System.
         var extras = MenuRoot(extras: ["files", "notes", "activity"])
         if let files = extras.rows().first(where: { $0.extra?.id == "files" }) { extras.move(files, to: 0) }

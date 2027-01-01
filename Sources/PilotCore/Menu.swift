@@ -804,8 +804,8 @@ public struct MenuNavigator: Sendable {
         case filter(FileFilters.Facet, back: Bool)
         /// ⌘⇧.: Show hidden in the Files view, as Finder's.
         case toggleHidden
-        /// ⌘1 to ⌘9 in Line (menu-morph T3): run the list's nth row, as a click on it would. PilotMenu sends it only
-        /// outside the Files view, where ⌘1 to ⌘3 stay its filters.
+        /// ⌘1 to ⌘9: run the row that wears the number (number(at:)), as a click on it would. PilotMenu sends it only where
+        /// rows wear one (MenuModel.numbersRun), never in the Files view, where ⌘1 to ⌘3 stay its filters.
         case number(Int)
         /// ⌫: up a folder on an empty search in a browsed folder (FolderBrowse); anywhere else the field deletes.
         case deleteBackward
@@ -846,7 +846,9 @@ public struct MenuNavigator: Sendable {
     private var now: Date { Date(timeIntervalSinceReferenceDate: opened) }
     /// The rows Sven made favourites, by frecency key: a favourite's boost is two more than its frecency's, and frecency
     /// tops out at one, so it beats any equal match that is not a favourite (Moody, o8q5FSbLr3o).
-    public private(set) var favourites: Set<String>
+    public private(set) var favourites: Set<String> { didSet { favouriteFiles = Self.files(of: favourites) } }
+    /// The favourites that are files or folders, still there, as rows: the entries hold no files before a search.
+    private var favouriteFiles: [MenuEntry] = []
     /// The rows' aliases (card agent-bo-95423037): the one the root search names exactly lists first.
     public let aliases: Aliases
     /// The selected row's Cmd+K actions while they show; the keys go to them first.
@@ -890,8 +892,11 @@ public struct MenuNavigator: Sendable {
     /// Hub's root (`launcher.look` hub, Sven 2026-12-11): before anything is typed the root is a home, Favourites, then
     /// Suggestions, then every app, action and branch (homeRows); a search is the same as Column's.
     public private(set) var hub = false
-    /// The home's headings by the index of the row each sits over; empty anywhere but Hub's root (MenuGroups.headings).
+    /// The home's headings by the index of the row each sits over: Hub's root, and Column's when it opens on favourites;
+    /// empty anywhere else (MenuGroups.headings).
     public private(set) var homeHeadings: [Int: MenuGroups.Group] = [:]
+    /// Where the favourites stand on the root before typing; empty anywhere else.
+    public private(set) var favouriteRows = 0..<0
     /// Hub's apps and actions as listed and by name, kept while they stay the same: the rows that arrive as the menu opens
     /// (windows, bookmarks, the call to join) refresh the root several times and change neither, so they sort once.
     private var homeNamed: (listed: [MenuEntry], named: [MenuEntry]) = ([], [])
@@ -923,6 +928,7 @@ public struct MenuNavigator: Sendable {
         back = nil
         self.frecency = frecency
         self.favourites = favourites
+        favouriteFiles = Self.files(of: favourites)
         self.aliases = aliases
         opened = now.timeIntervalSinceReferenceDate
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
@@ -1136,6 +1142,7 @@ public struct MenuNavigator: Sendable {
         selection = 0
         kindCounts = [:]
         homeHeadings = [:]
+        favouriteRows = 0..<0
         guard let branch else {
             if isList { rows = MenuGroups.bySection(rank(entries)); return }
             // A browsed folder's items, or a path typed at the root ("~/code/pi", "/Applications/"): read from the folder, no
@@ -1148,11 +1155,20 @@ public struct MenuNavigator: Sendable {
             // emptied it) lists nothing until Sven types.
             guard !query.isEmpty else {
                 let lead = entries.filter(\.leadsSelection) + entries.filter(\.leadsRoot)
-                if let only { rows = rootKind(only) } else if hub {
-                    let home = homeRows(after: lead.count)
-                    rows = lead + home.rows
-                    homeHeadings = home.headings
-                } else { rows = lead + rootRows }
+                if let only { rows = rootKind(only) } else {
+                    let pinned = pinnedRows()
+                    favouriteRows = lead.count..<lead.count + pinned.count
+                    if hub {
+                        let home = homeRows(pinned, after: lead.count)
+                        rows = lead + home.rows
+                        homeHeadings = home.headings
+                    } else if pinned.isEmpty { rows = lead + rootRows } else {
+                        let rest = rootRows.filter { row in !pinned.contains { $0.id == row.id } }
+                        rows = lead + pinned + rest
+                        homeHeadings = [lead.count: .section("Favourites")]
+                        if !rest.isEmpty { homeHeadings[favouriteRows.upperBound] = .goTo }
+                    }
+                }
                 kindCounts = Dictionary(uniqueKeysWithValues: [.app, .window, .action].map { k in (k, entries.count { Self.listedUntyped($0) && $0.kind.tab == k }) })
                 return
             }
@@ -1273,18 +1289,41 @@ public struct MenuNavigator: Sendable {
         return kind == .window ? listed : rank(listed.sorted(by: Self.byTitle))
     }
 
-    /// Hub's home under the rows that lead the root (`after` of them): Favourites (rows pinned with Cmd+K, by name),
-    /// Suggestions (the most picked by frecency, which weighs a pick by how recent it is, up to `suggested`), both from
-    /// every row listed before typing (a window, a bookmark too), then every app, every action and every branch by name,
-    /// none listed twice; with each group's heading by the row it sits over.
-    private mutating func homeRows(after lead: Int) -> (rows: [MenuEntry], headings: [Int: MenuGroups.Group]) {
+    /// The root's favourites before typing, by name, none twice: the rows pinned with Cmd+K among those the root can list
+    /// untyped, and the pinned files and folders.
+    private func pinnedRows() -> [MenuEntry] {
+        guard !favourites.isEmpty else { return [] }
+        var seen = Set<MenuEntry.Target>()
+        return (entries.filter(Self.listedUntyped) + rootRows + favouriteFiles).filter(isFavourite).sorted(by: Self.byTitle)
+            .filter { seen.insert($0.id).inserted }
+    }
+
+    /// The rows of the favourites that name a file or folder still there; one that is gone (a drive not plugged in) keeps
+    /// its place in favourites.json.
+    private static func files(of favourites: Set<String>) -> [MenuEntry] {
+        let paths = favourites.filter { $0.hasPrefix("file:") }.map { String($0.dropFirst(5)) }.filter(FileManager.default.fileExists(atPath:))
+        return MenuEntries.files(paths.map { .init(path: $0) }, home: NSHomeDirectory())
+    }
+
+    /// The rows ⌘1 to ⌘9 run: the favourites on the root before typing, the list's own in any other.
+    private var numbered: Range<Int> { (atRoot ? favouriteRows : rows.indices).prefix(9) }
+
+    /// The ⌘ number the row at `index` wears, where the look draws them; nil for none.
+    public func number(at index: Int) -> Int? { numbered.contains(index) ? index - numbered.lowerBound + 1 : nil }
+
+    /// The root as it opens: no branch, nothing typed, no kind shown, not a picker.
+    public var atRoot: Bool { branch == nil && !isList && query.isEmpty && only == nil && browse == nil }
+
+    /// Hub's home under the rows that lead the root (`after` of them): Favourites (`pinned`), Suggestions (the most picked
+    /// by frecency, which weighs a pick by how recent it is, up to `suggested`, from every row listed before typing), then
+    /// every app, every action and every branch by name, none listed twice; with each group's heading by the row it sits over.
+    private mutating func homeRows(_ pinned: [MenuEntry], after lead: Int) -> (rows: [MenuEntry], headings: [Int: MenuGroups.Group]) {
         let keyed = entries.filter { Self.listedUntyped($0) && $0.frecencyKey != nil }
         let listed = keyed.filter { $0.kind.tab == .app || $0.kind.tab == .action }
         if listed != homeNamed.listed { homeNamed = (listed, listed.sorted(by: Self.byTitle)) }
         let named = homeNamed.named, pool = keyed + rootRows
-        var seen = Set<MenuEntry.Target>()
+        var seen = Set(pinned.map(\.id))
         func fresh(_ rows: [MenuEntry]) -> [MenuEntry] { rows.filter { seen.insert($0.id).inserted } }
-        let pinned = fresh(pool.filter(isFavourite).sorted(by: Self.byTitle))
         let scored = pool.compactMap { row in row.frecencyKey.map { (row, frecency.score($0, now: now)) } }.filter { $0.1 > 0 && !seen.contains($0.0.id) }
         let suggested = fresh(scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : Self.byTitle($0.0, $1.0) }.prefix(Self.suggested).map(\.0))
         let groups: [(MenuGroups.Group, [MenuEntry])] = [
@@ -1513,8 +1552,8 @@ public struct MenuNavigator: Sendable {
             fileFilters.hidden.toggle()
             return .handled
         case .number(let n):
-            guard actions == nil, rows.indices.contains(n - 1) else { return .handled }
-            return click(at: n - 1)
+            guard (1...9).contains(n), n <= numbered.count else { return .handled }
+            return click(at: numbered.lowerBound + n - 1)
         case .space:
             // Quick Look in the Files view (Sven, 2026-10-07); a switch flips (S1); anywhere else the space is typed.
             // In a browsed folder too; a typed path's Space is typed, as folder names hold spaces.

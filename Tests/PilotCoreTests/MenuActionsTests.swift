@@ -208,6 +208,42 @@ struct MenuActionsTests {
         picks.forget("app:a.two")
         #expect(picks.score("app:a.two", now: Self.now) == 0)
     }
+
+    @Test("⌘n runs the nth favourite before anything is typed, in both looks, whatever row leads the list; past the last it runs nothing", arguments: [true, false])
+    func favouriteNumbers(hub: Bool) {
+        var call = MenuEntry(title: "Join Stand-up", target: .openURL(URL(string: "https://example.com")!))
+        call.leadsRoot = true
+        var nav = MenuNavigator(entries: Self.entries + [call], favourites: ["app:com.apple.TextEdit", "action:apps.bitwardenLock"], hub: hub, now: Self.now)
+        #expect(Array(nav.rows.prefix(3)) == [call, Self.lock, Self.textEdit])
+        #expect(nav.handle(.number(1)) == .run(Self.lock))
+        #expect(nav.handle(.number(2)) == .run(Self.textEdit))
+        #expect(nav.handle(.number(3)) == .handled)
+        // Typed, they are the list's own places again.
+        nav.query = "bitwarden"
+        #expect(nav.handle(.number(1)) == .run(nav.rows[0]))
+    }
+
+    @Test("Column's first screen without a favourite is its menu rows alone; one that is a menu row is listed once")
+    func columnKeepsItsRows() {
+        let plain = MenuNavigator(entries: Self.entries, now: Self.now)
+        #expect(plain.rows.allSatisfy { if case .branch = $0.target { true } else { false } } && MenuGroups.headings(of: plain).isEmpty)
+        let apps = plain.rows[1]
+        let pinned = MenuNavigator(entries: Self.entries, favourites: [apps.frecencyKey!], now: Self.now)
+        #expect(pinned.rows == [apps] + plain.rows.filter { $0 != apps })
+    }
+
+    @Test("A favourite file or folder leads the first screen while it is there, in both looks", arguments: [true, false])
+    func favouriteFiles(hub: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-favourite-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gone = "file:\(folder.path)/gone.txt"
+        var nav = MenuNavigator(entries: Self.entries, favourites: ["file:\(folder.path)", gone], hub: hub, now: Self.now)
+        #expect(nav.rows.first?.target == .file(folder.path) && nav.rows.first?.title == folder.lastPathComponent)
+        #expect(!nav.rows.contains { $0.frecencyKey == gone } && nav.favourites.contains(gone))
+        guard case .run(let row) = nav.handle(.number(1)) else { Issue.record("⌘1 ran nothing"); return }
+        #expect(row.target == .file(folder.path))
+    }
 }
 
 extension MenuNavigator {
