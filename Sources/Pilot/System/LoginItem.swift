@@ -59,9 +59,11 @@ final class LoginItem {
             if !said.isEmpty, !Task.isCancelled { adopt(said) }
             if let mainStatus { return mainStatus }
         }
+        let asked = wanted
         let now = await Task.detached { [status = service.status] in status() }.value
-        // What the last press asked for is so after all (an approval in System Settings): its failure is over.
-        if problem != nil, LaunchAtLogin.step(wanted: wanted, status: now) == nil { problem = nil }
+        // What the last press asked for is so after all (an approval in System Settings): its failure is over. Not by an
+        // answer from before that press.
+        if problem != nil, asked == wanted, LaunchAtLogin.step(wanted: wanted, status: now) == nil { problem = nil }
         return now
     }
     /// The last register or unregister failure, shown on Settings › General.
