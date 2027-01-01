@@ -167,7 +167,9 @@ extension TilerTreeTests {
             let room = held.workspaceMonitor.visibleRectPaddedByOuterGaps
             let rect = try #require((window(2) as? TestWindow)?.axRect)
             #expect(rect.width == room.width && rect.height == room.height - 1 && rect.minX == room.minX)
-            await #expect(throws: TilerCallRefused.self) { try await tiler.run(.move(id: 2, .left)) }
+            for change in [.move(id: 2, .left), .toggleScrolling(workspace: held.name), .arrange(workspace: held.name, .grid, windows: [2])] as [AeroCommand] {
+                await #expect(throws: TilerCallRefused.self) { try await tiler.run(change) }
+            }
             try await press()
             try await press()
             try await held.layoutWorkspace()

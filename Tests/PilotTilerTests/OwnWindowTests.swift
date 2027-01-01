@@ -170,7 +170,7 @@ extension TilerTreeTests {
                 showPutAway(opening: URL(filePath: "/Applications/Held.app"))
                 #expect(held.shownWindows.map(\.windowId) == [9_011], "alone")
                 held.putAway = PutAway(windows: [1, 9_011], quiet: 9_011)
-                TilerOwnWindows.broughtForward()
+                TilerOwnWindows.broughtForward(window: 9_011)
                 #expect(held.shownWindows.map(\.windowId) == [9_011], "Pilot's own, raised again")
             }
         }

@@ -15,8 +15,6 @@ enum WindowFocus {
 
     /// Call right after opening the window (openSettings, openWindow): SwiftUI creates it on the next turn.
     static func bringForward() {
-        // A window Show desktop put away would come forward out of sight.
-        TilerOwnWindows.broughtForward()
         let front = NSWorkspace.shared.frontmostApplication
         if let front, front != .current { previousApp = front }
         NSRunningApplication.current.activate(from: front ?? .current, options: [])
@@ -24,6 +22,8 @@ enum WindowFocus {
             guard let window = NSApp.keyWindow ?? NSApp.windows.last(where: { $0.isVisible && $0.level == .normal }) else {
                 return log.error("window focus: no window to raise, the front is not handed back on close")
             }
+            // A window Show desktop put away would come forward out of sight.
+            TilerOwnWindows.broughtForward(window: window.windowNumber)
             window.makeKeyAndOrderFront(nil)
             watch(window)
         }

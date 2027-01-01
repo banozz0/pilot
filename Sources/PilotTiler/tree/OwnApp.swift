@@ -223,10 +223,15 @@ private func onMain(_ body: @escaping @MainActor @Sendable () -> Void) {
 /// behind Ghostex).
 public enum TilerOwnWindows {
     @MainActor public static func shown() { refreshOnWindowEvent(kAXWindowCreatedNotification) }
-    /// A window of Pilot's process `pid` (nil, this one) was brought forward on purpose, opened or raised again: one Show
-    /// desktop put away comes back. In front at the press, raising it again alone leaves it out of sight (Sven on 1.0.2
-    /// build 6, Edit widget on a desktop widget).
-    @MainActor public static func broughtForward(_ pid: pid_t? = nil) { showPutAway { $0.pid == pid ?? myPid } }
+    /// Pilot's window `id` was brought forward on purpose, opened or raised again: put away by Show desktop, it comes back.
+    /// In front at the press, raising it again alone leaves it out of sight (Sven on 1.0.2 build 6, Edit widget).
+    @MainActor public static func broughtForward(window id: Int) {
+        guard let window = UInt32(exactly: id).flatMap(Window.get(byId:)), window.isPutAway else { return }
+        showPutAway(window)
+        refreshOnWindowEvent(kAXWindowCreatedNotification)
+    }
+    /// The same for the window of Pilot's process `pid`, the settings window's or a canvas's.
+    @MainActor public static func broughtForward(_ pid: pid_t) { showPutAway { $0.pid == pid } }
     /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
     @MainActor public static func handingBack(to pid: pid_t) { appFront.handedBack = pid }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.

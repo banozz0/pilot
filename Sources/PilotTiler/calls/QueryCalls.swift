@@ -30,8 +30,10 @@ public struct TilerWorkspace: Equatable, Sendable {
     public let monitorName: String
     public let rootLayout: TilerLayout
     public var displayUUID: String? = nil
-    /// Show desktop holds its windows in the corner (the Window shelf hides there, ADR 0015).
+    /// Show desktop has every window of it away.
     public var showingDesktop = false
+    /// Show desktop has some of its windows away: the Window shelf hides there, over the app brought back too.
+    public var windowsAway = false
 }
 
 public enum TilerWindowScope: Equatable, Sendable {
@@ -101,9 +103,11 @@ func workspaceTiles() async -> [AeroWorkspaceTiles] {
                           width: r.width / room.width, height: r.height / room.height)
         }
         guard let root = try? workspace.rootTilingContainer else { continue }
+        // Show desktop's brought-back apps fill the room: one still away has no tile under them.
+        let partly = workspace.putAway != nil && !workspace.showsDesktop
         var tiles = root.allLeafWindowsRecursive.map { window in
             AeroWorkspaceTiles.Tile(id: Int(window.windowId), floating: false,
-                                    rect: fraction(shown ? window.lastAppliedLayoutPhysicalRect ?? window.lastAppliedLayoutVirtualRect
+                                    rect: partly && window.isPutAway ? nil : fraction(shown ? window.lastAppliedLayoutPhysicalRect ?? window.lastAppliedLayoutVirtualRect
                                                          : window.lastAppliedLayoutVirtualRect))
         }
         for window in (try? workspace.floatingWindowsContainer)?.children.filterIsInstance(of: Window.self) ?? [] {
@@ -153,6 +157,7 @@ extension Workspace {
             rootLayout: try TilerLayout(rootTilingContainer),
             displayUUID: uuid,
             showingDesktop: showsDesktop,
+            windowsAway: putAway != nil,
         )
     }
 }

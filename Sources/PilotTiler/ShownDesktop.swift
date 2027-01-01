@@ -55,6 +55,10 @@ extension Workspace {
         if desktop != showsDesktop { showDesktopChanged() }
     }
 
+    /// Every window away comes back.
+    @MainActor
+    func showAll() { if putAway != nil { setPutAway(nil, was: showsDesktop) } }
+
     /// Focus moves one tile over among those on show, which stand side by side (`layoutShown`).
     @MainActor
     func focusShown(_ direction: CardinalDirection) throws -> Bool {
@@ -80,7 +84,7 @@ func toggleShownDesktop() throws {
         let windows = Set(workspace.laidOutWindows.map(\.windowId))
         return workspace.setPutAway(PutAway(windows: windows, quiet: focus.windowOrNil?.windowId), was: false)
     }
-    workspace.setPutAway(nil, was: true)
+    workspace.showAll()
     // Back in front too: a click on the desktop left Finder there.
     if let window = workspace.toLiveFocus().windowOrNil {
         _ = try window.focusWindow()

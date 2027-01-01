@@ -29,11 +29,27 @@ extension Workspace {
     func layoutShown(slide: SpaceSlide? = nil, found: [(id: UInt32, rect: Rect)]? = nil) async throws {
         let room = workspaceMonitor.visibleRectPaddedByOuterGaps
         let context = LayoutContext(self, layout: .tiles, room: room, unhidingColumns: false, slide: slide, found: found ?? tiledFrames())
-        let usable = Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1) // as layoutWorkspace's
         try await OwnApp.lastInPass {
-            try await layoutEqualColumns(shownWindows.filter { $0.parent is TilingContainer }, in: usable, context)
+            try await layoutEqualColumns(shownWindows.filter { $0.parent is TilingContainer }, in: shownRoom, context)
             try await floatingWindowsContainer.layoutRecursive(room.topLeftCorner, width: room.width, height: room.height, virtual: room, context)
         }
+    }
+}
+
+extension Workspace {
+    @MainActor
+    private var shownRoom: Rect {
+        let room = workspaceMonitor.visibleRectPaddedByOuterGaps
+        return Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1) // as layoutWorkspace's
+    }
+
+    /// Pilot (Show desktop): the frame `layoutShown` gives `window` dropped here, last of those on show.
+    @MainActor
+    func shownLanding(besides window: Window) -> Rect {
+        let count = shownWindows.count { $0.parent is TilingContainer && $0 != window } + 1
+        let gap = CGFloat(ResolvedGaps(gaps: config.gaps, monitor: workspaceMonitor).inner.horizontal)
+        return Strip(fractions: Array(repeating: 1 / CGFloat(count), count: count), usable: shownRoom, gap: gap)
+            .frames(at: 0, on: workspaceMonitor.rect, sliver: 0)[count - 1]
     }
 }
 

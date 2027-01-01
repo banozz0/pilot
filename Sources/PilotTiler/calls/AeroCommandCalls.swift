@@ -49,12 +49,16 @@ func perform(_ command: AeroCommand) async throws -> String {
                                           "workspace-root-container-layout": $0.rootLayout.rawValue]
                 if let uuid = $0.displayUUID { row["display-uuid"] = uuid }
                 if $0.showingDesktop { row["workspace-showing-desktop"] = true }
+                if $0.windowsAway { row["workspace-windows-away"] = true }
                 return row
             })
         case .listTiles: return String(decoding: try JSONEncoder().encode(await workspaceTiles()), as: UTF8.self)
         case .focusedWorkspace: return try json([focusedWorkspace().cliFields])
         case .mouseWorkspace: return try json([mouseWorkspace().cliFields])
         case .eval(let commands):
+            // A workspace preset (Show desktop): it lays out every window of the workspace, so those away come back first.
+            for case .flatten(let name) in commands { Workspace.get(byName: name).showAll() }
+            for case .arrange(let name, _, _) in commands { Workspace.get(byName: name).showAll() }
             // AeroSpace's `;`: each runs whatever the one before it did; a fault still ends the session.
             var out = ""
             for command in commands {
@@ -87,7 +91,7 @@ func perform(_ command: AeroCommand) async throws -> String {
             return ""
         case .resize(let id, let axis, let step): return try done(placed(id).resize(axis == .width ? .h : .v, by: CGFloat(step)))
         case .flipSplit(let id): return try done(placed(id).flipSplit())
-        case .toggleScrolling(let name): return try done(Workspace.get(byName: name).setRootLayout(toggling: [.tiles, .scrolling]))
+        case .toggleScrolling(let name): return try done(placed(name).setRootLayout(toggling: [.tiles, .scrolling]))
         case .cycleColumnWidth(let id, let forward): return try done(placed(id).cycleColumnWidth(forward: forward))
         case .centreColumn(let id): return try done(placed(id).centreColumn())
         case .maximiseColumn(let id): return try done(placed(id).toggleColumnMaximised())
@@ -100,11 +104,11 @@ func perform(_ command: AeroCommand) async throws -> String {
         case .flatten(let name): try placed(name).flatten(); return ""
         case .setRootLayout(let name, let raw):
             guard let layout = TilerLayout(rawValue: raw) else { throw refused }
-            return try done(Workspace.get(byName: name).setRootLayout(toggling: [layout]))
+            return try done(placed(name).setRootLayout(toggling: [layout]))
         case .move(let id, let direction): return try done(placed(id).move(CardinalDirection(direction)))
         case .arrange(let name, let preset, let ids):
             // A workspace that keeps this preset keeps the order too, so its next rebuild starts from it.
-            let order = ids.compactMap(UInt32.init(exactly:)), workspace = Workspace.get(byName: name)
+            let order = ids.compactMap(UInt32.init(exactly:)), workspace = try placed(name)
             if var kept = arrangements[name], kept.preset == preset {
                 kept.order = order
                 try workspace.arrange(kept)
