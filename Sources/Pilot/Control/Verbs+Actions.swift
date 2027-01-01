@@ -19,9 +19,9 @@ final class ControlActions {
     /// `pilot open`: the app window on a place, as pilot://open opens it.
     var open: @MainActor (AppPlace, SetupSection?) -> Void = { AppWindowController.shared.open($0, setup: $1) }
     /// `pilot bug`: the browser on a link.
-    var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.openShowing($0) }
     /// `pilot crash --reveal`: Finder on a file, selected.
-    var reveal: @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    var reveal: @MainActor (URL) -> Void = { NSWorkspace.shared.revealShowing([$0]) }
     /// `pilot crash` and `pilot bug`: the newest of Pilot's crash reports from the last week (CrashReports).
     var newestCrash: @Sendable () async -> CrashReports.Report? = { await Task.detached { CrashReports.newest() }.value }
     /// The extensions installed, read once per answer for what `actions --json` and `run` mark.
@@ -112,7 +112,7 @@ final class ControlActions {
         guard let target = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name || $0.bundleIdentifier == name }) else {
             throw ControlError(.badValue, "\(name) is not running, so nothing ran")
         }
-        target.activate()
+        target.activateShowing()
         for _ in 0..<20 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier { return }
             try? await Task.sleep(for: .milliseconds(50))

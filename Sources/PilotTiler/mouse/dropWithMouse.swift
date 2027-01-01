@@ -32,6 +32,8 @@ enum DropPlan {
 func dropPlan(_ window: Window, at point: CGPoint) throws -> DropPlan? {
     let target = point.monitorApproximation.activeWorkspace
     let root = try target.rootTilingContainer
+    // Show desktop: the windows away keep their places, and one from another workspace joins those on show, last.
+    if target.putAway != nil { return target == window.nodeWorkspace ? nil : .insert(root, index: root.children.count) }
     // On its own workspace it swaps with the window under the point, below, an auto one too (its open order follows the
     // swap); only a stage keeps its groups (ADR 0015). dropOrder's slots for the others are a layout without it, not the
     // one on screen: a release on the near half of the tile beside it left it where it was (Sven, 2026-11-20).
@@ -154,6 +156,7 @@ func landing(of plan: DropPlan, for window: Window) throws -> Rect? {
             return kept.preset.tiles(kept.order.count, in: area.cgRect)[slot].engineRect.inset(within: area, by: inner)
         case .insert(let parent, let index):
             guard let target = parent.nodeWorkspace else { return nil }
+            if target.putAway != nil { return target.shownLanding(besides: window) }
             if parent.layout == .stage { return parent.stageLanding(of: window, at: index, on: target.workspaceMonitor) }
             if parent.layout == .scrolling { return parent.stripLanding(of: window, at: index, among: parent.children, on: target.workspaceMonitor) }
             return try parent.insertedFrame(at: index, gaps: ResolvedGaps(gaps: config.gaps, monitor: target.workspaceMonitor))

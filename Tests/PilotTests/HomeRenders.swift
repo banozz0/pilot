@@ -84,7 +84,15 @@ struct HomeRenders {
             }
         }
         engine.seedToday(today)
+        engine.seedCounts(allTime(engine))
         return engine
+    }
+
+    /// Every Hyper bind pressed, each less than the one before it, but Talk and mark up, or the bind of the highest code.
+    static func allTime(_ engine: Engine) -> [String: Int] {
+        let bound = BindsKeyboard.bound(store: engine.binds.store, layer: .hyper).sorted { $0.key < $1.key }.compactMap(\.value.first)
+        let never = bound.contains("captures.talkMarkup") ? "captures.talkMarkup" : bound.last
+        return Dictionary(bound.enumerated().map { ($1, $1 == never ? 0 : Int(5200 / pow(1.16, Double($0 * 7 % bound.count)))) }, uniquingKeysWith: max)
     }
 
     /// The mockup's workspace names, in the moved home before the engine reads them.
@@ -106,7 +114,10 @@ struct HomeRenders {
 
     /// The window sizes Home is shot at besides the window's first (home-layout): a big tiled window, as Sven's on
     /// build 3160, and the smallest the window goes.
-    static let sizes: [(name: String, size: NSSize)] = [("1700", NSSize(width: 1700, height: 1290)), ("min", AppWindowController.minSize)]
+    static let sizes: [(name: String, size: NSSize)] = [("1700", NSSize(width: 1700, height: 1290)), ("1653", NSSize(width: 1653, height: 1235)),
+                                                        ("1296", NSSize(width: 1296, height: 838)), ("1160", NSSize(width: 1160, height: 838)),
+                                                        ("1000", NSSize(width: 1000, height: 900)),
+                                                        ("min", AppWindowController.minSize)]
 
     /// The settings on the render's own engine, the stores in the moved home: Look, Captures and part 2 (Tiling's border
     /// among them), as the app's live schema registers them.
@@ -121,7 +132,7 @@ struct HomeRenders {
     }
 
     @Test("Home renders as shots 7c-home and 7c-search at 780 by 560, in Tokyo Night and Porcelain", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() throws {
+    func render() async throws {
         let home = try #require(Self.env["CFFIXED_USER_HOME"])
         try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to start an engine on Sven's data")
         let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("home")
@@ -147,10 +158,14 @@ struct HomeRenders {
         defer { look.themeID = PilotTheme.defaultID; look.style = .instrument }
         look.style = .instrument
         let model = AppWindowModel(defaults: UserDefaults(suiteName: "pilot.renders.home")!)
-        let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model)
-            .environment(engine).environment(\.homeSources, sources)))
+        let more = PanelMore()
+        func open() -> NSWindow {
+            AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model, more: more)
+                .environment(engine).environment(\.homeSources, sources)))
+        }
+        var window = open()
         defer { window.close() }
-        let frame = try #require(window.contentView?.superview)
+        var frame = try #require(window.contentView?.superview)
         window.setContentSize(AppWindowController.size)
         func shot(_ file: String, _ place: AppPlace = AppPlace(.home), query: String = "") throws {
             model.go(place)
@@ -171,7 +186,7 @@ struct HomeRenders {
             let hit = try #require(SearchHits("after capture", engine: engine, schema: schema).rows.first { $0.id == "setting:capture.afterCapture" })
             model.open(hit)
             try #require(model.page == .captures && model.ringed == "capture.afterCapture")
-            RunLoop.main.run(until: Date().addingTimeInterval(0.9))
+            PanelTestSupport.pump(0.9)
             frame.layoutSubtreeIfNeeded()
             try #require(model.ringed == "capture.afterCapture", "the ring went before the shot")
             let rep = try #require(snapshot(frame, scale: 2))
@@ -183,6 +198,36 @@ struct HomeRenders {
             }
             window.setContentSize(AppWindowController.size)
         }
+        // Glass at full transparency, at every size, then Command held on a page with the tab row, on Keys with its own, and
+        // over More's card.
+        let glass = (look.glass, look.transparency)
+        (look.themeID, look.glass, look.transparency) = ("dracula", true, 100)
+        defer { (look.glass, look.transparency) = glass }
+        window.close()
+        window = open()
+        frame = try #require(window.contentView?.superview)
+        AppWindowController.applyLook(look, to: window)
+        for (suffix, size) in Self.sizes {
+            window.setContentSize(size)
+            try shot("glass-home-\(suffix)")
+        }
+        window.setContentSize(NSSize(width: 1296, height: 560))
+        for place in [AppPlace(.captures), AppPlace(.binds)] {
+            more.keysShown = false
+            try shot("glass-\(place.page)-rest", place)
+            more.keysShown = true
+            // The Keys page's own bar draws again in a task, which the run loop alone never runs here.
+            try await Task.sleep(for: .milliseconds(50))
+            try shot("glass-\(place.page)-held", place)
+        }
+        window.setContentSize(AppWindowController.minSize)
+        for held in [false, true] {
+            model.go(AppPlace(.captures))
+            PanelTestSupport.pump(0.3)
+            (more.open, more.keysShown) = (true, held)
+            try shot("glass-more-\(held ? "held" : "rest")", AppPlace(.captures))
+        }
+        (more.open, more.keysShown) = (false, false)
         model.query = ""
         try Self.firstVisit(engine: engine, sources: sources, look: look, to: dir)
     }

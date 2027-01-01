@@ -443,7 +443,7 @@ public enum Abilities {
         "windows.swapLeft": "Swaps the window in front with the one on the left.",
         "windows.swapRight": "Swaps the window in front with the one on the right.",
         "windows.swapUp": "Swaps the window in front with the one above.",
-        "windows.showDesktop": "Moves every window on the workspace out of the way, and puts them back as they were.",
+        "windows.showDesktop": "Puts every window on the workspace away. The app you open next comes back alone; press again to put it away too, or on the empty desktop to bring them all back.",
         "windows.toggleScrolling": "Lays the workspace's windows out as columns on a strip that scrolls, or tiles them again.",
         "windows.toggleFloat": "Floats the window in front, or tiles it again.",
         "windows.toggleFloatWorkspace": "Floats every window on the workspace, or tiles them again.",

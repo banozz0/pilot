@@ -207,9 +207,10 @@ struct SetupPreview: View {
                     HStack(spacing: 8) {
                         Toggle(kind.title, isOn: Binding { kinds.contains(kind.id) } set: { on in if on { kinds.insert(kind.id) } else { kinds.remove(kind.id) } }).toggleStyle(.checkbox).lineLimit(1).fixedSize()
                         Spacer(minLength: 0)
-                        Text(kinds.contains(kind.id) ? SetupWords.change(look, kind.id) : "Stays as it is").foregroundStyle(ink.muted).monospacedDigit().multilineTextAlignment(.trailing)
+                        Text(kinds.contains(kind.id) ? SetupWords.change(look, kind.id) : "Stays as it is").foregroundStyle(ink.muted).monospacedDigit().multilineTextAlignment(.trailing).padding(.vertical, 4)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -265,15 +266,7 @@ struct SetupRows: View {
     let rows: [(symbol: String, title: String, detail: String)]
     var body: some View {
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-            BlockRow(first: i == 0) {
-                // One view, and the words take all that is left: a detail of two lines makes its row higher.
-                HStack(spacing: 10) {
-                    if !row.symbol.isEmpty { Image(systemName: row.symbol).frame(width: 18).accessibilityHidden(true) }
-                    TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            // Whole, also where the sheet offers its two cards less height than they need.
-            .fixedSize(horizontal: false, vertical: true)
+            SetupRow(first: i == 0, symbol: row.symbol, title: row.title, detail: row.detail)
         }
     }
 }

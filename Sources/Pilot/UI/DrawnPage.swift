@@ -159,17 +159,17 @@ final class DrawnTabBar: DrawnView {
 
     private func tabs() -> Piece {
         let kit = kit, colors = style.colors, model = model, more = more, width = width
-        let split = AppArea.tabs(count: more.tabs)
+        let split = AppArea.tabs(count: more.tabs), keysShown = more.keysShown
         var faces = split.tabs.map { area in
             let paint = area == open ? colors.text : colors.text3
-            return tab(area.symbol, kit.text(area.title, \.caption, paint), hint: area.keyHint,
+            return tab(area.symbol, kit.text(area.title, \.caption, paint), key: keysShown ? area.key.uppercased() : nil,
                        DrawnSpot(label: area.title, tip: "\(area.title)  \(area.keyHint)", on: area == open, shrinks: true,
                                  act: { model.go(AppPlace(area.pages[0])) }, pointed: { model.prefetch($0 ? area.pages[0] : nil) }))
         }
         if !split.more.isEmpty {
             let inside = split.more.contains(open), on = inside || more.open, paint = on ? colors.text : colors.text3
             let name = Piece.row([kit.text(inside ? open.title : "More", \.caption, paint), kit.symbol("chevron.down", size: 8, weight: .semibold, paint)], gap: 2)
-            faces.append(tab("square.grid.2x2", name, hint: nil,
+            faces.append(tab("square.grid.2x2", name, key: nil,
                              DrawnSpot(label: inside ? "More, \(open.title) open" : "More", tip: "More areas", on: on, shrinks: true, act: { more.open.toggle() })))
         }
         let strip = Piece.row(faces, gap: PanelTabStrip.spacing)
@@ -180,14 +180,22 @@ final class DrawnTabBar: DrawnView {
         }
     }
 
-    /// An icon, its key beside it, over the area's name; raised while open.
-    private func tab(_ symbol: String, _ name: Piece, hint: String?, _ spot: DrawnSpot) -> Piece {
+    /// An icon over the area's name, or `key`'s cap in the icon's place while Command is held (PanelKeyCap); raised while open.
+    private func tab(_ symbol: String, _ name: Piece, key: String?, _ spot: DrawnSpot) -> Piece {
         let kit = kit, colors = style.colors, radius = style.radii.control + 1
         let icon = kit.icon(symbol, spot.on ? colors.text : colors.text3).cut(to: 18)
-        // The key hangs over the icon's side, which stays in the middle.
+        var role = style.type.key
+        role.size = 11.5 * style.scale
+        let cap = key.map { key in
+            kit.plain(key, role, spot.on ? colors.onInverse : colors.text).boxed(side: 5, width: 22, height: 20) { sheet, box in
+                sheet.fill(box, 4, spot.on ? colors.inverse : colors.raised)
+                if !spot.on { sheet.ring(box, 4, colors.line2) }
+            }
+        }
+        // The icon's size either way, so no tab moves.
         let marked = Piece(size: icon.size) { sheet, at in
-            icon.put(sheet, at)
-            if let hint { kit.text(hint, \.key, colors.text3).cut(to: 18).put(sheet, CGPoint(x: at.x + icon.size.width + 3, y: at.y)) }
+            guard let cap else { return icon.put(sheet, at) }
+            cap.put(sheet, CGPoint(x: at.x + (icon.size.width - cap.size.width) / 2, y: at.y + (icon.size.height - cap.size.height) / 2))
         }
         return Piece.column([marked, name], gap: 3, centred: true).boxed(side: 9, rise: 6, width: 54) { sheet, box in
             guard spot.on else { return }

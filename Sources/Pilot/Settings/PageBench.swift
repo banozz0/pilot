@@ -6,6 +6,7 @@ import SwiftUI
 /// Dev builds' bench (speed spec T30): in an offscreen settings process of a dev build, `PILOT_PAGE_BENCH=<out.json>` walks
 /// the pages of `PILOT_BENCH_PLAN` (`binds,upkeep,general,…`) `PILOT_BENCH_ROUNDS` times and writes each visit's times.
 /// `PILOT_BENCH_SAMPLE=1` samples the main thread a thousand times a second during the visits, its stacks beside the times.
+/// `PILOT_BENCH_SIZE=<width>x<height>` is the window's size, else the one it first opens with.
 /// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=0` shows the SwiftUI Binds; one build shows all.
 /// `PILOT_BENCH_FILM=<folder>` keeps a picture of the window after each redraw of a visit, named by its time in the visit.
 /// `PILOT_BENCH_CHECK=1` tries the drawn page's keys, mouse, search and VoiceOver.
@@ -18,6 +19,10 @@ enum PageBench {
     nonisolated static let kept: Int? = PilotStore.isDevBuild || isTestRun ? env["PILOT_KEPT"].flatMap(Int.init) : nil
     /// `PILOT_BENCH_BUILD`: `whole` builds a page in its first frame, `two` its first frame and then the rest in one go.
     nonisolated static let build: String? = isOn ? env["PILOT_BENCH_BUILD"] : nil
+    nonisolated static let size: NSSize? = {
+        let sides = isOn ? (env["PILOT_BENCH_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) } : []
+        return sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : nil
+    }()
 
     struct Visit: Codable {
         var page: String, first: Bool, drawn = 0.0, whole: Double? = nil
@@ -74,6 +79,9 @@ enum PageBench {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
+    /// A page or a page's tab, by name.
+    private static func place(_ name: String) -> AppPlace? { AppPage(rawValue: name).map { AppPlace($0) } ?? AppSection(rawValue: name).map { AppPlace($0) } }
+
     static func run() {
         guard let out else { return }
         if let folder = env["PILOT_BENCH_FILM"] { film(folder) }
@@ -85,12 +93,12 @@ enum PageBench {
             try? await Task.sleep(for: .seconds(4))
             for round in 0..<rounds {
                 for name in plan {
-                    guard let page = AppPage(rawValue: name) else { continue }
+                    guard let page = place(name) else { continue }
                     let model = AppWindowController.shared.model
                     now = Visit(page: name, first: true)
                     sampler?.label = round == 0 ? nil : name
                     began = .now
-                    model.go(AppPlace(page))
+                    model.go(page)
                     try? await Task.sleep(for: .milliseconds(rest))
                     sampler?.label = nil
                     now?.footprint = Double(ProcessCost.now().footprint) / 1_048_576
@@ -117,8 +125,8 @@ enum PageBench {
     private static func shoot(_ folder: String) async {
         let controller = AppWindowController.shared
         for name in Set((env["PILOT_BENCH_PLAN"] ?? "binds").split(separator: ",").map(String.init)) {
-            guard let page = AppPage(rawValue: name) else { continue }
-            controller.model.go(AppPlace(page))
+            guard let page = place(name) else { continue }
+            controller.model.go(page)
             try? await Task.sleep(for: .seconds(2))
             guard let view = controller.window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.cacheDisplay(in: view.bounds, to: rep)

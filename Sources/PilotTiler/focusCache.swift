@@ -11,6 +11,12 @@
     if nativeFocused?.parent is MacosPopupWindowsContainer {
         return
     }
+    // Pilot (Show desktop): a window away takes the focus only once it is picked, which settlePutAway knows after the refresh
+    if let nativeFocused, nativeFocused.isPutAway {
+        (lastKnownNativeFocusedWindowId, refusedNativeFocusedWindowId, keepingFocus) = (nativeFocused.windowId, nil, nil)
+        (nativeFocused.app as? MacApp)?.lastNativeFocusedWindowId = nativeFocused.windowId
+        return
+    }
     if nativeFocused?.windowId != lastKnownNativeFocusedWindowId {
         let kept = keptFocus(over: nativeFocused)
         // Pilot (scrolling focus, 2026-10-12): macOS's focus overriding the tiler's is logged, to tell a refused hand-off from one undone
@@ -45,5 +51,5 @@
     guard let keeping = keepingFocus else { return nil }
     keepingFocus = nil
     guard nativeFocused?.windowId == keeping.opened, now - keeping.at < .seconds(1) else { return nil }
-    return Window.get(byId: keeping.kept)
+    return Window.get(byId: keeping.kept).flatMap { $0.isPutAway ? nil : $0 } // never one Show desktop put away since
 }

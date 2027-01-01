@@ -33,6 +33,26 @@ struct SetupLine: View {
     }
 }
 
+/// A row in the setup popups: the words take what the amount leaves and wrap there, and the row is as high as they are,
+/// also where the popup offers its cards less height than they need.
+struct SetupRow: View {
+    @Environment(\.ink) private var ink
+    var first = false, symbol = ""
+    let title: String
+    var detail = "", amount = ""
+    var body: some View {
+        BlockRow(first: first) {
+            // One view: a row's layout puts a second one that does not fit on a line of its own.
+            HStack(spacing: 10) {
+                if !symbol.isEmpty { Image(systemName: symbol).frame(width: 18).accessibilityHidden(true) }
+                TitledText(title: Text(title), detail: detail.isEmpty ? nil : detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
+                if !amount.isEmpty { Text(amount).foregroundStyle(ink.muted).monospacedDigit().fixedSize() }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// What goes into the file and what never does, then where to save it.
 struct SaveSetupSheet: View {
     @Environment(\.ink) private var ink
@@ -59,8 +79,8 @@ struct SaveSetupSheet: View {
     private static let back = ["Voices, file search, helpers", "Pilot's own themes, extensions and widgets, without your edits"]
     /// What was here and does not go, by pilot-setup's reason (SetupLeft).
     private static let stays: [(why: String, title: String)] = [
-        ("missing", "Not there right now"), ("unread", "Could not be read"), ("oddName", "Names Pilot cannot save"), ("link", "Links to another place"), ("noOwner", "Settings of something you removed"),
-        ("undeclared", "Settings their extension does not name"), ("unmarked", "Files Pilot does not know"),
+        ("missing", "Not there right now"), ("unread", "Could not be read"), ("oddName", "Names Pilot cannot save"), ("link", "Links to another place"), ("noOwner", "Settings of extensions and widgets you removed"),
+        ("undeclared", "Settings an extension does not list"), ("unmarked", "Things Pilot does not know"),
     ]
 
     var body: some View {
@@ -74,19 +94,14 @@ struct SaveSetupSheet: View {
                 VStack(spacing: 0) {
                     KitBlock(title: "Goes along", symbol: "checkmark") {
                         ForEach(Self.kinds, id: \.id) { kind in
-                            BlockRow(first: kind.id == "settings") {
-                                Image(systemName: kind.symbol).frame(width: 18).accessibilityHidden(true)
-                                if let more = Self.more[kind.id] { TitledText(title: Text(kind.title), detail: more).lineLimit(1).fixedSize().padding(.vertical, 4) } else { Text(kind.title) }
-                                Spacer()
-                                Text(amount(kind.id)).foregroundStyle(ink.muted).monospacedDigit()
-                            }
+                            SetupRow(first: kind.id == "settings", symbol: kind.symbol, title: kind.title, detail: Self.more[kind.id] ?? "", amount: amount(kind.id))
                         }
                     }
                     if !left.isEmpty { list("Stays here", "macbook", left) }
                 }
                 VStack(spacing: 0) {
-                    list("Never in the file", "lock", Self.never)
-                    list("Comes back by itself", "arrow.down.circle", Self.back)
+                    list("Never in the file", "lock", Self.never.map { ($0, "") })
+                    list("Comes back by itself", "arrow.down.circle", Self.back.map { ($0, "") })
                 }
             }
             HStack(spacing: 8) {
@@ -106,8 +121,8 @@ struct SaveSetupSheet: View {
         }
     }
 
-    private func list(_ title: String, _ symbol: String, _ rows: [String]) -> some View {
-        KitBlock(title: title, symbol: symbol) { ForEach(rows, id: \.self) { row in BlockRow(first: row == rows[0]) { Text(row).lineLimit(2).fixedSize(horizontal: false, vertical: true); Spacer() } } }
+    private func list(_ title: String, _ symbol: String, _ rows: [(title: String, detail: String)]) -> some View {
+        KitBlock(title: title, symbol: symbol) { ForEach(rows, id: \.title) { row in SetupRow(first: row.title == rows[0].title, title: row.title, detail: row.detail) } }
     }
 
     /// A file's own count of what stayed on the Mac it is from: it holds no names.
@@ -117,15 +132,29 @@ struct SaveSetupSheet: View {
         return stays.compactMap { why, title in counts[why].map { "\(title): \($0)" } }.joined(separator: ", ")
     }
 
-    /// What stays, by reason: each with the first of its names.
-    private var left: [String] {
-        let all = (look?.fields["leftOut"]?.items ?? []).map(\.fields)
-        func line(_ title: String, _ names: [String]) -> String? {
-            names.isEmpty ? nil : "\(title): \(names.prefix(2).joined(separator: ", "))\(names.count > 2 ? " and \(names.count - 2) more" : "")"
+    private var left: [(title: String, detail: String)] { Self.staying(look?.fields["leftOut"]?.items ?? []) { id in ExtensionCatalogueModel.shared.index?.entries.first { $0.id == id }?.title } }
+
+    /// What stays, by reason, each with the first of its names: a name as the user knows it, never a path or a setting's key.
+    /// `known` is an extension's own title, where Pilot's list is read.
+    static func staying(_ leftOut: [JSONValue], known titles: (String) -> String? = { _ in nil }) -> [(title: String, detail: String)] {
+        let all = leftOut.map(\.fields), known = Set(stays.map(\.why))
+        func row(_ title: String, _ things: [[String: JSONValue]]) -> (title: String, detail: String) {
+            var names: [String] = [], settings = 0
+            for thing in things {
+                if thing["place"]?.string.map({ $0.hasPrefix("setting:") || $0.hasPrefix("field:") }) == true { settings += 1; continue }
+                let name = thing["name"]?.string ?? "", path = name.split(separator: "/").map(String.init)
+                // An extension's or a widget's own file is said by whose it is: "ai-usage" is its folder.
+                let isData = path.count > 2 && ["ExtensionData", "WidgetData", "Extensions", "Widgets"].contains(path[0])
+                let said = isData ? titles(path[1]) ?? path[1].replacing("-", with: " ") : path.last ?? name
+                if !names.contains(said) { names.append(said) }
+            }
+            let more = names.count - 3
+            return (title, (names.prefix(3) + (more > 0 ? ["\(more) more"] : []) + (settings > 0 ? [settings == 1 ? "1 setting" : "\(settings) settings"] : [])).joined(separator: ", "))
         }
-        let known = Set(Self.stays.map(\.why))
-        return (Self.stays.map { why, title in line(title, all.filter { $0["why"]?.string == why }.compactMap { $0["name"]?.string }) }
-            + [line("Other", all.filter { !known.contains($0["why"]?.string ?? "") }.compactMap { $0["name"]?.string })]).compactMap(\.self)
+        var groups = (stays.map { why, title in (title: title, things: all.filter { $0["why"]?.string == why }) } + [("Other", all.filter { !known.contains($0["why"]?.string ?? "") })]).filter { !$0.things.isEmpty }
+        // Three rows at most, so the popup fits a small screen: the rest is one row.
+        if groups.count > 3 { groups = groups.prefix(2) + [("Other", groups.dropFirst(2).flatMap(\.things))] }
+        return groups.map { row($0.title, $0.things) }
     }
 
     /// How many there are, and how much they weigh once that is worth knowing.

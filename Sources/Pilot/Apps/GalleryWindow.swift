@@ -383,7 +383,7 @@ struct GalleryView: View {
             }
             if !model.sources.isEmpty { Divider() }
             Button("Choose folder…") { model.choose() }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }
+            Button("Show in Finder") { NSWorkspace.shared.revealShowing([model.folder]) }
         } label: {
             Text(model.folder.lastPathComponent.isEmpty ? "/" : model.folder.lastPathComponent).font(ink.ui(13.5, .semibold)).foregroundStyle(ink.text)
                 .lineLimit(1).truncationMode(.middle)

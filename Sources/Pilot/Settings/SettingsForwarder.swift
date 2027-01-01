@@ -16,6 +16,8 @@ enum SettingsForwarder {
     /// The blobs a page saves whole (StoreSync.blobKeys), as the child last held them.
     private static var blobs: [String: Data] = [:]
     private static var pending: Task<Void, Never>?
+    /// Ends once every send begun so far has its answer.
+    private static var sending: Task<Void, Never>?
     private static var observer: NSObjectProtocol?
     private static var blobWatch: Task<Void, Never>?
 
@@ -37,10 +39,18 @@ enum SettingsForwarder {
         linkLog.notice("link: forwarding changes to \(baseline.count) settings")
     }
 
-    /// Before the process ends: what changed since the last look goes now (a page's release saves at its close).
+    /// Before the process ends: what changed since the last look goes now (a page's release saves at its close), and what
+    /// was already on its way gets its answer.
     static func drain() async {
         checkBlobs()
         await flush()
+        await sending?.value
+    }
+
+    /// Starts `work` at once, beside a send still unanswered (the main app may take its time over one), for `drain` to wait for.
+    static func begin(_ work: @escaping @MainActor () async -> Void) {
+        let before = sending, now = Task { @MainActor in await work() }
+        sending = Task { await before?.value; await now.value }
     }
 
     private static func checkBlobs() {
@@ -60,13 +70,15 @@ enum SettingsForwarder {
         pending = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(200))
             pending = nil
-            await flush()
+            begin(flush)
         }
     }
 
     private static func flush() async {
         checkBlobs()
-        for (key, value) in moved(read(), since: baseline) {
+        for (key, _) in moved(read(), since: baseline) {
+            // Read again: another send may have taken a newer value while this one waited for an answer.
+            guard let value = try? SettingsSchema.live.get(key), baseline[key] != value else { continue }
             let old = baseline[key]
             baseline[key] = value
             guard let word = ControlPlan.word(value) else { continue }

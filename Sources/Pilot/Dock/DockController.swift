@@ -201,6 +201,7 @@ final class DockController {
             }
             shown()
             follow()
+            AfterCommit.observe(repeats: false) { docklog.notice("dock drawn \(Int(-SettingsRole.started.timeIntervalSinceNow * 1000), privacy: .public) ms after Pilot started") }
         }
     }
 

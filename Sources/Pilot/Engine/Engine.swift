@@ -328,9 +328,13 @@ final class PilotSettings {
     /// A change applies at once, from Settings › General or onboarding.
     static let launchAtLoginDefault = false
     var launchAtLogin: Bool {
-        get { defaults.object(forKey: "launchAtLogin") as? Bool ?? Self.launchAtLoginDefault }
+        // Kept in the defaults alone, so the rows that show it are told by hand.
+        get {
+            access(keyPath: \.launchAtLogin)
+            return defaults.object(forKey: "launchAtLogin") as? Bool ?? Self.launchAtLoginDefault
+        }
         set {
-            defaults.set(newValue, forKey: "launchAtLogin")
+            withMutation(keyPath: \.launchAtLogin) { defaults.set(newValue, forKey: "launchAtLogin") }
             loginItem.apply(newValue)
         }
     }
@@ -644,6 +648,8 @@ final class Engine {
         tap.onEscape = hopping { TilerDrag.escape() }
         // Esc cancels Pilot's own take as its pill's ✕ does, the words kept for Undo.
         let dictation = PilotDictation.shared
+        handKeys = { [weak tap] in tap?.handKeys() }
+        tap.onSwitcherLetGo = hopping { switcherLetGo() }
         dictation.last.world.touches = { [weak tap] in tap?.touchesNow() }
         dictation.onLive = { [unowned self] live in
             tap.cancelsDictationOnEscape = live
@@ -1007,6 +1013,7 @@ final class Engine {
         observers.tiler.stopEngine()
         disarmBinds()
         pressLog.saveIfWaiting()
+        LateSave.finish()
     }
 
     /// The tap is installed: Hyper and every bind work. The settings process arms none: it shows the main app's.
@@ -1014,8 +1021,8 @@ final class Engine {
     /// The main app's key engine, in the settings process (`status --part engine`); nil in the main app.
     var mainArmed: Bool?
 
-    /// The settings process's: today's presses as the main app last wrote them (it writes 2 s after a press), so Today,
-    /// Most pressed and Binds' Used today count its presses.
+    /// The settings process's: the presses as the main app last wrote them (it writes 2 s after a press), so Home and
+    /// Binds' Used today count its presses.
     func readTodayAgain() {
         guard PilotFolder.readOnly else { return }
         pressLog.readTodayAgain()
@@ -1053,6 +1060,7 @@ final class Engine {
 
     /// The renders' day of presses, in place of the one saved on this Mac.
     func seedToday(_ presses: TodayPresses) { pressLog.seed(today: presses) }
+    func seedCounts(_ counts: [String: Int]) { pressLog.seed(counts: counts) }
     #endif
 
     /// Settings changed: re-arm the tap and Pilot's key mapping.
@@ -1115,7 +1123,7 @@ final class Engine {
             })
         }
         try? registry.register(Action(id: "engine.support", label: "Support Pilot", module: .engine) {
-            NSWorkspace.shared.open(GeneralPage.supportURL)
+            NSWorkspace.shared.openShowing(GeneralPage.supportURL)
         })
         // Send feedback (card agent-bo-95423195): unbound; the menu finds both by "feedback".
         for kind in Feedback.Kind.allCases {
@@ -1191,7 +1199,7 @@ final class Engine {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name || $0.bundleIdentifier == name }) else {
             log.error("press: \(name, privacy: .public) is not running, skipped"); return false
         }
-        app.activate()
+        app.activateShowing()
         for _ in 0..<20 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return true }
             usleep(50_000)

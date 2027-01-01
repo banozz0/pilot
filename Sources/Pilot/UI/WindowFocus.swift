@@ -1,4 +1,5 @@
 import AppKit
+import PilotCore
 import PilotTiler
 
 /// Settings and Finish setup open from the menu bar. macOS 26 hands a menu-bar click to its own menu-bar host, so
@@ -14,8 +15,6 @@ enum WindowFocus {
 
     /// Call right after opening the window (openSettings, openWindow): SwiftUI creates it on the next turn.
     static func bringForward() {
-        // A window Show desktop holds would come forward out of sight: the desktop's widgets hide as it ends.
-        TilerOwnWindows.broughtForward()
         let front = NSWorkspace.shared.frontmostApplication
         if let front, front != .current { previousApp = front }
         NSRunningApplication.current.activate(from: front ?? .current, options: [])
@@ -23,6 +22,8 @@ enum WindowFocus {
             guard let window = NSApp.keyWindow ?? NSApp.windows.last(where: { $0.isVisible && $0.level == .normal }) else {
                 return log.error("window focus: no window to raise, the front is not handed back on close")
             }
+            // A window Show desktop put away would come forward out of sight.
+            TilerOwnWindows.broughtForward(window: window.windowNumber)
             window.makeKeyAndOrderFront(nil)
             watch(window)
         }
@@ -40,10 +41,23 @@ enum WindowFocus {
             MainActor.assumeIsolated {
                 stopWatching()
                 // Only while Pilot has the front: otherwise closing the window moves no focus and Sven is elsewhere.
-                if NSApp.isActive { previousApp?.activate(from: .current, options: []) }
+                if NSApp.isActive, let previousApp {
+                    handingBack(to: previousApp)
+                    previousApp.activate(from: .current, options: [])
+                }
                 previousApp = nil
             }
         }
+    }
+
+    /// Said before Pilot gives the front back to `app`: that is no pick, so Show desktop keeps its windows away. The tiler
+    /// runs in the main app, so the settings process tells it there, and waits for the answer: the app must not come
+    /// forward first.
+    static func handingBack(to app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        guard SettingsRole.isOn else { return TilerOwnWindows.handingBack(to: pid) }
+        guard let path = ProcessInfo.processInfo.environment["PILOT_SOCKET"] else { return }
+        _ = SettingsLink.exchange(path, ControlRequest(verb: "page-press", args: ["hand-back", String(pid)]), wait: 0.3)
     }
 
     private static func stopWatching() {

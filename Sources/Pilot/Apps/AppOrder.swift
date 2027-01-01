@@ -1,4 +1,5 @@
 import AppKit
+import PilotTiler
 
 /// The apps in Command-Tab's order, the most recently used first (Arrows preset, Sven's Q439): next app is the one a
 /// Command-Tab tap brings, so pressed again it goes back; previous is the last one, as a Command-Shift-Tab tap, so
@@ -38,6 +39,7 @@ final class AppOrder {
         let front = NSWorkspace.shared.frontmostApplication
         let others = apps().filter { $0 != front }
         guard let app = next ? others.first : others.last else { return }
+        showPutAway(opening: app.bundleURL) // Show desktop may have its window away
         let ok = activate(app, from: front)
         alog.notice("\(next ? "next" : "previous", privacy: .public) app → \(app.bundleIdentifier ?? "?", privacy: .public): \(ok ? "activated" : "refused", privacy: .public)")
     }

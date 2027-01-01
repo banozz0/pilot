@@ -1,5 +1,6 @@
 import AppKit
 import PilotCore
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -475,7 +476,7 @@ struct DictationLastTakeTests {
 
     @Test("The tap counts keys that reach the app, his Returns and Pilot's own apart; what Hyper takes is none")
     func counts() throws {
-        let tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand))
+        var tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand))
         tap.isBound = { _ in true }
         func press(_ code: Int64, _ flags: CGEventFlags = [], own: Bool = false) throws {
             let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true))
@@ -494,5 +495,39 @@ struct DictationLastTakeTests {
         #expect(tap.keyTouches.hand == 3, "a bind's key never reached the app")
         tap.touched()
         #expect(tap.keyTouches.hand == 4 && tap.touchesNow() == nil, "no tap, no counts to trust")
+        // For Show desktop: his last key was Command-Tab, its switcher's arrows with it; the next key or bind ends that.
+        tap = HyperTap(layer: HyperLayer(layerKey: .rightCommand)) // nothing bound: a bound Command-Tab is the bind's
+        #expect(tap.switcher == .closed)
+        try press(KeyCode.tab, .maskCommand)
+        try press(KeyCode.rightArrow, .maskCommand)
+        try press(KeyCode.v, .maskCommand, own: true)
+        #expect(tap.switcher == .open && tap.handKeys() == nil)
+        try press(KeyCode.c, .maskCommand)
+        #expect(tap.switcher == .closed)
+        // It switches as Command comes up, told once, and Command held again at once changes nothing. A password field on or
+        // off after it does not make it a new one (review 4), nor does a side button.
+        let letGo = Mutex(0)
+        tap.onSwitcherLetGo = { letGo.withLock { $0 += 1 } }
+        func command(_ flags: CGEventFlags) throws {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(KeyCode.leftCommand), keyDown: true))
+            (event.type, event.flags) = (.flagsChanged, flags)
+            _ = tap.handle(type: .flagsChanged, event: event)
+        }
+        func commandTab() throws {
+            try command(.maskCommand)
+            try press(KeyCode.tab, .maskCommand)
+            #expect(tap.switcher == .open, "still held")
+            try command([])
+            #expect(tap.switcher == .letGo)
+        }
+        try commandTab()
+        try command(.maskCommand)
+        try command([])
+        #expect(tap.switcher == .letGo && letGo.withLock { $0 } == 1)
+        tap.setSecureInput(true)
+        tap.setSecureInput(false)
+        #expect(tap.switcher == .closed)
+        try commandTab()
+        #expect(!tap.mouseButton(4, isDown: true) && tap.switcher == .closed)
     }
 }

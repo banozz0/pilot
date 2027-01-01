@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import PilotTiler
 
 /// The canvas windows, each in a process of its own (spec canvas T3, ADR 0022): the main app spawns one per open canvas
 /// with posix_spawn and is the only one to talk to it, over its stdin and stdout (CanvasRole). One writer per canvas: while
@@ -49,6 +50,8 @@ final class CanvasProcess {
     /// `rename`: the title takes the keyboard, its words picked.
     func open(_ entry: CanvasStore.Entry, rename: Bool = false) throws {
         if let child = children[entry.id] {
+            // In front at a Show desktop press, its window is away: fronted again it sends no event.
+            TilerOwnWindows.broughtForward(child.pid)
             send(child, (rename ? Request.renaming : .front).object)
             return
         }

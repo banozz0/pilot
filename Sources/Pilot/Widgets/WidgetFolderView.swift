@@ -216,7 +216,7 @@ struct WidgetFolderView: View {
             Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(kit.text3)
             Text(text).font(kit.sans(11.5)).foregroundStyle(kit.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if finder {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }.buttonStyle(.plain)
+                Button("Show in Finder") { NSWorkspace.shared.revealShowing([model.folder]) }.buttonStyle(.plain)
                     .font(kit.sans(11.5, .medium)).foregroundStyle(kit.accent)
             }
         }

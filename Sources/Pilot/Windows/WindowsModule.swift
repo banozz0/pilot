@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import PilotTiler
 
 /// Every window action (SPEC.md stories 6 to 11 and 67): placements and housekeeping through the Accessibility API on the
 /// focused window; focus, swap, resize and display moves through Pilot's tiler for tiled windows (TiledKey).
@@ -37,7 +38,7 @@ enum WindowsModule {
         // Floating windows (stories 65 and 66). Hyper+Shift+T is the old tiler's float key.
         add(&registry, "toggleFloat", "Float or tile window", Key("t", shift: true)) { toggleFloat(tiler) }
         add(&registry, "toggleFloatWorkspace", "Float or tile workspace", Key("t", .ctrl)) { toggleFloatWorkspace(tiler, observers: observers) }
-        add(&registry, "minimise", "Minimise", nil) { timed("minimise") { AXWindow.focused()?.minimise() != nil } }
+        add(&registry, "minimise", "Minimise", nil) { timed("minimise") { inSight()?.minimise() != nil } }
         // Tiled window keys (stories 8, 9, 11 and 67) on the old tiler's keys of the interim layout: focus on Hyper+H J K L,
         // swap with Shift. The Omarchy layout ticket moves them (focus to Hyper+arrows, split flip to Hyper+J). The vim
         // pair is the same action a second time, since a bind holds one trigger: the Omarchy preset puts it on left
@@ -116,21 +117,19 @@ enum WindowsModule {
         // Show desktop (Sven, 2026-10-26): the workspace's windows out of the way and back, as the tiler hides an unseen
         // workspace. Never through tiled(): with the desktop clicked Finder is in front, and the press back must still work.
         add(&registry, "showDesktop", "Show desktop", nil) {
-            Task {
-                await tiler.perform("windows.showDesktop") { try await $0.run(.toggleDesktop) }
-                // The tiler sends no event for it; the desktop's widgets show over it (Q592).
-                WidgetDesk.shared.showDesktopChanged()
-            }
+            Task { await tiler.perform("windows.showDesktop") { try await $0.run(.toggleDesktop) } }
         }
         // Not F11: on a Mac keyboard the top row sends media events unless "Use F1, F2… as standard function keys" is on.
         add(&registry, "fullscreen", "Fullscreen on or off", Key("f", shift: true)) { timed("fullscreen") { fullscreen() } }
-        add(&registry, "close", "Close window", Key("w")) { timed("close") { AXWindow.focused()?.close() ?? false } }
+        add(&registry, "close", "Close window", Key("w")) { timed("close") { inSight()?.close() ?? false } }
         add(&registry, "closeAll", "Close all windows of the app", nil) { timed("close all") { closeAll() } }
         add(&registry, "cycle", "Next window of the app", nil) { timed("cycle") { cycle(observers: observers) } }
         add(&registry, "cycleBack", "Previous window of the app", nil) { timed("cycle back") { cycleBack(observers: observers) } }
         add(&registry, "defocus", "Defocus on or off", Defocus.defaultKey) { DefocusController.shared.toggle() }
     }
 
+    /// Never inlined: a copy in each of its calls made the program larger.
+    @inline(never)
     private static func add(_ registry: inout ActionRegistry, _ id: String, _ label: String, _ key: Key?,
                             repeats: Bool = false, run: @escaping @Sendable @MainActor () -> Void) {
         do { try registry.register(Action(id: "windows.\(id)", label: label, module: .windows, defaultKey: key, tier: .v1, repeats: repeats, run: run)) }
@@ -207,7 +206,7 @@ enum WindowsModule {
     /// The focused window and its frame, unless it is fullscreen: AX silently ignores moves and resizes there,
     /// and the way out is the fullscreen action.
     private static func movable() -> (AXWindow, CGRect)? {
-        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen else { return nil }
+        guard let w = inSight(), let frame = w.frame, !w.isFullScreen else { return nil }
         return (w, frame)
     }
 
@@ -256,7 +255,7 @@ enum WindowsModule {
     private static func toggleFloatWorkspace(_ tiler: TilerService, observers: EngineObservers) {
         Task {
             await tiler.perform("windows.toggleFloatWorkspace") { client in
-                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")))
+                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")).filter { !isPutAway($0.id) })
                 for command in plan.commands { try await client.run(command) }
                 if plan.float { cascade(plan.ids, observers: observers) }
             }
@@ -314,15 +313,21 @@ enum WindowsModule {
         return true
     }
 
+    /// The focused window, nil while Show desktop has it away: its app can still be in front, and Close window closed one
+    /// nobody saw (2027-01-01). Not in AXWindow.focused(): that also names the display Pilot's panels open on.
+    private static func inSight() -> AXWindow? { AXWindow.focused().flatMap { isAway($0) ? nil : $0 } }
+
+    private static func isAway(_ window: AXWindow) -> Bool { window.windowID.map { isPutAway(Int($0)) } ?? false }
+
     private static func fullscreen() -> Bool {
-        guard let w = AXWindow.focused() else { return false }
+        guard let w = inSight() else { return false }
         w.setFullScreen(!w.isFullScreen)
         return true
     }
 
     private static func closeAll() -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let windows = AXWindow.windows(of: app.processIdentifier)
+        let windows = AXWindow.windows(of: app.processIdentifier).filter { !isAway($0) }
         for w in windows { w.close() }
         return !windows.isEmpty
     }

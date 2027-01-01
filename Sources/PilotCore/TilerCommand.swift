@@ -204,15 +204,16 @@ public struct AeroMonitorWorkspace: AeroListing, Equatable, Sendable {
     public var displayUUID: String? = nil
     /// The workspace's root layout (h_tiles, v_tiles, h_scrolling, h_stage); the Window shelf shows on `h_stage`.
     public var rootLayout: String? = nil
-    /// Show desktop holds its windows in the corner; set only then.
-    public var showingDesktop: Bool? = nil
+    /// Show desktop has every window of it away, or some; set only then.
+    public var showingDesktop: Bool? = nil, windowsAway: Bool? = nil
 
     public var isStage: Bool { rootLayout == "h_stage" }
     public var isShowingDesktop: Bool { showingDesktop == true }
+    public var hasWindowsAway: Bool { windowsAway == true }
 
     enum CodingKeys: String, CodingKey {
         case monitorId = "monitor-id", monitorName = "monitor-name", workspace, displayUUID = "display-uuid"
-        case rootLayout = "workspace-root-container-layout", showingDesktop = "workspace-showing-desktop"
+        case rootLayout = "workspace-root-container-layout", showingDesktop = "workspace-showing-desktop", windowsAway = "workspace-windows-away"
     }
 }
 

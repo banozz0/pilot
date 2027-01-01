@@ -56,7 +56,7 @@ final class ClockCalendar {
     @ObservationIgnored let open: @MainActor (URL) -> Void
 
     init(store make: @escaping @MainActor () -> CalendarStore = { EventKitCalendar() },
-         open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+         open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.openShowing($0) }) {
         self.make = make
         self.open = open
     }

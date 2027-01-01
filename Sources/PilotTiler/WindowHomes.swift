@@ -80,7 +80,9 @@ final class WindowHomes {
         let next = (live + waiting.filter { !ids.contains($0.windowId) }).sorted { $0.windowId < $1.windowId }
         if next.map(\.spot) == homes.map(\.spot) { return }
         homes = next
-        if let file { try? DayFile<Saved>(url: file).save(Saved(saved: now(), homes: next)) }
+        guard let file else { return }
+        let saved = Saved(saved: now(), homes: next)
+        LateSave.run { try? DayFile<Saved>(url: file).save(saved) }
     }
 
     private var isOpen: Bool { !waiting.isEmpty && now() < deadline }

@@ -163,7 +163,7 @@ enum SystemModule {
         var on = ["system.darkMode": MacAppearance.isDark(),
                   "system.keepAwake": KeepAwake.shared.isOn, "system.idleLock": !KeepAwake.shared.isOn]
         on["system.nightShift"] = nightShift.isOn()
-        on["system.wifi"] = wifi.isOn()
+        on["system.wifi"] = KeptAnswers.wifi.now()
         on["system.bluetooth"] = BluetoothPower.state(bluetooth)
         return on
     }
@@ -194,6 +194,8 @@ enum SystemModule {
         return devices.first { $0.uid == key } ?? AudioDeviceID(key).flatMap { id in devices.first { $0.id == id } }
     }
 
+    /// Never inlined: a copy in each of its calls made the program larger.
+    @inline(never)
     private static func add(_ registry: inout ActionRegistry, _ id: String, _ label: String, _ key: Key?, _ module: Module,
                             tier: Tier = .v1, repeats: Bool = false, keywords: String? = nil, run: @escaping @Sendable @MainActor () -> Void) {
         do {
@@ -351,6 +353,6 @@ enum SystemModule {
 
     static func pane(_ id: String) {
         slog.notice("settings pane \(id, privacy: .public)")
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:\(id)")!)
+        NSWorkspace.shared.openShowing(URL(string: "x-apple.systempreferences:\(id)")!)
     }
 }

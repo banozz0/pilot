@@ -71,6 +71,7 @@ extension Window {
     /// evenly from the tiles beyond that edge.
     @MainActor
     func shareEdgeMoves(from last: Rect, to rect: Rect, past: CGFloat, base: (TreeNode, Orientation) throws -> CGFloat) throws {
+        guard nodeWorkspace?.putAway == nil else { return } // Show desktop: the windows away keep their shares
         let (lParent, lOwnIndex) = try closestParent(hasChildrenInDirection: .left, withLayout: .tiles) ?? (nil, nil)
         let (dParent, dOwnIndex) = try closestParent(hasChildrenInDirection: .down, withLayout: .tiles) ?? (nil, nil)
         let (uParent, uOwnIndex) = try closestParent(hasChildrenInDirection: .up, withLayout: .tiles) ?? (nil, nil)

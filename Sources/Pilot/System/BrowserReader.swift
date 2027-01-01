@@ -65,9 +65,9 @@ actor BrowserReader {
     @MainActor static func open(_ id: String) -> String? {
         guard case .url(let bundle, let raw)? = AppLink(id: id), let url = URL(string: raw) else { return nil }
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
-            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            NSWorkspace.shared.openShowing([url], with: app)
         } else {
-            NSWorkspace.shared.open(url)
+            NSWorkspace.shared.openShowing(url)
         }
         return bundle
     }

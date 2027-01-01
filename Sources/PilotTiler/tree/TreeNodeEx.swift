@@ -59,6 +59,12 @@ extension TreeNode {
         self as? Window ?? mostRecentChild?.mostRecentWindowRecursive
     }
 
+    /// Pilot (Show desktop): the one of `windows` last in focus.
+    func mostRecentWindow(among windows: [Window]) -> Window? {
+        if let window = self as? Window { return windows.contains(window) ? window : nil }
+        return mruChildren.lazy.compactMap { $0.mostRecentWindow(among: windows) }.first
+    }
+
     var anyLeafWindowRecursive: Window? {
         if let window = self as? Window {
             return window

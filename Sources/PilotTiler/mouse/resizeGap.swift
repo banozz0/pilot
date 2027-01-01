@@ -25,6 +25,7 @@ struct InnerGap {
 /// between its groups (equal widths, ADR 0015); their stacks do.
 @MainActor
 func innerGaps(of workspace: Workspace) -> [InnerGap] {
+    guard workspace.putAway == nil else { return [] } // Show desktop: the tree is not what is on screen
     var gaps: [InnerGap] = []
     func collect(_ container: TilingContainer) {
         if container.layout.isRow {

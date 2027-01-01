@@ -1,5 +1,6 @@
 import AppKit
 import PilotCore
+import PilotTiler
 
 /// The main app's half of the settings process's presses that no other verb makes (settings-process, dead buttons):
 /// `page-press <control> [words…]` runs what the control runs in Pilot's own window, Pilot's own surfaces included (the
@@ -102,6 +103,10 @@ enum PagePress {
         // From a photo's Save (folder-ideas T3): the background design's full art, fetched and checked here, as Apply does.
         case ("folders-art", let id?):
             do throws(FolderArt.Failure) { try await FolderArt.ensure(id) } catch { throw ControlError(.badValue, error.message) }
+        // Its window closing gives the front back to the app before it (WindowFocus).
+        case ("hand-back", let pid?):
+            guard let pid = pid_t(pid) else { throw ControlError(.badValue, "hand-back <pid>") }
+            TilerOwnWindows.handingBack(to: pid)
         // A quit of the settings process (Cmd+Q, Quit Pilot, Dock › Quit; Sven, 2026-12-06), sent once its window has sent
         // what changed: all Pilot quits, its children with it. From the run loop after this answer, as SIGTERM's terminate runs (AppDelegate).
         case ("quit", nil):

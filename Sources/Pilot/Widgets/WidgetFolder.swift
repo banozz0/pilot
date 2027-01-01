@@ -89,12 +89,12 @@ enum WidgetFolder {
         let url = item.url
         let gallery: [(title: String, run: () -> Void)] = item.isFolder ? [("Open as gallery", { GalleryWindow.shared.open(url) })] : []
         return [("Open", { open(url) }), ("Open with…", { FileActions.openWith([url]) })] + gallery
-            + [("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting([url]) }),
+            + [("Show in Finder", { NSWorkspace.shared.revealShowing([url]) }),
                ("Copy path", { SystemModule.copy(url.path(percentEncoded: false), tip: "Copied the path") }),
                ("Quick Look", { FileActions.preview(url.path(percentEncoded: false)) })]
     }
 
-    static func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    static func open(_ url: URL) { NSWorkspace.shared.openShowing(url) }
 
     /// The setting a placement keeps: its folder, and its favourites one per line.
     struct Setting: Equatable {

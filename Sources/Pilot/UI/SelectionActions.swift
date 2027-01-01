@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import PilotTiler
 import UniformTypeIdentifiers
 
 /// Act on any selection (spec launcher-best T11; the idea from Alfred's Universal Actions and File Buffer and LaunchBar's
@@ -300,6 +301,7 @@ enum SelectionActions {
                     if status != 0 { HUD.tip("\(name) did not open it") }
                 }
             }
+            showPutAway(opening: app)
             try open.run()
         } catch {
             sellog.error("selection: send to \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")

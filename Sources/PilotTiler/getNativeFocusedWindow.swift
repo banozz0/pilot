@@ -19,6 +19,10 @@ private var focusedApp: (any AbstractApp)? {
     }
 }
 
+/// Pilot (Show desktop): the app in front.
+@MainActor
+var frontmostPid: pid_t? { isUnitTest ? appForTests?.pid : NSWorkspace.shared.frontmostApplication?.processIdentifier }
+
 @MainActor
 func getNativeFocusedWindow(_ cm: CancellationMode) async throws -> Window? {
     // Pilot (AC6): a frontmost app that does not answer has no focused window this session

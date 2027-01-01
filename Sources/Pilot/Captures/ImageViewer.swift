@@ -378,7 +378,7 @@ final class ImageViewerModel {
         }
     }
 
-    func reveal() { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+    func reveal() { NSWorkspace.shared.revealShowing([file]) }
 
     func markUp() {
         let url = file

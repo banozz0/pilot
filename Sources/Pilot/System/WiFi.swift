@@ -42,7 +42,12 @@ final class CoreWLANSystem: NSObject, WiFiSystem, CLLocationManagerDelegate {
     /// The networks the last scan found, by name, so a join needs no second scan.
     private var scanned: [String: CWNetwork] = [:]
 
-    func status() -> WiFiStatus? {
+    func status() -> WiFiStatus? { Self.read() }
+
+    /// `status` for a caller that need not have it now.
+    func statusOffMain() async -> WiFiStatus? { await Task.detached(priority: .utility) { Self.read() }.value }
+
+    nonisolated private static func read() -> WiFiStatus? {
         guard let wifi = CWWiFiClient.shared().interface() else { return nil }
         guard wifi.powerOn() else { return WiFiStatus(on: false) }
         return WiFiStatus(on: true, network: wifi.ssid(), signal: wifi.rssiValue(), rate: wifi.transmitRate())

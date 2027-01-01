@@ -223,11 +223,17 @@ private func onMain(_ body: @escaping @MainActor @Sendable () -> Void) {
 /// behind Ghostex).
 public enum TilerOwnWindows {
     @MainActor public static func shown() { refreshOnWindowEvent(kAXWindowCreatedNotification) }
-    /// One of Pilot's windows was brought forward on purpose (opened, or raised again): Show desktop ends, else a window
-    /// it holds in the hide corner, which raising it again (it was in front at the press) never brings back, opens out
-    /// of sight (Sven on 1.0.2 build 6, Edit widget on a desktop widget). Not on key alone: Cmd+Tab back to the app in
-    /// front at the press keeps it. True when it ended; the widgets hear it through `showDesktopEnded`.
-    @MainActor @discardableResult public static func broughtForward() -> Bool { endShownDesktop() }
+    /// Pilot's window `id` was brought forward on purpose, opened or raised again: put away by Show desktop, it comes back.
+    /// In front at the press, raising it again alone leaves it out of sight (Sven on 1.0.2 build 6, Edit widget).
+    @MainActor public static func broughtForward(window id: Int) {
+        guard let window = UInt32(exactly: id).flatMap(Window.get(byId:)), window.isPutAway else { return }
+        showPutAway(window)
+        refreshOnWindowEvent(kAXWindowCreatedNotification)
+    }
+    /// The same for the window of Pilot's process `pid`, the settings window's or a canvas's.
+    @MainActor public static func broughtForward(_ pid: pid_t) { showPutAway { $0.pid == pid } }
+    /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
+    @MainActor public static func handingBack(to pid: pid_t) { appFront.handed(to: pid, back: true) }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
     /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).
@@ -242,10 +248,11 @@ public enum TilerOwnWindows {
 @MainActor private var handOvers: [pid_t: UInt32] = [:]
 
 /// Where process `pid`'s first window binds when it takes over another (TilerOwnWindows.handOver); nil for none, or when
-/// that window is gone or not tiled or floating (minimised, hidden, full screen).
-@MainActor func handOverBinding(pid: pid_t) -> BindingData? {
+/// that window is gone or not tiled or floating (minimised, hidden, full screen). One Show desktop put away stays away.
+@MainActor func handOverBinding(pid: pid_t, for windowId: UInt32) -> BindingData? {
     guard let old = handOvers.removeValue(forKey: pid), let window = MacWindow.allWindowsMap[old], let parent = window.parent,
           parent is TilingContainer || parent is FloatingWindowsContainer else { return nil }
+    if window.isPutAway { window.nodeWorkspace?.putAway?.insert(windowId) }
     let weight = (parent as? TilingContainer).flatMap { try? window.getWeight($0.orientation) } ?? WEIGHT_AUTO
     return BindingData(parent: parent, adaptiveWeight: weight, index: (try? window.ownIndex).map { $0 + 1 } ?? INDEX_BIND_LAST)
 }

@@ -559,7 +559,7 @@ final class DMGInstallSwitch {
             guard let done else { return }
             let app = URL(filePath: done.app)
             Self.showTip("Installed \(done.name)" + (done.dmgLeft == nil ? "" : "; \(file) stays where it is"),
-                         HUD.TipAction(title: "Open") { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }, 3)
+                         HUD.TipAction(title: "Open") { NSWorkspace.shared.openShowing(app: app) }, 3)
         case .ask(let reason):
             asks.append(Waiting(file: reading.file, reason: reason, app: reading.app, volume: volume))
             Self.showTip(Self.words(reason, file: file, app: reading.app), button(reason, reading, volume: volume), .infinity)
@@ -592,8 +592,8 @@ final class DMGInstallSwitch {
         case .otherDeveloper, .older:
             return HUD.TipAction(title: "Replace…") { [weak self] in self?.replace(reading, reason, volume: volume) }
         default:
-            if let volume { return HUD.TipAction(title: "Show") { NSWorkspace.shared.open(volume) } }
-            return HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.open(file) }
+            if let volume { return HUD.TipAction(title: "Show") { NSWorkspace.shared.openShowing(volume) } }
+            return HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.openShowing(file) }
         }
     }
 
@@ -622,7 +622,7 @@ final class DMGInstallSwitch {
                     return Self.showTip("\(app.name) did not quit, so nothing was installed", HUD.TipAction(title: "OK") {}, 6)
                 }
                 if let done = await self?.again(reading.file, volume: volume) {
-                    NSWorkspace.shared.openApplication(at: URL(filePath: done.app), configuration: .init(), completionHandler: nil)
+                    NSWorkspace.shared.openShowing(app: URL(filePath: done.app))
                 }
             }
         }
@@ -638,7 +638,7 @@ final class DMGInstallSwitch {
             return done
         } catch {
             dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
-            Self.showTip("\(file.lastPathComponent) was not installed: \(error)", HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.open(file) }, 8)
+            Self.showTip("\(file.lastPathComponent) was not installed: \(error)", HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.openShowing(file) }, 8)
             return nil
         }
     }

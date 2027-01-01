@@ -72,6 +72,26 @@ struct LauncherEntriesTests {
         #expect(unfollowed.now() == 3 && unfollowed.now() == 4)
     }
 
+    /// What macOS's Wi-Fi service said while its connection was down is never heard: the switch stood wrong until the next change.
+    @Test("A broken connection to macOS's Wi-Fi service has the next ask read again, a lost one every ask")
+    func wifiConnectionBroken() async {
+        final class Held { var answer: KeptAnswer<Int>?, watch: WiFiPowerWatch?, reads = 0 }
+        let held = Held()
+        held.answer = KeptAnswer(read: { held.reads += 1; return held.reads }, follow: {
+            held.watch = WiFiPowerWatch($0, lost: { held.answer?.lose() }, start: { _ in true })
+            return held.watch
+        })
+        func told() async { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
+        #expect(held.answer?.now() == 1 && held.answer?.now() == 1)
+        held.watch?.clientConnectionInterrupted()
+        await told()
+        #expect(held.answer?.now() == 2 && held.answer?.now() == 2)
+        held.watch?.clientConnectionInvalidated()
+        await told()
+        #expect(held.answer?.now() == 3 && held.answer?.now() == 4)
+        held.answer = nil
+    }
+
     @Test("Escape from a menu opened straight into Emoji finds the root's rows, set while the branch changes")
     func rowsOnTheWayOut() {
         let entries = PilotMenu.entries(Engine(), scripts: [], extensions: [])

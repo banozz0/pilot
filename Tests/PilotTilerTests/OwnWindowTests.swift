@@ -12,6 +12,7 @@ extension TilerTreeTests {
         private final class TestProcess: NSRunningApplication, @unchecked Sendable {
             override var isTerminated: Bool { false }
             override var processIdentifier: pid_t { myPid }
+            override var bundleURL: URL? { URL(filePath: "/Applications/Held.app/") }
         }
 
         private final class FakeOwnWindow: OwnWindow {
@@ -123,12 +124,55 @@ extension TilerTreeTests {
                                          visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080), isMain: false)
             unitTestScreen.withLock { $0.monitors.append(second) }
             defer { unitTestScreen.withLock { $0.monitors.removeAll { $0.name == second.name } } }
+            gcMonitors()
+            #expect(second.setActiveWorkspace(Workspace.get(byName: "second")) && Workspace.get(byName: "second").focusWorkspace())
             let pilot = FakeOwnWindow(9_007, frame: NSRect(x: 3839, y: -500, width: 800, height: 600))
             try await withOwnApp([pilot]) { app in
                 let window = try await MacWindow.getOrRegister(windowId: 9_007, macApp: app)
                 window.lastFloatingSize = CGSize(width: 800, height: 600)
                 unparkAllWindows()
                 #expect(pilot.frame == NSRect(x: 2480, y: 240, width: 800, height: 600), "centred on the second monitor")
+            }
+        }
+
+        /// Parked in the middle one of three displays in a row, a window's centre is over a neighbour: stopping the engine
+        /// (Pilot quits while Show desktop holds it) puts it back on the display its workspace is on.
+        @Test(arguments: [CGFloat(1921 - 800), 3839]) func unparkCentresAWindowOnItsWorkspacesMonitor(_ parkedAt: CGFloat) async throws {
+            let third = MonitorInfoImpl(monitorAppKitNsScreenScreensId: 3, name: "Third Monitor",
+                                        rect: Rect(topLeftX: 3840, topLeftY: 0, width: 1920, height: 1080),
+                                        visibleRect: Rect(topLeftX: 3840, topLeftY: 0, width: 1920, height: 1080), isMain: false)
+            unitTestScreen.withLock { $0.monitors = [testMonitorInfo, testSecondMonitorInfo, third] }
+            gcMonitors()
+            let middle = Workspace.get(byName: "middle")
+            #expect(testSecondMonitorInfo.setActiveWorkspace(middle) && middle.focusWorkspace())
+            let pilot = FakeOwnWindow(9_010, frame: NSRect(x: 2480, y: 240, width: 800, height: 600))
+            try await withOwnApp([pilot]) { app in
+                let window = try await MacWindow.getOrRegister(windowId: 9_010, macApp: app)
+                #expect(window.nodeWorkspace === middle)
+                window.lastFloatingSize = CGSize(width: 800, height: 600)
+                pilot.frame = NSRect(x: parkedAt, y: -599, width: 800, height: 600)
+                unparkAllWindows()
+                #expect(pilot.frame == NSRect(x: 2480, y: 240, width: 800, height: 600), "centred on the middle display")
+            }
+        }
+
+        /// Pilot opens an app already in front, which sends no event: its window Show desktop put away comes back
+        /// alone; another app's opening leaves it away. The Dock click finds its app the same way.
+        @Test func openingAnAppShowDesktopPutAwayBringsItsWindowBack() async throws {
+            let pilot = FakeOwnWindow(9_011, frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+            try await withOwnApp([pilot]) { app in
+                let window = try await MacWindow.getOrRegister(windowId: 9_011, macApp: app)
+                let held = try #require(window.nodeWorkspace)
+                try TestWindow.new(id: 1, parent: held.rootTilingContainer)
+                held.putAway = [1, 9_011]
+                appFront = AppFront(pressedIn: app.pid)
+                showPutAway(opening: URL(filePath: "/Applications/Other.app"))
+                #expect(held.shownWindows.isEmpty)
+                showPutAway(opening: URL(filePath: "/Applications/Held.app"))
+                #expect(held.shownWindows.map(\.windowId) == [9_011], "alone")
+                held.putAway = [1, 9_011]
+                TilerOwnWindows.broughtForward(window: 9_011)
+                #expect(held.shownWindows.map(\.windowId) == [9_011], "Pilot's own, raised again")
             }
         }
 

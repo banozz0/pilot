@@ -37,10 +37,13 @@ final class BarReadings: ScreenPausing {
     @ObservationIgnored private var recorderWatch = 0
     @ObservationIgnored private let readBattery: () -> SystemStats.Battery?
     @ObservationIgnored private let readWatts: () -> Double?
-    @ObservationIgnored private let readWiFi: () -> WiFiStatus?
+    /// A test's stand-in; nil reads this Mac's.
+    @ObservationIgnored private let readWiFi: (() -> WiFiStatus?)?
     @ObservationIgnored private let wifiPower: (Bool) async throws -> Void
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var wifiTimer: Timer?
+    /// Moved by every Wi-Fi read as it starts, so one still under way when a newer began is dropped.
+    @ObservationIgnored private var wifiReads = 0
     @ObservationIgnored private var clockTimer: Timer?
     @ObservationIgnored private var holds: [BarKind: Int] = [:]
     @ObservationIgnored private var paused = false
@@ -54,7 +57,7 @@ final class BarReadings: ScreenPausing {
 
     init(sound: SetupSound, look: Look = .shared, menuApps: MenuApps = MenuApps(), appMenus: AppMenus = AppMenus(),
          readBattery: @escaping () -> SystemStats.Battery? = SystemReader.battery, readWatts: @escaping () -> Double? = { SMC.shared.power() },
-         readWiFi: @escaping () -> WiFiStatus? = { BarReadings.coreWLAN.status() },
+         readWiFi: (() -> WiFiStatus?)? = nil,
          wifiPower: @escaping (Bool) async throws -> Void = { try await BarReadings.coreWLAN.setPower($0) }, clock: @escaping () -> Date = Date.init,
          watchStats: @escaping @MainActor (Set<MenuBarStats.Stat>) -> Task<Void, Never> = BarReadings.sampleStats,
          calendar: ClockCalendar = ClockCalendar(), extensionBar: ExtensionBar = .shared, statusLights: StatusLights = .shared,
@@ -79,7 +82,21 @@ final class BarReadings: ScreenPausing {
     static let coreWLAN = CoreWLANSystem()
 
     /// Wi-Fi read now, not at the next 30 s read: its item's menu shows the switch as it is.
-    func refreshWiFi() { wifi = readWiFi() }
+    func refreshWiFi() {
+        wifiReads += 1
+        wifi = (readWiFi ?? Self.coreWLAN.status)()
+    }
+
+    /// Wi-Fi at the item's start and its 30 s read, off the main thread: macOS may take seconds to answer, and Pilot
+    /// stood still for 2 s of it (2026-12-27).
+    private func readWiFiSoon() {
+        if let readWiFi { return wifi = readWiFi() }
+        wifiReads += 1
+        Task { [weak self, wifiReads] in
+            let read = await Self.coreWLAN.statusOffMain()
+            if let self, wifiTimer != nil, self.wifiReads == wifiReads { wifi = read }
+        }
+    }
 
     /// Wi-Fi on or off from its item's menu or popover (T47), read back at once.
     func setWiFi(_ on: Bool) async {
@@ -178,8 +195,8 @@ final class BarReadings: ScreenPausing {
             readRecording()
             if recorder.phase == .recording { tickRecording() }
         case .wifi:
-            wifi = readWiFi()
-            wifiTimer = repeating(30) { $0.wifi = $0.readWiFi() }
+            wifiTimer = repeating(30) { $0.readWiFiSoon() }
+            readWiFiSoon()
         case .clock, .keepAwake:
             guard clockTimer == nil else { break }
             now = clock()

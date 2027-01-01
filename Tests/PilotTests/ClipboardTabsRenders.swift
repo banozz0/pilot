@@ -193,7 +193,7 @@ struct ClipboardTabsRenders {
             .write(to: dir.appendingPathComponent("image-instrument.png"))
     }
 
-    @Test("Three images and two texts picked with Cmd+Return preview as thumbnails and lines in pick order; image rows wear their thumbnails (Sven, build 46)", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    @Test("Three images, the first one wide, and two texts picked with Cmd+Return preview as thumbnails and lines in pick order; image rows wear their thumbnails (Sven, build 46)", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func renderPicked() async throws {
         let dir = try Self.prepare("clipboard-picked")
         let look = Look.shared
@@ -206,7 +206,7 @@ struct ClipboardTabsRenders {
         let items: [ClipItem] = [
             ClipItem(kind: .text, text: "Ship the Valletta build tonight", contents: [[NSPasteboard.PasteboardType.string.rawValue: Data("Ship the Valletta build tonight".utf8)]], sourceApp: "md.obsidian"),
             ClipItem(kind: .image, text: "", contents: [[NSPasteboard.PasteboardType.png.rawValue: Self.invoice()]], sourceApp: "com.apple.Preview"),
-            ClipItem(kind: .image, text: "", contents: [[NSPasteboard.PasteboardType.png.rawValue: Self.png(CGSize(width: 480, height: 480), seed: 1)]], sourceApp: "com.apple.Preview"),
+            ClipItem(kind: .image, text: "", contents: [[NSPasteboard.PasteboardType.png.rawValue: Self.png(CGSize(width: 2600, height: 420), seed: 1)]], sourceApp: "com.apple.Preview"),
             ClipItem(kind: .text, text: "open -g \"pilot://run?action=windows.close&app=Finder\"", contents: [[NSPasteboard.PasteboardType.string.rawValue: Data("open -g".utf8)]], sourceApp: "com.mitchellh.ghostty"),
             ClipItem(kind: .image, text: "", contents: [[NSPasteboard.PasteboardType.png.rawValue: Self.png(CGSize(width: 1280, height: 720), seed: 0)]], sourceApp: "com.apple.Preview"),
         ]
