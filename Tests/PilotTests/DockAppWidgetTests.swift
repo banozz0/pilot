@@ -75,20 +75,30 @@ struct DockAppWidgetTests {
         #expect(abs(drag.dx) < 0.001)
     }
 
-    /// The settings window's process has a dock of its own to edit: Size there, with the visualizer on, drew bars over the app's.
-    @Test func onlyTheAppsOwnDockRunsTheVisualizer() throws {
+    /// The settings window's process has a dock of its own to edit: with the visualizer on, Size there drew bars over the
+    /// app's, and the switch there asked macOS beside the app.
+    @Test func onlyTheAppsOwnDockRunsTheVisualizer() async throws {
         for app in [true, false] {
-            let defaults = try #require(UserDefaults(suiteName: testSuite()))
+            let defaults = try #require(UserDefaults(suiteName: testSuite())), source = AskedAudioSource()
             var on = DockSwitch.off
             on.isOn = true
             defaults.set(try JSONEncoder().encode(on), forKey: DockController.switchKey)
             let dock = DockController(defaults: defaults, readPins: { [] }, writeRoom: { _ in }, panels: DockNoWindow(),
-                                      visualizer: DockVisualizer(watch: SilentAudioWatch(), source: NoAudioSource(), panels: DockNoBars()))
+                                      visualizer: DockVisualizer(watch: SilentAudioWatch(), source: source, panels: DockNoBars()))
             dock.playsHere = app
-            dock.settings.visualizer = true
+            await dock.setVisualizer(true)
             dock.settings.size = .large
-            #expect(dock.visualizer.on == app)
+            #expect(dock.settings.visualizer && dock.visualizer.on == app)
+            #expect(source.asks == (app ? 1 : 0))
         }
+    }
+
+    final class AskedAudioSource: DockAudioSource {
+        let name = "test"
+        var asks = 0
+        func start(into ring: DockSampleRing) throws { throw DockAudioError.notHere }
+        func stop() {}
+        func ask() async { asks += 1 }
     }
 
     /// A search's widget was looked for in the dock on screen, and the page stayed on the other dock it had open.

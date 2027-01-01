@@ -368,10 +368,11 @@ final class DockController {
     }
 
     /// The visualizer's switch: on asks macOS for System Audio Recording Only now, on this press, by starting a tap for
-    /// a moment (the first start asks); never at launch.
+    /// a moment (the first start asks); never at launch. Pressed in the settings window, the app asks as the change
+    /// reaches it (SettingsForwarder's `set`), and that window does not.
     func setVisualizer(_ on: Bool) async {
         settings.visualizer = on
-        if on { await visualizer.ask() }
+        if on, playsHere { await visualizer.ask() }
     }
 
     /// The running apps, followed through NSWorkspace's own list (KVO, as Apple documents it), not read inside the launch
