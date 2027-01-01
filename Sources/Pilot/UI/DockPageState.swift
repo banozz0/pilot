@@ -52,6 +52,8 @@ final class DockShownFaces {
         var bodies: [String: DockWidgetBody] = [:]
         var apps: [String: DockAppSaid] = [:]
         var playing: String?
+        /// Why the visualizer hears nothing; the app alone runs one.
+        var visualizer: String?
     }
     private(set) var shown = Shown()
     /// Where the window runs in the app itself: the faces read again each second, as a clock runs.
@@ -75,7 +77,7 @@ final class DockShownFaces {
         let sources = DockWidgetSources(sources: engine.barSources, options: stored.options)
         return Shown(bodies: Dictionary(stored.widgetsByWorkspace(picked: Array(dock.picks.values)).map { ($0.name, sources.body($0)) }) { a, _ in a },
                      apps: Dictionary(uniqueKeysWithValues: stored.appWidgets.compactMap { id, widget in said(id, widget).map { (id, $0) } }),
-                     playing: NowPlaying.shared.track?.bundle)
+                     playing: NowPlaying.shared.track?.bundle, visualizer: dock.visualizer.problem)
     }
     /// What the widget of the app `id` shows now; nil with nothing to show.
     private static func said(_ id: String, _ widget: DockAppWidget) -> DockAppSaid? {
@@ -111,14 +113,14 @@ final class DockShownFaces {
         func sent(_ faces: [String: some Encodable]) -> JSONValue {
             .object(faces.compactMapValues { (try? JSONEncoder().encode($0)).map { .string(String(decoding: $0, as: UTF8.self)) } })
         }
-        return ["faces": sent(shown.bodies), "apps": sent(shown.apps), "playing": .string(shown.playing ?? "")]
+        return ["faces": sent(shown.bodies), "apps": sent(shown.apps), "playing": .string(shown.playing ?? ""), "visualizer": .string(shown.visualizer ?? "")]
     }
     func adopt(_ fields: [String: JSONValue]) {
         func taken<T: Decodable>(_ key: String) -> [String: T] {
             (fields[key]?.fields ?? [:]).compactMapValues { $0.string.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) } }
         }
-        let playing = fields["playing"]?.string ?? ""
-        show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: playing.isEmpty ? nil : playing))
+        func said(_ key: String) -> String? { fields[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
+        show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: said("playing"), visualizer: said("visualizer")))
     }
     private func show(_ now: Shown) { if now != shown { shown = now } }
 

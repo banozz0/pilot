@@ -75,6 +75,22 @@ struct DockAppWidgetTests {
         #expect(abs(drag.dx) < 0.001)
     }
 
+    /// The settings window's process has a dock of its own to edit: Size there, with the visualizer on, drew bars over the app's.
+    @Test func onlyTheAppsOwnDockRunsTheVisualizer() throws {
+        for app in [true, false] {
+            let defaults = try #require(UserDefaults(suiteName: testSuite()))
+            var on = DockSwitch.off
+            on.isOn = true
+            defaults.set(try JSONEncoder().encode(on), forKey: DockController.switchKey)
+            let dock = DockController(defaults: defaults, readPins: { [] }, writeRoom: { _ in }, panels: DockNoWindow(),
+                                      visualizer: DockVisualizer(watch: SilentAudioWatch(), source: NoAudioSource(), panels: DockNoBars()))
+            dock.playsHere = app
+            dock.settings.visualizer = true
+            dock.settings.size = .large
+            #expect(dock.visualizer.on == app)
+        }
+    }
+
     @Test func calendarAllowedElsewhereIsRead() async {
         let asked = ClockPopoverTests.FakeStore(), calendar = DockCalendar(store: { asked })
         calendar.follow(now: Date())

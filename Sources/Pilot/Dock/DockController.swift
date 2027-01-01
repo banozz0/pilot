@@ -143,6 +143,8 @@ final class DockController {
     /// The main app's: each change goes to the settings window too, which edits a copy of its own; not one it just sent.
     @ObservationIgnored var told: @MainActor (_ data: Data, _ itsOwn: Bool) -> Void = { StoreSync.changed(DockController.settingsKey, $0, itsOwn: $1) }
     @ObservationIgnored private var taking = false
+    /// The visualizer runs in the app alone: the settings window's own copy of the dock drew a second set of bars.
+    @ObservationIgnored var playsHere = !SettingsRole.isOn
     /// The docks picked by hand on a workspace that has its own, by workspace, until a monitor shows it no more. Never saved.
     private(set) var picks: [String: DockSettings.Here] = [:]
     /// The dock of the workspace worked on, when it has its own or one was picked over it.
@@ -356,6 +358,7 @@ final class DockController {
 
     /// The visualizer on while the dock shows and its switch is on, its bars as tall as the size makes them.
     private func listen() {
+        guard playsHere else { return }
         let tallest = CGFloat(settings.size.tallestBar)
         if tallest != visualizer.tallest {
             visualizer.set(false)
