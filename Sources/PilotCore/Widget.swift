@@ -87,11 +87,27 @@ public struct Widget: Equatable, Sendable {
         public var types: [String] = []
     }
 
-    public let folder: URL
-    public let id: String, title: String, version: String?, description: String?, icon: String
-    public let draw: Draw, data: Source, hosts: [String], size: Size, settings: [Field], buttons: [Button]
+    /// All its manifest says, behind one reference (Extension's way).
+    private struct Facts: Equatable, Sendable {
+        let folder: URL, id: String, title: String, version: String?, description: String?, icon: String
+        let draw: Draw, data: Source, hosts: [String], size: Size, settings: [Field], buttons: [Button], workspace: String?
+    }
+    @Held private var facts: Facts
+
+    public var folder: URL { facts.folder }
+    public var id: String { facts.id }
+    public var title: String { facts.title }
+    public var version: String? { facts.version }
+    public var description: String? { facts.description }
+    public var icon: String { facts.icon }
+    public var draw: Draw { facts.draw }
+    public var data: Source { facts.data }
+    public var hosts: [String] { facts.hosts }
+    public var size: Size { facts.size }
+    public var settings: [Field] { facts.settings }
+    public var buttons: [Button] { facts.buttons }
     /// The one workspace a new placement shows on (Q691); nil for every workspace, the default.
-    public let workspace: String?
+    public var workspace: String? { facts.workspace }
 
     /// Why a folder is not a widget, each reason one line.
     public struct Problems: Error, Equatable, CustomStringConvertible {
@@ -211,9 +227,8 @@ public struct Widget: Equatable, Sendable {
             problems.append("its command, sites and buttons may be \(Self.longestCommand + Self.longestHosts) characters in all, as the Trust question shows them")
         }
         guard problems.isEmpty else { throw Problems(reasons: problems) }
-        self.folder = folder; self.id = id; self.title = title; self.version = version; self.description = description
-        self.icon = icon ?? "🧩"; self.draw = draw; self.data = source; self.hosts = hosts; self.size = size; self.settings = settings
-        self.workspace = workspace; self.buttons = buttons
+        facts = Facts(folder: folder, id: id, title: title, version: version, description: description, icon: icon ?? "🧩", draw: draw,
+                      data: source, hosts: hosts, size: size, settings: settings, buttons: buttons, workspace: workspace)
     }
 
     /// A JSON widget's buttons, at most six (an extension page's row holds six); and the most an actions setting holds,

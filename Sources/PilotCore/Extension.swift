@@ -150,21 +150,31 @@ public struct Extension: Equatable, Sendable {
     public static let folder = PilotFolder.support.appending(path: "Extensions")
     public static let manifestName = "extension.json"
 
-    public let id: String, title: String, icon: String?, permissions: Permissions, preferences: [Preference], commands: [Command]
-    public var folder: URL { switch place { case .at(let folder): folder } }
-    /// The folder behind a pointer: a URL's size is not known when Pilot is built, and one inline makes every view holding an
-    /// extension copy itself the long way (MenuEntry.Target).
-    private indirect enum Place: Equatable, Sendable { case at(URL) }
-    private let place: Place
+    /// All it says, behind one reference: every view holding an extension copies one part, not two dozen.
+    private struct Facts: Equatable, Sendable {
+        let id: String, title: String, icon: String?, permissions: Permissions, preferences: [Preference], commands: [Command]
+        let folder: URL, version: String?, description: String, examples: [String], page: Surface?, bar: Surface?
+    }
+    @Held private var facts: Facts
+
+    public var id: String { facts.id }
+    public var title: String { facts.title }
+    public var icon: String? { facts.icon }
+    public var permissions: Permissions { facts.permissions }
+    public var preferences: [Preference] { facts.preferences }
+    public var commands: [Command] { facts.commands }
+    public var folder: URL { facts.folder }
     /// The manifest's `"version"`, read only by the extension catalogue to tell an update (2026-10-10); nil when it has
     /// none or it is not a string.
-    public let version: String?
+    public var version: String? { facts.version }
     /// What it is for in plain words, and one or two concrete uses ("Type prod, Return: an SSH session in Ghostty"), said
     /// on its Extensions card, the catalogue's and its Hyper+Space row (story 158); empty when the manifest says none.
-    public let description: String, examples: [String]
+    public var description: String { facts.description }
+    public var examples: [String] { facts.examples }
     /// Its page in the app window and its top-bar item, each a command Pilot asks again on its pace (story 161); nil
     /// when the manifest declares none. The menu branch needs no declaring: every extension has one.
-    public let page: Surface?, bar: Surface?
+    public var page: Surface? { facts.page }
+    public var bar: Surface? { facts.bar }
 
     /// At most this many examples are shown.
     public static let mostExamples = 2
@@ -196,7 +206,7 @@ public struct Extension: Equatable, Sendable {
         guard !manifest.commands.isEmpty else { throw Problem.noCommands }
         let icon = Self.emoji(manifest.icon)
         var names = Set<String>()
-        commands = try manifest.commands.map { c in
+        let commands = try manifest.commands.map { c in
             guard Self.isName(c.name) else { throw Problem.badCommandName(c.name) }
             guard names.insert(c.name).inserted else { throw Problem.duplicateCommand(c.name) }
             guard let mode = Mode(rawValue: c.mode) else { throw Problem.unknownMode(command: c.name, mode: c.mode) }
@@ -210,20 +220,17 @@ public struct Extension: Equatable, Sendable {
                            mode: mode, filter: filter, session: session, program: program, hidden: c.hidden ?? false,
                            keyword: mode == .noView ? Self.keyword(c.keyword) : nil)
         }
-        id = manifest.id
-        title = manifest.title
-        self.icon = icon
-        permissions = manifest.permissions ?? Permissions()
         var preferenceNames = Set<String>()
-        preferences = try (manifest.preferences ?? []).map { line in
+        let preferences = try (manifest.preferences ?? []).map { line in
             guard preferenceNames.insert(line.name).inserted else { throw Problem.duplicatePreference(line.name) }
             return try Preference(line)
         }
-        place = .at(folder)
-        version = if case .string(let v)? = manifest.version { v } else { nil }
-        description = if case .string(let d)? = manifest.description { d.trimmingCharacters(in: .whitespacesAndNewlines) } else { "" }
-        examples = Self.examples(manifest.examples)
-        (page, bar) = try Self.surfaces(manifest.surfaces, commands: commands)
+        let version: String? = if case .string(let v)? = manifest.version { v } else { nil }
+        let description = if case .string(let d)? = manifest.description { d.trimmingCharacters(in: .whitespacesAndNewlines) } else { "" }
+        let (page, bar) = try Self.surfaces(manifest.surfaces, commands: commands)
+        facts = Facts(id: manifest.id, title: manifest.title, icon: icon, permissions: manifest.permissions ?? Permissions(),
+                      preferences: preferences, commands: commands, folder: folder, version: version, description: description,
+                      examples: Self.examples(manifest.examples), page: page, bar: bar)
     }
 
     /// The manifest's or the catalogue's `examples`: its non-empty strings, at most `mostExamples`.

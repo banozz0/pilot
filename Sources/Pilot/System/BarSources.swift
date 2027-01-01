@@ -5,15 +5,16 @@ import SwiftUI
 /// Gathers the readings bar items draw from (card agent-bo-95422911), for the macOS menu bar and the top bar alike. It
 /// reads only what the given items need in their styles, so an observer tracking it wakes only for those readings: a
 /// CPU tick never redraws the clock, a new minute never redraws the readings.
+/// One object, made at launch and read by every bar and dock view: as a struct each of them copied its twenty parts.
 @MainActor
-struct BarSources {
+final class BarSources {
     let readings: BarReadings
     let observers: EngineObservers
     let sampler: SystemSampler
     let keepAwake: KeepAwake
     let timer: ExtensionTimer
     /// The extensions' bar items (story 161).
-    var extensionBar: ExtensionBar = .shared
+    var extensionBar: ExtensionBar
     /// The Pilot icon's number, or off, or ! for secure input (Engine.menuBarTitle).
     let pilotTitle: @MainActor () -> String
     /// Accessibility is missing: Pilot's icon warns.
@@ -45,6 +46,15 @@ struct BarSources {
     /// it (layouts round 1); fakes in tests.
     var layout: @MainActor (String) -> LayoutPreset? = { Engine.shared?.layouts.layout($0).preset }
     var cycleLayout: @MainActor (String) -> Void = { Engine.shared?.layouts.cycle($0) }
+
+    init(readings: BarReadings, observers: EngineObservers, sampler: SystemSampler, keepAwake: KeepAwake, timer: ExtensionTimer,
+         extensionBar: ExtensionBar = .shared, pilotTitle: @escaping @MainActor () -> String, pilotAlert: (@MainActor () -> Bool)? = nil,
+         dropdown: (@MainActor () -> AnyView)? = nil) {
+        self.readings = readings; self.observers = observers; self.sampler = sampler; self.keepAwake = keepAwake; self.timer = timer
+        self.extensionBar = extensionBar; self.pilotTitle = pilotTitle
+        if let pilotAlert { self.pilotAlert = pilotAlert }
+        if let dropdown { self.dropdown = dropdown }
+    }
 
     func inputs(for entries: [BarEntry]) -> BarInputs {
         var i = BarInputs()

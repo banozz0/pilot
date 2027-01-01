@@ -483,7 +483,8 @@ extension ExtensionCheck {
         /// Why the copy is not a catalogue-ready extension (ExtensionCheck's words); empty when it is.
         public let problems: [String]
         /// The copy as Pilot reads it, and as a catalogue entry, every file with its sha256; nil when `problems` holds any.
-        public let ext: Extension?, entry: ExtensionCatalogue.Entry?
+        public let ext: Extension?
+        @Held public private(set) var entry: ExtensionCatalogue.Entry?
 
         /// Removes the copy and its temporary folder.
         public func remove() { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }

@@ -116,7 +116,7 @@ public enum ExtensionsPage {
     }
 
     public struct Field: Equatable, Sendable, Identifiable {
-        public let preference: Extension.Preference
+        @Held public private(set) var preference: Extension.Preference
         public let value: JSONValue?
         public var id: String { preference.name }
 

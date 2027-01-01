@@ -132,7 +132,7 @@ public struct RowActionsMenu: Equatable, Sendable {
         }
     }
 
-    public let row: MenuEntry
+    @Held public private(set) var row: MenuEntry
     private let all: [Choice]
     public var query = "" {
         didSet {
