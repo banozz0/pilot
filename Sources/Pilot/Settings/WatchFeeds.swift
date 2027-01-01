@@ -86,7 +86,8 @@ enum WatchFeeds {
             guard let dock = Engine.shared?.dock, let data = try? JSONEncoder().encode(dock.stored) else { return nil }
             return StoreSync.fields(DockController.settingsKey, data)
         }
-        return last[kind]?.fields
+        guard case .object(let fields)? = last[kind] else { return nil }
+        return fields
     }
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
