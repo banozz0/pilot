@@ -25,7 +25,7 @@ struct InstrumentOverlay: View {
             }
             .lineLimit(1).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18).frame(height: 44)
-            InstrumentRule()
+            EdgeRule()
             if rows.isEmpty {
                 Text("No binds on this layer yet.").styleText(\.body).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 18).padding(.vertical, 16)

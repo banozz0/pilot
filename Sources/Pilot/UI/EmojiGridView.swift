@@ -30,7 +30,8 @@ struct EmojiGridView: View {
                 .padding(.horizontal, 8).padding(.vertical, 6)
             }
             .scrollIndicators(.never)
-            .scrollsToSelection(pointing) { _, new in if let new { proxy.scrollTo(new) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: rows.indices, step: EmojiGrid.columns) }
         }
         .allowsHitTesting(nav.actions == nil && model.chip == nil)
     }

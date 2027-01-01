@@ -16,7 +16,7 @@ struct DockWidgetSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             switch slot.widget {
             case .system?:
-                row("Readings", "Pick from the readings that the top bar can show. If your Mac doesn't have one, the dock leaves it out.") {
+                row("Readings", "Pick from the readings that the top bar can show. If your Mac doesn't have one, the dock leaves it out.", first: true) {
                     chips(MenuBarStats.Stat.allCases, title: { BarKind($0).title }, picked: dock.settings.options.stats, least: 1) { stat, on in
                         let picked = dock.settings.options.stats
                         dock.settings.options.pick(on ? picked + [stat] : picked.filter { $0 != stat })
@@ -24,17 +24,17 @@ struct DockWidgetSettings: View {
                 }
                 row("Busiest apps") { picks(DockTopApp.self, \.topApps, title: \.title, least: 0) }
             case .battery?:
-                row("Look", "Ring, gauge and dots show how full the battery of your Mac and your devices is. A Mac without a battery shows the power it uses instead, which has no level.") {
+                row("Look", "Ring, gauge and dots show how full the battery of your Mac and your devices is. A Mac without a battery shows the power it uses instead, which has no level.", first: true) {
                     Segments(selection: options.batteryLook, options: DockBatteryLook.allCases.map { ($0, $0.title) }, label: "Battery look").fixedSize()
                 }
                 row("Devices") { Toggle("Show your Bluetooth devices beside it", isOn: options.batteryDevices).fixedSize() }
             case .toggles?:
-                row("Buttons") { picks(DockToggle.self, \.toggles, title: \.title) }
+                row("Buttons", first: true) { picks(DockToggle.self, \.toggles, title: \.title) }
                 row("Do Not Disturb", "macOS doesn't let apps switch Focus, so this button runs a Shortcut of yours that does it (Shortcuts › Set Focus). Leave it empty to open the Focus settings instead.") {
                     TextField("Shortcut name", text: options.dndShortcut).pilotField().frame(width: 240)
                 }
             case .stacks?:
-                row("Stacks") { picks(DockStack.self, \.stacks, title: \.title) }
+                row("Stacks", first: true) { picks(DockStack.self, \.stacks, title: \.title) }
             case .clock?: clock
             default: extensionSettings
             }
@@ -44,7 +44,7 @@ struct DockWidgetSettings: View {
 
     private var options: Binding<DockWidgetOptions> { Binding(get: { dock.settings.options }, set: { dock.settings.options = $0 }) }
 
-    private func row(_ name: String, _ info: String? = nil, @ViewBuilder _ content: () -> some View) -> some View {
+    private func row(_ name: String, _ info: String? = nil, first: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(alignment: .center, spacing: 0) {
             HStack(spacing: 6) {
                 Text(name).styleText(\.body).foregroundStyle(style.color(\.text))
@@ -55,7 +55,7 @@ struct DockWidgetSettings: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 11).frame(minHeight: 50)
-        .overlay(alignment: .top) { Rectangle().fill(style.color(\.line)).frame(height: 1) }
+        .overlay(alignment: .top) { RowRule(first: first) }
     }
 
     /// A chip per choice, kept in the choices' own order; `least` of them stay on.
@@ -77,7 +77,7 @@ struct DockWidgetSettings: View {
     }
 
     @ViewBuilder private var clock: some View {
-        row("Look") { Segments(selection: options.clockLook, options: DockClockLook.allCases.map { ($0, $0.title) }, label: "Clock look").fixedSize() }
+        row("Look", first: true) { Segments(selection: options.clockLook, options: DockClockLook.allCases.map { ($0, $0.title) }, label: "Clock look").fixedSize() }
         row("World clocks", "Add up to three time zones by their ids, like Asia/Tokyo or America/New_York. Press Return to set them.") {
             // Typed into a draft, applied on Return, so a half-typed zone ("Asia/Tok") is never dropped mid-word.
             TextField("Asia/Tokyo, America/New_York", text: Binding(get: { zonesDraft ?? dock.settings.options.zones.joined(separator: ", ") }, set: { zonesDraft = $0 }))

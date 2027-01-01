@@ -185,6 +185,7 @@ final class TerminalDropChrome: NSView {
         layer?.masksToBounds = true
         rule.wantsLayer = true
         rule.layer?.backgroundColor = NSColor(ink.line).cgColor
+        rule.isHidden = !BarEdge.lined
         for view in [glass, body, top, rule, edge].compactMap({ $0 }) { addSubview(view) }
         place()
     }

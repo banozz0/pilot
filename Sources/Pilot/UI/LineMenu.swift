@@ -125,7 +125,7 @@ private struct LineSearch: View {
             trailing
         }
         .padding(.horizontal, 18).frame(height: MenuPanelSize.lineSearch)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// The best match's name, which the line completes the query with at a typed root search; none for an answer, an
@@ -230,7 +230,8 @@ private struct LineActions: View {
                 RowActionsList(menu: menu, pointing: pointing).padding(.horizontal, 2).padding(.vertical, 4)
             }
             .scrollIndicators(.never)
-            .scrollsToSelection(pointing) { Cut.scroll(proxy, from: $0, to: $1, in: menu.visible) }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: menu.visible) }
         }
     }
 }
@@ -263,7 +264,7 @@ private struct LineFoot: View {
         .styleText(\.caption).lineLimit(1)
         .padding(.leading, 10).padding(.trailing, 14)
         .frame(height: MenuPanelSize.s(42))
-        .overlay(alignment: .top) { InstrumentRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 
     /// The keys. At a root search the kinds already say Tab and the line says what Return does, so neither repeats here

@@ -328,7 +328,7 @@ struct DropdownPanelFace: View {
     /// menu's does.
     private var footer: some View {
         VStack(spacing: 0) {
-            InstrumentRule().padding(.horizontal, 14)
+            EdgeRule().padding(.horizontal, 14)
             VStack(spacing: 2) {
                 if values.updateReady {
                     FooterRow(title: "Update ready", reduceMotion: reduceMotion, glyph: { FaceLiveDot(size: 7) }) { act(.updates) }

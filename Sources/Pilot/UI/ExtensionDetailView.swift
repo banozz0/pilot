@@ -56,6 +56,7 @@ struct ExtensionDetailBlocks: View {
         ScrollView {
             ExtensionBlocksView(blocks: blocks, act: act).padding(EdgeInsets(top: 18, leading: 22, bottom: 20, trailing: 22))
         }
+        .fadesAtEdges()
     }
 }
 

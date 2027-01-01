@@ -125,7 +125,7 @@ struct CanvasActionsPanel: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                 }
                 ForEach(Array(shown.enumerated()), id: \.element.title) { i, item in
-                    if i > 0, item.group != shown[i - 1].group { InstrumentRule().padding(.horizontal, 6).padding(.vertical, 4) }
+                    if i > 0, item.group != shown[i - 1].group { EdgeRule().padding(.horizontal, 6).padding(.vertical, 4) }
                     Button { run(item) } label: {
                         InstrumentActionLine(symbol: item.symbol, title: item.title, key: item.key, danger: item.danger, on: i == index)
                             .contentShape(.rect)
@@ -134,7 +134,7 @@ struct CanvasActionsPanel: View {
                 }
             }
             .padding(.horizontal, 6).padding(.bottom, 6)
-            InstrumentRule()
+            EdgeRule()
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease").font(style.font(\.icon)).foregroundStyle(style.color(\.text3))
                     .accessibilityHidden(true)
@@ -183,7 +183,7 @@ struct CanvasStylePanel: View {
                         .accessibilityLabel(look.name).accessibilityAddTraits(now.look == look ? .isSelected : [])
                 }
             }
-            InstrumentRule()
+            EdgeRule()
             Text("Page").styleText(\.caption).foregroundStyle(style.color(\.text3))
             HStack(spacing: 6) {
                 ForEach(CanvasActions.pageColours, id: \.1) { name, rgb in
@@ -221,7 +221,7 @@ struct CanvasStylePanel: View {
                 }))
                 .toggleStyle(InstrumentSwitchStyle(lit: false)).labelsHidden()
             }
-            InstrumentRule()
+            EdgeRule()
             Button { act(.keepStyle) } label: {
                 Text("Use for new canvases").styleText(\.body).foregroundStyle(style.color(\.accentText))
             }

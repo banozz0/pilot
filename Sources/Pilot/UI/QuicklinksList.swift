@@ -195,7 +195,7 @@ private struct QuicklinkEditor: View {
                     .accessibilityLabel(title.map { "Save \($0)" } ?? "Add quicklink")
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            ink.line.frame(height: 1)
+            EdgeRule()
             VStack(alignment: .leading, spacing: 10) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 10) { name.frame(width: 220); keyword; url.frame(minWidth: 300) }

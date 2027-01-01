@@ -283,26 +283,6 @@ struct Cut: Equatable {
         below = scroll.visibleRect.maxY < scroll.contentSize.height - 1
     }
 
-    /// The scrolled actions between two markers, the list's very top and end, which `scroll` brings into view.
-    @MainActor static func ends(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: 0).id(top)
-            content()
-            Color.clear.frame(height: 0).id(end)
-        }
-    }
-    private static let top = "cut.top", end = "cut.end"
-
-    /// Brings the current action, `new`, clear of the fades as it moved from `old`: the neighbour past it the way it moved
-    /// shows too, and the first or the last brings the list's very top or end, so nothing is cut there and no fade or
-    /// chevron draws over it (B3, Sven 2026-10-09: the last action, Set Hyper bind, sat under the bottom fade).
-    @MainActor static func scroll<ID: Hashable>(_ proxy: ScrollViewProxy, from old: Int?, to new: Int?, in visible: [ID]) {
-        guard let old, let new, visible.indices.contains(new) else { return }
-        if new == visible.count - 1 { return proxy.scrollTo(end, anchor: .bottom) }
-        if new == 0 { return proxy.scrollTo(top, anchor: .top) }
-        proxy.scrollTo(visible[new + (new > old ? 1 : -1)])
-    }
-
     /// The clear strip at a cut edge that holds the chevron, and the fade inside it.
     static let strip: CGFloat = 14, fade: CGFloat = 16
 

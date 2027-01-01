@@ -270,7 +270,7 @@ final class DockPageView: DrawnPageView {
             body.put(sheet, CGPoint(x: at.x, y: at.y + DockStage.height))
         }
     }
-    private static func rule(_ width: CGFloat) -> Piece { Piece(size: CGSize(width: width, height: 1)) { $0.rule($1.x, $1.y, width) } }
+    private static func rule(_ width: CGFloat) -> Piece { Piece(size: CGSize(width: width, height: 1)) { $0.edge($1.x, $1.y, width) } }
 
     private func hint(_ width: CGFloat) -> Piece {
         let kit = kit, colors = colors

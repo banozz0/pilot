@@ -20,6 +20,20 @@ struct PilotPopup: View {
     }
 }
 
+/// A popup's card of rows, straight under its head.
+private struct PopupCard<Content: View>: View {
+    /// The card takes the room there is, its rows scrolling inside it.
+    var scrolls = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        InstrumentBlock(fill: scrolls, staged: false, trailing: { EmptyView() }) {
+            let rows = VStack(alignment: .leading, spacing: 0) { content }
+            if scrolls { ScrollView { rows }.fadesAtEdges() } else { rows }
+        }
+    }
+}
+
 /// What Pilot uses, and whether its parts are alive.
 private struct PilotStatusPopup: View {
     @Environment(Engine.self) private var engine
@@ -29,8 +43,8 @@ private struct PilotStatusPopup: View {
     private static let info = "Pilot is everything that keeps running when this window is closed. This window has its own number because its memory is freed when you close it. It works hardest just after it opens and when you switch pages. Activity Monitor shows the same numbers with a row for each part. The percentages are of one processor core. Your web apps and anything you run in Terminal drop aren't included."
 
     var body: some View {
-        SettingsPopup(title: "Status", detail: "How much Pilot uses, and if all its parts are running", size: CGSize(width: 560, height: 354)) {
-            KitBlock {
+        SettingsPopup(title: "Status", detail: now, symbol: "waveform.path.ecg", size: CGSize(width: 560, height: 336)) {
+            PopupCard {
                 BlockRow(first: true) {
                     Text("Pilot's own use")
                     InfoMark(text: Self.info)
@@ -51,6 +65,12 @@ private struct PilotStatusPopup: View {
                     !engine.settings.tiling ? "off" : engine.observers.tiler.isAnswering ? "running" : "not running")
             }
         }
+    }
+
+    /// "Running · 1 permission to allow", as the page's own line.
+    private var now: String {
+        let missing = state.grants.missing(engine)
+        return (engine.bindsArmed ? "Running" : "Not running") + (missing == 0 ? "" : " · \(ExtensionsPageView.plural(missing, "permission")) to allow")
     }
 
     private var lock: String {
@@ -88,17 +108,20 @@ private struct PilotFolderPopup: View {
 
     var body: some View {
         @Bindable var settings = engine.settings
-        SettingsPopup(title: "Pilot's folder", detail: "Your binds, settings and history", size: CGSize(width: 560, height: 340)) {
-            KitBlock {
+        SettingsPopup(title: "Pilot's folder", detail: "Your binds, settings and history", symbol: "folder", size: CGSize(width: 560, height: CommandLineRow.says ? 364 : 312)) {
+            PopupCard {
                 BlockRow(first: true) {
-                    TitledText(title: "Pilot's folder", detail: "In Application Support").padding(.vertical, 4)
+                    TitledText(title: "Pilot's folder", detail: "In Application Support").padding(.vertical, 8)
                     InfoMark(text: "Opens the folder where Pilot keeps your things, like binds.json.")
                     Spacer()
                     Button("Show in Finder") { NSWorkspace.shared.open(PilotFolder.support) }.buttonStyle(.pilot)
                 }
                 CommandLineRow()
                 BlockRow {
-                    Toggle("More pages", isOn: $settings.morePages).toggleStyle(.pilotSwitchRow(info: MorePages.help))
+                    Toggle(isOn: $settings.morePages) {
+                        TitledText(title: "More pages", detail: "Adds System: sound, Bluetooth, Wi-Fi and displays").padding(.vertical, 8)
+                    }
+                    .toggleStyle(.pilotSwitchRow(info: MorePages.help))
                 }
             }
         }
@@ -118,13 +141,10 @@ struct HelpersList: View {
     }
 
     var body: some View {
-        SettingsPopup(title: "Command-line tools", detail: "Some of Pilot's features need these. Each one installs in a terminal window after you confirm the command.",
-                      size: CGSize(width: 640, height: 480)) {
-            Text(Self.count(state.tools) ?? "").font(ink.mono(11.5))
-        } content: {
-            ScrollView {
-                KitBlock { ForEach(Array(Helper.all.enumerated()), id: \.element.id) { i, helper in BlockRow(first: i == 0) { row(helper) } } }
-            }
+        SettingsPopup(title: "Command-line tools",
+                      detail: (Self.count(state.tools).map { $0 + ". " } ?? "") + "Each one installs in a terminal window after you confirm it.",
+                      symbol: "shippingbox", size: CGSize(width: 640, height: 444), trailing: { EmptyView() }) {
+            PopupCard(scrolls: true) { ForEach(Array(Helper.all.enumerated()), id: \.element.id) { i, helper in BlockRow(first: i == 0) { row(helper) } } }
         } foot: {
             Text("To install any other app, tool or font, press Hyper+Space and pick Install.").foregroundStyle(ink.muted)
         }
@@ -159,12 +179,11 @@ private struct AcknowledgementsPopup: View {
     @State private var list = Acknowledgement.list(in: Acknowledgement.directory)
 
     var body: some View {
-        SettingsPopup(title: "Acknowledgements", detail: "The software Pilot includes or downloads, each with its own licence") {
-            Text("\(list.count)").font(ink.mono(11.5))
-        } content: {
-            ScrollView {
-                KitBlock { ForEach(list) { entry in BlockRow(first: entry.id == list.first?.id) { row(entry) } } }
-            }
+        SettingsPopup(title: "Acknowledgements", detail: "The software Pilot includes or downloads, each with its own licence",
+                      symbol: "square.on.square", size: CGSize(width: 640, height: 508), trailing: { EmptyView() }) {
+            PopupCard(scrolls: true) { ForEach(list) { entry in BlockRow(first: entry.id == list.first?.id) { row(entry) } } }
+        } foot: {
+            Text("\(list.count) in all. Press one for its licence.").foregroundStyle(ink.muted)
         }
         .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet() }
     }
@@ -186,11 +205,16 @@ private struct AcknowledgementsPopup: View {
 /// The pilot command (ADR 0013): link it into ~/.local/bin, and say when that folder is not on the shell's PATH.
 struct CommandLineRow: View {
     @Environment(\.ink) private var ink
+    /// A line under the row says what is wrong.
+    static var says: Bool {
+        let link = CommandLineLink.shared
+        return link.problem != nil || link.state == .taken || (link.onPath == false && link.state != .noCommand)
+    }
     private let link = CommandLineLink.shared
 
     var body: some View {
         BlockRow {
-            TitledText(title: "pilot command", detail: "Read and change Pilot from a terminal or an AI").padding(.vertical, 4)
+            TitledText(title: "pilot command", detail: "Read and change Pilot from a terminal or an AI").padding(.vertical, 8)
             InfoMark(text: "Puts a link to the pilot command in ~/.local/bin, so you or an AI can read and change Pilot's settings from a terminal.")
             Spacer()
             switch link.state {

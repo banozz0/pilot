@@ -60,6 +60,7 @@ struct InstrumentHome: View {
                     }
                 }
                 .scrollIndicators(.never)
+                .fadesAtEdges(.top)
             }
         }
         .padding(.horizontal, Self.side).padding(.top, 20)
@@ -320,7 +321,7 @@ private struct HomeJumpBack: View {
                 Text("The settings you change show up here, with what you set them to.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 16).frame(height: style.points(40))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { InstrumentRule() }
+                    .overlay(alignment: .top) { EdgeRule() }
             }
             ForEach(rows, id: \.key) { row in
                 Button { open(row.key, row.place) } label: {
@@ -336,7 +337,7 @@ private struct HomeJumpBack: View {
                 .buttonStyle(.plain)
                 .help(row.label)
                 .accessibilityLabel("\(row.name), \(row.place.page.title)").accessibilityValue(row.value).accessibilityHint(row.label)
-                .overlay(alignment: .top) { InstrumentRule() }
+                .overlay(alignment: .top) { RowRule(first: row.key == rows.first?.key) }
             }
         }
     }
@@ -408,7 +409,7 @@ private struct HomeWorkspacesCard: View {
             if !answering {
                 Text("Tiling is stopped. Your workspaces come back when it starts again.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 16).frame(minHeight: style.points(40), alignment: .leading)
-                    .overlay(alignment: .top) { InstrumentRule() }
+                    .overlay(alignment: .top) { EdgeRule() }
             }
             ForEach(cells, id: \.name) { cell in
                 let current = cell.name == focused
@@ -431,7 +432,7 @@ private struct HomeWorkspacesCard: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16).frame(height: style.points(40))
-                .overlay(alignment: .top) { InstrumentRule() }
+                .overlay(alignment: .top) { RowRule(first: cell.name == cells.first?.name) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Workspace \(cell.name)\(current ? ", focused" : "")")
                 .accessibilityValue(cell.apps.isEmpty ? "Empty" : cell.apps.joined(separator: ", "))
@@ -556,9 +557,9 @@ private struct HomeBusiestCard: View {
             if top.isEmpty {
                 Text("The binds you press most today show here.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                     .padding(.horizontal, 16).frame(minHeight: style.points(40), alignment: .leading)
-                    .overlay(alignment: .top) { InstrumentRule() }
+                    .overlay(alignment: .top) { EdgeRule() }
             }
-            ForEach(Array(top.enumerated()), id: \.offset) { _, press in
+            ForEach(Array(top.enumerated()), id: \.offset) { i, press in
                 HStack(spacing: 10) {
                     Text(engine.action(press.action)?.label ?? press.action).styleText(\.row).foregroundStyle(style.color(\.text)).lineLimit(1)
                     Spacer(minLength: 8)
@@ -566,7 +567,7 @@ private struct HomeBusiestCard: View {
                     Text("\(press.count)").styleText(\.mono).foregroundStyle(style.color(\.text2)).frame(minWidth: 26, alignment: .trailing)
                 }
                 .padding(.horizontal, 16).frame(height: style.points(40))
-                .overlay(alignment: .top) { InstrumentRule() }
+                .overlay(alignment: .top) { RowRule(first: i == 0) }
                 .accessibilityElement(children: .combine)
             }
         }

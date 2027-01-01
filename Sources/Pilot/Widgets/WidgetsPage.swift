@@ -290,10 +290,11 @@ struct WidgetsPage: View {
                     if let display {
                         WidgetsMap(display: display, placements: onMap, widget: model.widget, snap: snap.on, selected: $selected)
                     }
-                    InstrumentRule()
+                    EdgeRule()
                     inspector
+                    EdgeRule()
+                    FoldersBlock(.repos)
                 }
-                FoldersBlock(.repos)
             }
             .padding(.top, 14)
             TitledPanel(title: "In the Dock") {

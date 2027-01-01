@@ -17,7 +17,7 @@ extension BindEditor {
         let listing: (lines: [BindFinder.Line], chips: [BindFinder.Chip]) = stage == .list ? finder.listing { store.trigger(for: $0) } : ([], [])
         return VStack(alignment: .leading, spacing: 0) {
             if let mouse { mouseStrip(mouse, plan: plan) } else { instrumentStrip(plan) }
-            InstrumentRule()
+            EdgeRule()
             Group {
                 switch stage {
                 case .list: instrumentSearch(listing.lines, chips: listing.chips)
@@ -26,7 +26,7 @@ extension BindEditor {
                 }
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
-            InstrumentRule()
+            EdgeRule()
             instrumentFoot(plan, stage: stage, lines: listing.lines)
         }
         .styleText(\.body)
@@ -177,9 +177,10 @@ extension BindEditor {
                     }
                 }
                 .scrollIndicators(.automatic)
+                .fadesAtEdges()
                 // Its rows for the window; it gives up to two rows' height when a warning above needs the room.
                 .frame(minHeight: Self.rowHeight * 2, idealHeight: listHeight, maxHeight: listHeight)
-                .onChange(of: finder.highlighted) { _, i in if lines.indices.contains(i) { scroll.scrollTo(lines[i].id) } }
+                .onChange(of: finder.highlighted) { _, new in Cut.near(scroll, to: new, in: lines.lazy.map(\.id)) }
             }
         }
     }
@@ -312,7 +313,7 @@ extension BindEditor {
                 }
                 .padding(14)
                 if !plan.has.isEmpty {
-                    InstrumentRule()
+                    EdgeRule()
                     alreadyOn(plan)
                 }
             }

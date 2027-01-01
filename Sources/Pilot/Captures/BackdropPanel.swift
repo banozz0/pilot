@@ -209,19 +209,20 @@ struct BackdropPanel: View {
                         if capture { balanceTile }
                     }
                 }
-                style.color(\.line).frame(height: 1)
+                EdgeRule()
                 sliders
-                style.color(\.line).frame(height: 1)
+                EdgeRule()
                 if let video { shapes(video) }
                 if video?.look.shape ?? .recorded == .recorded { ratio }
                 if let add {
-                    style.color(\.line).frame(height: 1)
+                    EdgeRule()
                     adding(add)
                 }
             }
             .padding(.horizontal, Self.inset).padding(.vertical, 14)
         }
         .scrollIndicators(.never)
+        .fadesAtEdges()
         .frame(width: Self.width)
         .onAppear { library.load() }
     }

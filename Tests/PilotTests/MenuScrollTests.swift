@@ -75,6 +75,37 @@ struct MenuScrollTests {
         #expect(Self.bottomGap(scroll) <= 1, "last action: visible \(scroll.documentVisibleRect), document \(document.bounds)")
     }
 
+    /// A list scrolled away by hand, then Arrow Down: the row now picked comes into view clear of the faded edge, not only
+    /// the one after it, so Return never runs a row nobody sees (review of the faded edges, 2027-01-01).
+    @Test("Arrow Down brings the picked row into view after the list was scrolled away")
+    func picksInViewAfterScrollingAway() async throws {
+        testApp()
+        let look = Look.shared, was = look.style
+        look.style = .instrument
+        defer { look.style = was }
+        var nav = MenuNavigator(entries: (1...40).map { MenuEntry(title: "Sample \($0)", target: .app("dev.sample.\($0)"), home: .apps) })
+        nav.query = "sample"
+        let model = MenuModel(nav: nav)
+        try #require(model.nav.rows.count >= 20)
+        let panel = Self.panel(model)
+        defer { panel.orderOut(nil) }
+        panel.orderFront(nil)
+        PanelTestSupport.pump()
+        let scroll = try #require(Self.scrollViews(in: panel.contentView).max { $0.documentView?.frame.height ?? 0 < $1.documentView?.frame.height ?? 0 })
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 400))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        PanelTestSupport.pump()
+        _ = model.nav.handle(.down)
+        #expect(model.nav.selection == 1)
+        // The row over it shows too, so the list stands less than a row down. Its scroll comes a turn later, and a turn only
+        // comes while the test waits.
+        for _ in 0..<40 where scroll.documentVisibleRect.minY >= MenuPanelSize.instrumentRow {
+            PanelTestSupport.pump(0.05)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(scroll.documentVisibleRect.minY < MenuPanelSize.instrumentRow, "the second row is not clear of the top: \(scroll.documentVisibleRect)")
+    }
+
     /// The menu's panel as PilotMenu.makePanel builds it, hidden, on a pointer that never moves. Its default reads the real
     /// one: Sven's or another agent's mouse moving over where the hidden panel sits hovers the rows the keys scroll under
     /// it, and the selection follows the pointer back up the list (the full runs' 3-in-5 flake, 2026-10-12).

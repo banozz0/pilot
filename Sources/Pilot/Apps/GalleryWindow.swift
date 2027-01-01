@@ -368,12 +368,12 @@ struct GalleryView: View {
     var body: some View {
         VStack(spacing: 0) {
             bar.padding(.leading, 78).padding(.trailing, 14).frame(height: 46)
-            ink.line.frame(height: 1)
+            EdgeRule()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            ink.line.frame(height: 1)
+            EdgeRule()
             if model.picksWallpaper, model.screens.count > 1 {
                 screenCards
-                ink.line.frame(height: 1)
+                EdgeRule()
             }
             status.padding(.horizontal, 14).frame(height: 28)
         }
@@ -474,6 +474,7 @@ struct GalleryView: View {
                 }
                 .padding(14)
             }
+            .fadesAtEdges()
         }
     }
 

@@ -83,6 +83,7 @@ struct LookPage: View {
             // The pages' measure in a big window, centred under the bar (wide-pages).
             .pageMeasure(side: ink.pageInset)
         }
+        .fadesAtEdges(.top)
     }
 
     /// Material's pick: Glass, Solid or Clear sets every surface; Custom is only read, so picking it changes nothing.

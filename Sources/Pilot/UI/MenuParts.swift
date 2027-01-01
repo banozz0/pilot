@@ -12,10 +12,10 @@ struct MenuBars: View {
 
     var body: some View {
         if model.searchingRoot && model.nav.inFiles {
-            FileFilterBar(model: model).padding(.horizontal, 18).padding(.vertical, 8).overlay(alignment: .bottom) { InstrumentRule() }
+            FileFilterBar(model: model).padding(.horizontal, 18).padding(.vertical, 8).overlay(alignment: .bottom) { EdgeRule() }
         }
         if model.showsGiphyBar {
-            GiphyKindBar(model: model).padding(.horizontal, 18).padding(.vertical, 8).overlay(alignment: .bottom) { InstrumentRule() }
+            GiphyKindBar(model: model).padding(.horizontal, 18).padding(.vertical, 8).overlay(alignment: .bottom) { EdgeRule() }
         }
     }
 }
@@ -121,7 +121,8 @@ struct MenuBody: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 6)
             }
-            .scrollsToSelection(pointing) { _, _ in if let id = nav.selected?.id { proxy.scrollTo(id) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: nav.rows.lazy.map(\.id)) }
         }
         // While Cmd+K's actions show over it, the list waits for them (MenuView's reason).
         .allowsHitTesting(nav.actions == nil)
@@ -219,7 +220,7 @@ struct InstrumentMenuSearch: View {
             if let title = nav.title { InstrumentCrumb(text: title) }
         }
         .padding(.horizontal, 18).frame(height: 58)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// Tab's kinds on a sunk track, the shown one raised; a click shows a kind as Tab reaching it does.
@@ -559,15 +560,15 @@ private struct InstrumentRowActions: View {
             ScrollViewReader { proxy in
                 ViewThatFits(in: .vertical) {
                     actions
-                    ScrollView { Cut.ends { actions } }.scrollIndicators(.never)
+                    ScrollView { actions }.scrollIndicators(.never)
                         .onScrollGeometryChange(for: Cut.self, of: Cut.init) { cut = $1 }
                         .mask { Cut.Fade(cut: cut) }
                         .overlay(alignment: .top) { if cut.above { arrow("chevron.compact.up") } }
                         .overlay(alignment: .bottom) { if cut.below { arrow("chevron.compact.down") } }
                 }
-                .scrollsToSelection(pointing) { Cut.scroll(proxy, from: $0, to: $1, in: menu.visible) }
+                .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: menu.visible) }
             }
-            InstrumentRule()
+            EdgeRule()
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease").font(style.font(\.icon)).foregroundStyle(style.color(\.text3))
                     .accessibilityHidden(true)
@@ -612,7 +613,7 @@ struct RowActionsList: View {
             ForEach(Array(menu.visible.enumerated()), id: \.element) { index, action in
                 VStack(alignment: .leading, spacing: 0) {
                     if index > 0, action.group != menu.visible[index - 1].group {
-                        InstrumentRule().padding(.horizontal, 6).padding(.vertical, 4)
+                        EdgeRule().padding(.horizontal, 6).padding(.vertical, 4)
                     }
                     InstrumentActionRow(action: action, row: menu.row, on: index == menu.selection)
                         .pointerRow(pointing, index)

@@ -80,7 +80,7 @@ private struct HubSearch: View {
             trailing
         }
         .padding(.horizontal, 18).frame(height: MenuPanelSize.hubSearch)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -152,8 +152,7 @@ private struct HubFoot: View {
         .styleText(\.caption).lineLimit(1)
         .padding(.horizontal, 16)
         .frame(height: MenuPanelSize.hubFoot)
-        .background(style.color(\.raised).opacity(0.5))
-        .overlay(alignment: .top) { InstrumentRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 
     /// The model's keys split three ways: Return's, Cmd+K's, and the rest less Escape (it always goes back or closes) and,

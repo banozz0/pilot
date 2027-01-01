@@ -49,7 +49,7 @@ struct InstrumentBindsList: View {
                     controls(store).padding(.horizontal, style.density.page).padding(.bottom, 12)
                 }
             }
-            InstrumentRule()
+            EdgeRule()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if search.isEmpty { filters(groups.map(\.title), picked: pick) }
@@ -72,6 +72,7 @@ struct InstrumentBindsList: View {
                 }
                 .padding(.horizontal, style.density.page).padding(.vertical, 20)
             }
+            .fadesAtEdges(.top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 700 } action: { wide = $0 }

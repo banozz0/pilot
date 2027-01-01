@@ -213,7 +213,7 @@ struct FillScroll<Content: View>: View {
 
     var body: some View {
         GeometryReader { g in
-            ScrollView { content.frame(minHeight: fills ? g.size.height : nil, alignment: .top) }
+            ScrollView { content.frame(minHeight: fills ? g.size.height : nil, alignment: .top) }.fadesAtEdges(.top)
         }
     }
 }
@@ -846,12 +846,12 @@ extension View {
             .onAppear { list.shown?(index) }
     }
 
-    /// `scroll` brings `list`'s new selection into view, from `old` to `new`, unless the pointer put it there: that row
+    /// `scroll` brings `list`'s new selection into view, unless the pointer put it there: that row
     /// is under the pointer, and cmdk scrolls only for the keys. Put it on a view every one of the list's changes
     /// reaches, scrolled or not, so each change reads what the pointer did once.
-    func scrollsToSelection(_ list: PointerList, scroll: @escaping (_ old: Int?, _ new: Int?) -> Void) -> some View {
-        onChange(of: list.selection()) { old, new in
-            if list.track.pointed.removeValue(forKey: list.name) != new { scroll(old, new) }
+    func scrollsToSelection(_ list: PointerList, scroll: @escaping (_ new: Int?) -> Void) -> some View {
+        onChange(of: list.selection()) { _, new in
+            if list.track.pointed.removeValue(forKey: list.name) != new { scroll(new) }
         }
     }
 }

@@ -467,7 +467,7 @@ struct CaptureEditorView: View {
             EditorTopBar(model: model, save: save, copy: copy, pin: pin, ask: ask, cancel: cancel, done: done, drag: drag, add: add)
                 .frame(height: EditorLayout.bar(style))
                 .background { if !glass { style.color(\.panel) } }
-            style.color(\.line).frame(height: 1)
+            EdgeRule()
             EditorCanvas(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(style.color(\.sunken))
@@ -476,7 +476,7 @@ struct CaptureEditorView: View {
                 .zIndex(1)
             if model.panelOpen {
                 VStack(spacing: 0) {
-                    style.color(\.line).frame(height: 1)
+                    EdgeRule()
                     FrameStrip(model: model)
                 }
                 .frame(height: EditorLayout.under(style, framing: true))

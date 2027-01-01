@@ -460,7 +460,7 @@ struct NotificationDrawer: View {
             }
             .padding(12)
             .background { if !inBar { WindowDragArea() } }
-            Divider()
+            EdgeRule()
             if model.drawer.isEmpty {
                 EmptyState(title: "No notifications yet", line: "New notifications from macOS show up here. They stay on this Mac.").padding(12)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -470,6 +470,7 @@ struct NotificationDrawer: View {
                         ForEach(model.drawer) { row(for: $0) }
                     }
                 }
+                .fadesAtEdges(.top)
                 .frame(maxHeight: .infinity)
             }
         }

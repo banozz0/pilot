@@ -53,7 +53,7 @@ struct NotesActionsView: View {
         let list = list()
         return ViewThatFits(in: .vertical) {
             list
-            ScrollView { list }.scrollIndicators(.never)
+            ScrollView { list }.scrollIndicators(.never).fadesAtEdges()
         }
     }
 
@@ -63,9 +63,9 @@ struct NotesActionsView: View {
         VStack(alignment: .leading, spacing: 0) {
             search(menu, face: style.font(\.body), caret: style.color(\.accent))
                 .padding(.horizontal, 12).frame(height: 38, alignment: .leading)
-            InstrumentRule()
+            EdgeRule()
             fitted {
-                rows(menu, rule: { InstrumentRule().padding(.horizontal, 6).padding(.vertical, 4) }) { action, on in
+                rows(menu, rule: { EdgeRule().padding(.horizontal, 6).padding(.vertical, 4) }) { action, on in
                     let ink: KeyPath<StyleColors, Paint> = action.danger ? \.problem : \.text
                     HStack(spacing: 10) {
                         Image(systemName: action.symbol).font(style.font(\.icon)).frame(width: 18)

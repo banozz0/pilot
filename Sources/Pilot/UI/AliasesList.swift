@@ -249,7 +249,7 @@ private struct AliasEditor: View {
                     .accessibilityLabel("\(isNew ? "Add" : "Save") \(draft.title)’s alias")
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            ink.line.frame(height: 1)
+            EdgeRule()
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {

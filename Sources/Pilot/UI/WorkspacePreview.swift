@@ -381,7 +381,7 @@ struct AppPicker: View {
                     .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
             }
             .padding(.horizontal, 10).frame(height: Self.field - 1)
-            ink.line.frame(height: 1)
+            EdgeRule()
             if rows.isEmpty {
                 Text("No app called “\(query)”").font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 52)
@@ -401,8 +401,9 @@ struct AppPicker: View {
                         .padding(.horizontal, 5).padding(.top, 4).padding(.bottom, 6)
                     }
                     .scrollIndicators(.never)
+                    .fadesAtEdges(.top)
                     .frame(height: height - Self.field)
-                    .onChange(of: highlighted) { scroll.scrollTo(highlighted) }
+                    .onChange(of: highlighted) { _, new in Cut.near(scroll, to: new, in: rows.indices) }
                 }
             }
         }

@@ -258,7 +258,7 @@ struct PillDropFace: View {
         let inset = Self.shoulder
         let content = VStack(alignment: .leading, spacing: 0) {
             tabs.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
-            InstrumentRule().padding(.horizontal, 14)
+            EdgeRule().padding(.horizontal, 14)
             page.padding(16).frame(maxWidth: .infinity, minHeight: 180, alignment: .topLeading)
             hints.padding(.horizontal, 16).padding(.bottom, 12)
         }

@@ -117,7 +117,7 @@ struct WorkspaceEditorPanel: View {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 header
-                ink.line.frame(height: 1)
+                EdgeRule()
                 pageMiddle
             }
             .background(ink.surface, in: shape)

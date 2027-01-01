@@ -17,7 +17,7 @@ struct OtherAppsList: View {
         KitPopover(width: 420, inset: 0) {
             OtherAppsFilter(model: model, placeholder: "Search menu bar apps")
                 .padding(.horizontal, 8).padding(.vertical, 4)
-            Divider().overlay(style.color(\.line))
+            EdgeRule()
             if sections.isEmpty {
                 Text(model.emptyText)
                     .font(style.font(\.caption)).foregroundStyle(style.color(\.text3))
@@ -47,10 +47,11 @@ struct OtherAppsList: View {
                     }
                     .frame(maxHeight: min(460, max((room ?? 600) - 140, 160)))
                     .scrollIndicators(.never)
-                    .scrollsToSelection(pointing) { _, new in if let new { proxy.scrollTo(new) } }
+                    .fadesAtEdges()
+                    .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: 0..<sections.reduce(0) { $0 + $1.apps.count }) }
                 }
             }
-            Divider().overlay(style.color(\.line))
+            EdgeRule()
             OtherAppsFooter(model: model, picked: picked).padding(.horizontal, 14).padding(.vertical, 8)
         }
     }

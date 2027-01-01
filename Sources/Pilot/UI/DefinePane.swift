@@ -115,7 +115,8 @@ struct DefineRows: View {
                 }
                 .padding(.vertical, 12).padding(.horizontal, 6)
             }
-            .onChange(of: nav.selection) { _, new in proxy.scrollTo(new) }
+            .fadesAtEdges()
+            .onChange(of: nav.selection) { _, new in Cut.near(proxy, to: new, in: rows.indices) }
         }
     }
 
@@ -180,7 +181,7 @@ struct DefineEntry: View {
                             head(entry, say: true)
                             if let picked, picked.home == .define, picked.section != Define.meanings {
                                 pickedBlock(picked).padding(.top, 12)
-                                InstrumentRule().padding(.vertical, 12)
+                                EdgeRule().padding(.vertical, 12)
                             }
                             article(entry, lit: lit)
                         } else if let guess {
@@ -198,6 +199,7 @@ struct DefineEntry: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).padding(.vertical, 14)
                 }
+                .fadesAtEdges()
                 .onChange(of: model.nav.selection, initial: true) {
                     proxy.scrollTo(lit.map { AnyHashable($0) } ?? AnyHashable(Self.top), anchor: lit == nil ? .top : .center)
                 }

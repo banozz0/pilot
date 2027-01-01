@@ -34,6 +34,8 @@ enum ClassicMenu {
 
     /// The root's row face: 16 pt, a step over a list's.
     static let rootRow: Double = 16
+    /// How far under its middle a heading stands, nearer the rows it names.
+    static let headingDrop: CGFloat = 3
 }
 
 // MARK: - Kinds
@@ -86,7 +88,8 @@ struct ClassicRoot: View {
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.never)
-            .scrollsToSelection(pointing) { _, _ in if let id = nav.selected?.id { proxy.scrollTo(id) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, to: $0, in: nav.rows.lazy.map(\.id)) }
         }
         .allowsHitTesting(nav.actions == nil)
     }
@@ -122,19 +125,20 @@ private struct ClassicRootRow: View {
     }
 }
 
-/// A heading as a rule with its name in it, `── windows ─────────`: lowercase, in the quiet colour, a terminal's way of
-/// dividing a list (Classic Shell, Q139).
+/// A heading: its name in lowercase, in the quiet colour (Classic Shell, Q139). With Increase contrast on a rule runs
+/// through it, `── windows ─────────` (BarEdge).
 private struct ClassicHeading: View {
     @Environment(\.style) private var style
     let title: String
 
     var body: some View {
         HStack(spacing: 8) {
-            Rectangle().fill(style.color(\.line2)).frame(width: 12, height: 1)
+            if BarEdge.lined { Rectangle().fill(style.color(\.line2)).frame(width: 12, height: 1) }
             Text(title.lowercased()).styleText(\.caption).foregroundStyle(style.color(\.text3)).lineLimit(1).fixedSize()
-            Rectangle().fill(style.color(\.line)).frame(height: 1)
+            if BarEdge.lined { Rectangle().fill(style.color(\.line)).frame(height: 1) } else { Spacer(minLength: 0) }
         }
         .padding(.horizontal, 20)
+        .offset(y: BarEdge.lined ? 0 : ClassicMenu.headingDrop)
         .frame(maxWidth: .infinity, minHeight: MenuPanelSize.classicRootHeading, maxHeight: MenuPanelSize.classicRootHeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)

@@ -207,7 +207,7 @@ struct RingsPage: View {
                 if !ring.menu { more(ring) }
             }
             .padding(.horizontal, 14).frame(height: 46)
-            Rectangle().fill(ink.line).frame(height: 1)
+            EdgeRule()
             RingView(model: model)
                 .scaleEffect(scale)
                 .frame(width: side, height: side)
@@ -218,7 +218,7 @@ struct RingsPage: View {
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
             AnyView(wedges(ring, faces: model.faces, narrow: narrow))
-            Rectangle().fill(ink.line).frame(height: 1)
+            EdgeRule()
             (ring.files != nil ? AnyView(fileOpens) : AnyView(opens(ring, narrow: narrow))).padding(.horizontal, 14).frame(height: 46)
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised.opacity(0.5)))
@@ -230,7 +230,7 @@ struct RingsPage: View {
     /// key goes under its name where a name would be cut off beside it.
     private func wedges(_ ring: Ring, faces: [RingFace?], narrow: Bool) -> some View {
         VStack(spacing: 0) {
-            Rectangle().fill(ink.line).frame(height: 1)
+            EdgeRule()
             ViewThatFits(in: .horizontal) {
                 AnyView(wedgeGrid(ring, faces, narrow: narrow, under: false))
                 AnyView(wedgeGrid(ring, faces, narrow: narrow, under: true))
@@ -442,7 +442,7 @@ struct RingsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             if !editable(ring) {
                 Text(ring.menu ? "Pilot ring" : "From the menu").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
-                Rectangle().fill(ink.line).frame(height: 1)
+                EdgeRule()
                 Text("This ring follows the Hyper+Space menu. Each branch of the menu is a group, and its ring is filled when you open it. "
                      + "Anything that needs typing is left out. You can hide or reorder branches in Launcher › Your menu. Click a group again to look inside.")
                     .font(ink.ui(12.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true).padding(14)
@@ -456,15 +456,15 @@ struct RingsPage: View {
                         .font(ink.ui(14, .semibold)).foregroundStyle(ink.text).lineLimit(1)
                 }
                 .padding(.horizontal, 14).frame(height: 46)
-                Rectangle().fill(ink.line).frame(height: 1)
+                EdgeRule()
                 AnyView(wedge(ring, full, slice)).padding(14)
             } else {
                 Text("Wedge").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
-                Rectangle().fill(ink.line).frame(height: 1)
+                EdgeRule()
                 Text("Click a wedge on the ring to pick what it runs. To open a group, click it again.")
                     .font(ink.ui(12.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true).padding(14)
             }
-            Rectangle().fill(ink.line).frame(height: 1)
+            EdgeRule()
             AnyView(behaviour(rings)).padding(14)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

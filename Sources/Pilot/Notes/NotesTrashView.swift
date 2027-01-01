@@ -23,7 +23,7 @@ struct NotesTrashView: View {
                 }
             }
             .padding(.horizontal, 10).frame(height: docked ? 40 : 46)
-            .overlay(alignment: .bottom) { NotesRule() }
+            .overlay(alignment: .bottom) { EdgeRule() }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     Text(NoteTrash.rule).styleText(\.caption).foregroundStyle(style.color(\.text3))
@@ -37,6 +37,7 @@ struct NotesTrashView: View {
                 .padding(.horizontal, 6).padding(.bottom, 10)
             }
             .scrollIndicators(.never)
+            .fadesAtEdges()
             foot
         }
     }
@@ -60,7 +61,7 @@ struct NotesTrashView: View {
             }
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 36)
-        .overlay(alignment: .top) { NotesRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 }
 

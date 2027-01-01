@@ -104,7 +104,7 @@ private struct FilePreviewView: View {
                     .buttonStyle(.plain).help("Close")
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
-            Rectangle().fill(style.color(\.line)).frame(height: 1)
+            EdgeRule()
             contents.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -114,6 +114,7 @@ private struct FilePreviewView: View {
             Text(text).styleText(\.mono).foregroundStyle(style.color(\.text)).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .topLeading).padding(18)
         }
+        .fadesAtEdges(.top)
     }
 
     @ViewBuilder private var contents: some View {

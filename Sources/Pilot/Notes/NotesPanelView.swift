@@ -129,7 +129,7 @@ struct NotesHead: View {
         }
         .padding(.horizontal, 8).frame(height: 34)
         .background { if drags { WindowDragArea() } }
-        .overlay(alignment: .bottom) { NotesRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// "Today › Ship the notes panel"; Scratch's section is its own, so it is named once.
@@ -292,7 +292,7 @@ struct NotesList: View {
         }
         .frame(maxHeight: .infinity)
         .background(style.color(docked ? \.sidebar : \.panel))
-        .overlay(alignment: .trailing) { NotesRule(vertical: true, strong: !docked) }
+        .overlay(alignment: .trailing) { InstrumentRule(vertical: true, role: docked ? \.line : \.line2) }
     }
 
     private var list: some View {
@@ -307,14 +307,15 @@ struct NotesList: View {
                     .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 10)
                 }
                 .scrollIndicators(.never)
-                .onChange(of: model.selection) { _, id in
-                    if let id { proxy.scrollTo(id) }
+                .fadesAtEdges()
+                // The drawer comes in on the open note too, wherever it is in the list.
+                .onChange(of: model.selection, initial: true) { _, id in
+                    let ids = model.rows.map(\.id)
+                    Cut.near(proxy, to: ids.firstIndex { $0 == id }, in: ids)
                 }
-                // The drawer comes in on the open note, wherever it is in the list.
-                .onAppear { if let id = model.selection { proxy.scrollTo(id) } }
             }
             if folder != nil {
-                trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { NotesRule() }
+                trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { EdgeRule() }
             } else { foot }
         }
         // The field takes the keyboard with the list: once the update that turns it on is drawn, and as the drawer comes in.
@@ -397,7 +398,7 @@ struct NotesList: View {
             trashKey
         }
         .padding(.leading, 12).padding(.trailing, 6).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .overlay(alignment: .top) { NotesRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 }
 
@@ -553,17 +554,6 @@ struct NotesEyebrow: View {
 
     var body: some View {
         InstrumentEyebrow(text: text)
-    }
-}
-
-/// A hairline in Instrument; `strong` the drawer's edge over the note.
-struct NotesRule: View {
-    @Environment(\.style) private var style
-    var vertical = false
-    var strong = false
-
-    var body: some View {
-        InstrumentRule(vertical: vertical, role: strong ? \.line2 : \.line)
     }
 }
 

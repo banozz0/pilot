@@ -761,7 +761,7 @@ struct DrawnParts {
         return Piece(size: size) { sheet, at in
             card(sheet, CGRect(origin: at, size: size), depth: style.depth.card, fill: colors.panel, radius: style.radii.card, hole: hole)
             line.put(sheet, CGPoint(x: at.x + Self.side, y: at.y))
-            sheet.rule(at.x, at.y + head, size.width)
+            sheet.edge(at.x, at.y + head, size.width)
             inside(sheet)
         }
     }
@@ -780,7 +780,7 @@ struct DrawnParts {
         return Piece(size: CGSize(width: width, height: top + header + 1 + inner)) { sheet, at in
             card(sheet, CGRect(x: at.x, y: at.y + top, width: width, height: header + 1 + inner), depth: style.depth.card, fill: colors.panel, radius: style.radii.card)
             head.put(sheet, CGPoint(x: at.x + 18, y: at.y + top + (header - head.size.height) / 2))
-            sheet.rule(at.x, at.y + top + header, width)
+            sheet.edge(at.x, at.y + top + header, width)
             var y = at.y + top + header + 1 + InstrumentKitPage.blockPadding
             if let noted { noted.put(sheet, CGPoint(x: at.x + side, y: y)); y += noted.size.height + 10 }
             for (i, row) in rows.enumerated() {
@@ -800,10 +800,10 @@ struct DrawnParts {
         return .ends(start, end, width: width)
     }
 
-    /// One under the other, `width` wide, a rule between.
-    func ruled(_ pieces: [Piece], width: CGFloat) -> Piece {
-        let rule = Piece(size: CGSize(width: width, height: 1)) { $0.rule($1.x, $1.y, width) }
-        return .column([.space(width)] + pieces.enumerated().flatMap { $0 > 0 ? [rule, $1] : [$1] })
+    /// A card's parts one under the other, `width` wide, an edge between: their own room parts them.
+    func parted(_ pieces: [Piece], width: CGFloat) -> Piece {
+        let edge = Piece(size: CGSize(width: width, height: 1)) { $0.edge($1.x, $1.y, width) }
+        return .column([.space(width)] + pieces.enumerated().flatMap { $0 > 0 ? [edge, $1] : [$1] })
     }
 
     /// A page's bar: what leads it and what stands at its right end, 52 pt high (InstrumentPageBar).

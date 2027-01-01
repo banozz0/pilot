@@ -178,9 +178,8 @@ final class DrawnTabBar: DrawnView {
         }
         let strip = Piece.row(faces, gap: PanelTabStrip.spacing)
         return Piece(size: CGSize(width: width, height: PanelTabBar.height)) { sheet, at in
-            sheet.fill(CGRect(origin: at, size: CGSize(width: width, height: PanelTabBar.height)), 0, colors.sidebar)
             strip.put(sheet, CGPoint(x: at.x + PanelTabBar.lights + (PanelTabBar.room(width) - strip.size.width) / 2, y: at.y + (PanelTabBar.height - strip.size.height) / 2))
-            sheet.rule(at.x, at.y + PanelTabBar.height - 1, width)
+            sheet.edge(at.x, at.y + PanelTabBar.height - 1, width)
         }
     }
 
@@ -253,6 +252,8 @@ class DrawnPageView: DrawnView {
     /// What scrolls.
     let page = Flipped()
     private let top = DrawnPanel("Page", movesWindow: true)
+    /// What scrolls fades out under the bar.
+    private let fade = ScrollFade()
     private var standing: [(place: AppSection, view: NSView)] = []
     private let listed = DrawnReads()
     /// The first frame is on its way to the screen: the blocks come after it, unless a link lands on one.
@@ -271,7 +272,7 @@ class DrawnPageView: DrawnView {
         addSubview(scroll)
         if hasBar { add(top) }
         scroll.contentView.postsBoundsChangedNotifications = true
-        watch(.default, NSView.boundsDidChangeNotification, scroll.contentView) { [weak self] in self?.scrolled(); self?.furnish() }
+        watch(.default, NSView.boundsDidChangeNotification, scroll.contentView) { [weak self] in self?.scrolled(); self?.fadeTop(); self?.furnish() }
         watch(.default, NSScroller.preferredScrollerStyleDidChangeNotification) { [weak self] in self?.redoAll() }
     }
 
@@ -311,14 +312,14 @@ class DrawnPageView: DrawnView {
 
     /// The page's column, centred: where it starts, and how wide it is.
     var middle: (x: CGFloat, width: CGFloat) {
-        let room = width - track, wide = min(room - InstrumentBindsPage.side(width, style) * 2, HomeGrid.most)
+        let room = width - track, wide = min(room - style.density.page * 2, HomeGrid.most)
         return (((room - wide) / 2).rounded(), wide)
     }
 
     override final func compose() {
         if hasBar { write(top) {
             let bar = self.bar(), width = width
-            return Piece(size: CGSize(width: width, height: bar.size.height + 1)) { bar.put($0, $1); $0.rule($1.x, $1.y + bar.size.height, width) }
+            return Piece(size: CGSize(width: width, height: bar.size.height + 1)) { bar.put($0, $1); $0.edge($1.x, $1.y + bar.size.height, width) }
         } }
         writeParts()
         if framed || landing != nil { writeBlocks(); return PageSwitchTiming.drew(part) }
@@ -348,6 +349,8 @@ class DrawnPageView: DrawnView {
         for block in standing where block.view.superview == nil { page.addSubview(block.view, positioned: .below, relativeTo: nil) }
     }
 
+    private func fadeTop() { fade.follow(scroll) }
+
     override final func place() {
         let kept = landed.flatMap { $0.y == scroll.contentView.bounds.minY ? $0.place : nil }
         landed = nil
@@ -355,6 +358,7 @@ class DrawnPageView: DrawnView {
         put(scroll, CGRect(x: 0, y: top.frame.maxY, width: width, height: max(0, bounds.height - top.frame.maxY)))
         put(page, CGRect(x: 0, y: 0, width: width - track, height: max(stand(), scroll.frame.height)))
         scrolled()
+        fadeTop()
         let asked = landing?.place == nil ? nil : landing
         guard let place = asked?.place ?? kept else { return }
         if let at = standing.first(where: { $0.place == place })?.view.frame ?? frame(of: place) {

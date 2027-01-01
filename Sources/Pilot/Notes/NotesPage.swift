@@ -246,7 +246,7 @@ struct NotesFolderLine: View {
             .frame(height: 20)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .overlay(alignment: .top) { NotesRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {

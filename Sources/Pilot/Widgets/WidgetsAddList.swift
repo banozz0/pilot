@@ -62,9 +62,7 @@ struct WidgetsAddList: View {
                 }
                 .padding(.vertical, 6)
             case .loaded:
-                LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0) {
-                    ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) }
-                }
+                rows { ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) } }
                 if offered.isEmpty {
                     Text("You have every widget in the catalogue.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.vertical, 6)
                 }
@@ -75,7 +73,7 @@ struct WidgetsAddList: View {
     }
 
     private func catalogueRow(_ entry: ExtensionCatalogue.WidgetEntry, update: Bool) -> some View {
-        BlockRow {
+        BlockRow(first: true) {
             HStack(spacing: 12) {
                 EmojiTile(emoji: entry.icon ?? "▦", size: 28)
                 VStack(alignment: .leading, spacing: 2) {
@@ -95,7 +93,7 @@ struct WidgetsAddList: View {
                     .help(update ? "Updates \(entry.title) to \(entry.version). It is locked until you trust it again" : "Installs \(entry.title) \(entry.version), puts it on the desktop and opens its settings. It is locked until you trust it")
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 2).overlay(alignment: .top) { InstrumentRule() }
     }
 
     /// A group's quiet label, then its rows, built as they scroll in (page-switch-3: the list was 47 of a first visit's
@@ -104,17 +102,22 @@ struct WidgetsAddList: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(ink.ui(12, .semibold)).foregroundStyle(ink.text2).padding(.top, 14).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0) {
-                ForEach(widgets, id: \.id) { row($0) }
-            }
+            rows { ForEach(widgets, id: \.id) { row($0) } }
         }
+    }
+
+    /// A heading's rows in the columns that fit. Each draws a line along its very top, and a column's first stands right
+    /// under the heading, so that line is cut off. Sideways a focused button keeps room for its ring.
+    private func rows(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 6).padding(.top, BarEdge.lined ? 0 : -1).clipped().padding(.horizontal, -6)
     }
 
     private func row(_ widget: Widget) -> some View {
         let ready = ReadyWidgets.isReady(widget.id)
         let trust = model.trust[widget.id]
         let placed = model.placed(widget.id)
-        return BlockRow {
+        return BlockRow(first: true) {
             // The preview and its words as one part, so a row short of room keeps them together.
             HStack(spacing: 12) {
                 thumbnail(widget)
@@ -156,7 +159,7 @@ struct WidgetsAddList: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("More for \(widget.title)")
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 2).overlay(alignment: .top) { InstrumentRule() }
     }
 
     /// The widget as it will look, small; its icon on the theme's wallpaper colours until the previews load.

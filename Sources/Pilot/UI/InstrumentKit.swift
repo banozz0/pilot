@@ -31,7 +31,7 @@ struct InstrumentPanel<Trailing: View, Content: View>: View {
                 .padding(.horizontal, 18).padding(.vertical, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            InstrumentRule()
+            EdgeRule()
             content
         }
         .frame(maxWidth: .infinity, maxHeight: stretch ? .infinity : nil, alignment: .topLeading)
@@ -594,7 +594,7 @@ struct InstrumentFoot<Place: View>: View {
             .styleText(\.caption).lineLimit(1).padding(.vertical, 11)
         }
         .padding(.leading, 18).padding(.trailing, 12).frame(minHeight: style.points(42))
-        .overlay(alignment: .top) { InstrumentRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 
     private func hintLine(_ hints: [KeyHint], gap: CGFloat) -> some View {
