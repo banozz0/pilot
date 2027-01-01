@@ -107,6 +107,15 @@ import Testing
         #expect(throws: (any Error).self) { try SetupFile.read(wrong) }
     }
 
+    /// A login in an AI server's address stays behind; the address itself goes, to say that it is missing.
+    @Test func anAddressGoesWithoutItsLogin() throws {
+        #expect(SetupStore.withoutLogin("https://anna:canary@ai.example:8443/v1?canary=1#canary") == "https://ai.example:8443/v1")
+        #expect(SetupStore.withoutLogin("canary") == nil)
+        let anna = MadeUpMac("anna", filled: false)
+        anna.settings.held["ai.baseURL.one"] = "http://canary@localhost:11434"
+        #expect(try anna.store.outgoing(SetupFacts(pilot: "1.2")).values[.setting("ai.baseURL.one")]?.setting() as? String == "http://localhost:11434")
+    }
+
     /// An AI's address would get the key typed on this Mac, so a file never changes it.
     @Test func anAIAddressIsNeverTaken() throws {
         let bert = MadeUpMac("bert", filled: false)

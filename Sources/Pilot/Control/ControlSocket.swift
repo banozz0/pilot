@@ -29,6 +29,11 @@ final class ControlSocket {
         if socket.start() { live = socket }
     }
 
+    /// A verb run by Pilot itself, as one of its pages' presses.
+    static func own(_ verb: String, _ args: [String]) async -> ControlAnswer {
+        await (live?.verbs ?? registered()).answer(ControlRequest(verb: verb, args: args), peer: ControlPeer(pid: getpid(), uid: getuid(), trusted: true))
+    }
+
     /// Every verb family the app answers: a family adds its own `verbs.register…()` line here, as modules do in
     /// Engine.registerActions. Registering reads no live state, so the tests build it too; the sandbox host hands in its own
     /// `status` reads.
@@ -70,6 +75,7 @@ final class ControlSocket {
         verbs.registerLight()
         verbs.registerLayout()
         verbs.registerUninstall()
+        YourSetup.registerVerb(verbs)
         verbs.registerDMG()
         verbs.registerWatch()
         verbs.registerRecordKey()

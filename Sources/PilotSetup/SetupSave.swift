@@ -46,6 +46,7 @@ extension SetupStore {
         case .setting(let key):
             switch marks.mark(setting: key) {
             case .goes(let kind):
+                if marks.asks(key) { return try (held.setting() as? String).flatMap(Self.withoutLogin).map { ((try .setting($0), false), kind) } }
                 let value = try held.setting(), next = try SetupValue.setting(SetupHome.map(value) { SetupHome.shorten($0, home) })
                 return ((next.identity == held.identity ? held : next, next.identity != held.identity), kind)
             case .after(let kind):
@@ -68,6 +69,13 @@ extension SetupStore {
             let short = SetupHome.json(placed) { SetupHome.shorten($0, home) }
             return ((.bytes(short ?? placed), short != nil), kind)
         }
+    }
+
+    /// A server's address alone: a login or a key can stand in the rest of it.
+    static func withoutLogin(_ address: String) -> String? {
+        guard var parts = URLComponents(string: address), parts.host != nil else { return nil }
+        (parts.user, parts.password, parts.query, parts.fragment) = (nil, nil, nil, nil)
+        return parts.string
     }
 
     /// `Extensions/<id>/…` or `Widgets/<id>/…`.

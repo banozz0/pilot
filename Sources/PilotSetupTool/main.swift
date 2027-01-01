@@ -52,7 +52,15 @@ func store(_ places: Places) throws -> SetupStore {
     })
 }
 
+/// One change at a time: two Pilots that start together never take the same steps. Held until this program ends.
+func lock(_ setups: URL) throws {
+    try FileManager.default.createDirectory(at: setups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let file = open(setups.appending(path: ".lock").path(percentEncoded: false), O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    guard file >= 0, flock(file, LOCK_EX) == 0 else { throw SetupError("Setups could not be locked.") }
+}
+
 func answer(_ request: Request) throws -> Answer {
+    if ["open", "back", "on", "run", "forget", "settle"].contains(request.verb) { try lock(URL(filePath: request.places.support).appending(path: "Setups")) }
     let store = try store(request.places), apply = SetupApply(store, hasApp: hasApp), kinds = request.kinds ?? Set(SetupKind.allCases)
     var answer = Answer()
     func need(_ text: String?) throws -> String { if let text { return text } else { throw SetupError("The request names nothing.") } }
@@ -81,6 +89,7 @@ func answer(_ request: Request) throws -> Answer {
     case "settle": try store.settle()
     case "list":
         answer.kept = store.keptCopies()
+        answer.result = apply.result()
         answer.off = try store.waitingOff()
     default: throw SetupError("pilot-setup knows no \(request.verb)")
     }
