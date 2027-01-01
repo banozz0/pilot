@@ -141,7 +141,10 @@ public final class MemoryLog: Sendable {
             if phase == .settled || phase == .moved || phase == .hourly {
                 var heap = malloc_statistics_t()
                 malloc_zone_statistics(nil, &heap)
-                line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) + Self.kinds()
+                // Decoded pictures macOS keeps and may take back at any moment: in the heap and the kinds, never in the footprint.
+                let spare = Diagnostics.taskMemory(TASK_VM_INFO_PURGEABLE)?.purgeable_volatile_pmap ?? 0
+                line += String(format: " heap=%.1f heapHeld=%.1f spare=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated),
+                               Self.mb(spare)) + Self.kinds()
             }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")

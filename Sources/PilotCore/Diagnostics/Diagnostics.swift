@@ -293,12 +293,13 @@ public final class Diagnostics: Sendable {
     /// This process's footprint in MB, as Activity Monitor's Memory column counts it; nil when the kernel does not say.
     public static func footprintMB() -> Double? { taskMemory().map { Double($0.phys_footprint) / 1_048_576 } }
 
-    /// What the kernel counts of this process's memory; nil when it does not say.
-    static func taskMemory() -> task_vm_info_data_t? {
+    /// What the kernel counts of this process's memory; nil when it does not say. `TASK_VM_INFO_PURGEABLE` also walks the
+    /// purgeable pages, which the plain flavour leaves at zero.
+    static func taskMemory(_ flavour: Int32 = TASK_VM_INFO) -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(flavour), $0, &count) }
         }
         return result == KERN_SUCCESS ? info : nil
     }
