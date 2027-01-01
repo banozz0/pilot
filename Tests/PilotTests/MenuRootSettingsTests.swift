@@ -60,5 +60,35 @@ extension SharedLook {
                 #expect(spots.contains { $0.label == "Add Clean" } && !spots.contains { $0.id == "row clean" })
             }
         }
+
+        @Test("A held Delete takes off one row, and the last one stays")
+        func deletes() throws {
+            let settings = MenuRootSettings(defaults: MenuRootSettingsTests.defaults()), look = Look.shared
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), settings: settings,
+                                         style: StyleTokens.of(look.style, theme: look.theme))
+            view.frame = CGRect(x: 0, y: 0, width: 1650, height: 1100)
+            view.layoutSubtreeIfNeeded()
+            func delete(held: Bool) throws {
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                             characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: held, keyCode: 51)
+                _ = view.take(try #require(event))
+            }
+            let first = try #require(settings.root.shownRows().first), count = settings.root.shownRows().count
+            let spots = view.panels.map(\.sheet).flatMap(\.spots), row = try #require(spots.first { $0.id == "row \(first.id)" })
+            row.act()
+            try delete(held: false)
+            for _ in 0..<5 { try delete(held: true) }
+            #expect(settings.root.shownRows().count == count - 1)
+            for _ in 0..<count * 2 { try delete(held: false) }
+            #expect(settings.root.shownRows().count == 1)
+        }
+
+        @Test("A saved fallback that is gone stays; one never saved is refused")
+        func goneFallback() throws {
+            let known = MenuFallbacks.builtIn[0].id
+            let kept = try SettingsSchema.fallbacks("quicklink:gone,\(known)", saved: ["quicklink:gone"])
+            #expect(kept == ["quicklink:gone", known])
+            #expect(throws: ControlError.self) { try SettingsSchema.fallbacks("quicklink:gone", saved: []) }
+        }
     }
 }

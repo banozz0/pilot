@@ -66,7 +66,7 @@ extension SettingsSchema {
             // Your fallbacks (spec launcher-best T4): ids in order, as Launcher › Your menu lists them; default is Pilot's own.
             .text("menu.fallbacks", "What a search that finds nothing offers, in order: \(MenuFallbacks.builtIn.map(\.id).joined(separator: ", ")), quicklinks.<keyword>, a script's id; default is Pilot's own",
                   page: "menu", standard: "default", read: { settings.fallbacks?.joined(separator: ",") ?? "default" },
-                  write: { typed throws(ControlError) in settings.fallbacks = try Self.fallbacks(typed) }),
+                  write: { typed throws(ControlError) in settings.fallbacks = try Self.fallbacks(typed, saved: settings.fallbacks ?? []) }),
             // The browsers (spec launcher-best T9, Q328), on Launcher › More rows: both off until switched on (ADR 0020).
             .bool("menu.bookmarks", "Hyper+Space's root lists Bookmarks, your browsers' bookmarks by browser, and its search finds them (read with Full Disk Access)", page: "menu", standard: false,
                   read: { BrowserSettings.shared.bookmarks }, write: { BrowserSettings.shared.bookmarks = $0 }),
@@ -82,12 +82,12 @@ extension SettingsSchema {
     }
 
     /// Typed fallbacks as kept: known ids in the order typed, once each; nil (Pilot's own) for default, none or nothing.
-    @MainActor static func fallbacks(_ typed: String) throws(ControlError) -> [String]? {
+    @MainActor static func fallbacks(_ typed: String, saved: [String]) throws(ControlError) -> [String]? {
         let picked = words(typed, lowercased: false)
         guard !picked.isEmpty, typed.trimmingCharacters(in: .whitespaces).lowercased() != "default" else { return nil }
         let options = MenuRootSettings.fallbackOptions().map(\.id)
         // One saved before stays while its quicklink or script is gone, or the whole list would be refused for it.
-        let known = options + (MenuRootSettings.shared.fallbacks ?? [])
+        let known = options + saved
         var kept: [String] = []
         for word in picked {
             // A script's id keeps its case as found; a word matches it in any case.
