@@ -115,7 +115,7 @@ struct SetupPage: View {
                 switch popup {
                 case .sound: SoundPopup(sound: sound, settings: settings)
                 case .displays: DisplaysPopup(displays: displays, settings: brightness == nil ? nil : settings)
-                case .times: SettingsPopup(title: "Keep awake times", detail: "Keep awake offers these lengths here and in the menu bar.",
+                case .times: SettingsPopup(title: "Keep awake times", detail: "Keep awake shows these times here and in the menu bar.",
                                            size: CGSize(width: 480, height: 280)) { KeepAwakeTimesEditor(awake: awake) }
                 }
             }
@@ -272,7 +272,7 @@ struct SetupPage: View {
                 KitSlider(value: Binding(get: { Double(sound.shownLevel(direction)) }, set: { sound.setVolume(Float($0), direction) }),
                           label: "\(direction.rawValue.capitalized) volume", width: 150)
             } else if side.current != nil {
-                Text("Fixed volume").foregroundStyle(ink.muted).help("This device sets its own volume, so macOS gives apps no slider for it.")
+                Text("Fixed volume").foregroundStyle(ink.muted).help("This device sets its own volume, so macOS has no slider for it.")
             }
         }
     }
@@ -291,7 +291,7 @@ struct SetupPage: View {
                 KitSlider(value: Binding(get: { level }, set: { brightness?.set(display.id, $0) }), label: "\(label) brightness", width: 150)
                     .help("Brightness")
             } else {
-                Text(screen == nil ? "Reading brightness…" : screen?.ddcRefused == true ? "This adapter doesn't pass DDC" : "No brightness control")
+                Text(screen == nil ? "Reading brightness…" : screen?.ddcRefused == true ? "This adapter blocks brightness" : "No brightness control")
                     .foregroundStyle(ink.muted)
                     .help(screen == nil ? "" : screen?.ddcRefused == true
                         ? "The adapter between the Mac and this monitor blocks brightness control. Use the monitor's own menu, or another cable or adapter."
@@ -347,7 +347,7 @@ struct SetupPage: View {
             problemLine(SetupBluetooth.deniedLine)
         } else if bluetooth.access == .notAsked {
             BlockRow {
-                Text("The Bluetooth switch shows once Pilot may use Bluetooth: \(AppPlace(.permissions).path) asks.").foregroundStyle(ink.muted)
+                Text("The Bluetooth switch shows up when you let Pilot use Bluetooth in \(AppPlace(.permissions).path).").foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
             }
         }
@@ -362,7 +362,7 @@ struct SetupPage: View {
             Text("Mouse speed")
             Spacer(minLength: 8)
             KitSlider(value: Binding(get: { speed }, set: { pointer.set($0) }), range: PointerSpeed.range, step: PointerSpeed.step, label: "Mouse speed", width: 150)
-                .help("This is macOS's own pointer speed: \(PointerSpeed.label(speed)) of 3.")
+                .help("This is the pointer speed of macOS itself, now \(PointerSpeed.label(speed)) of 3.")
         }
     }
 
@@ -386,7 +386,7 @@ struct SetupPage: View {
                 }
             }
             .menuStyle(.button).buttonStyle(.pilot).menuIndicator(.hidden).fixedSize()
-            .help("macOS lists the layouts that are on. Add a layout… opens Keyboard in System Settings: Text Input, Edit….")
+            .help("You see the layouts that are turned on in macOS. To add one, pick Add a layout…. It opens Keyboard in System Settings, where you press Edit… under Text Input.")
             .accessibilityLabel("Keyboard layout").accessibilityValue(look.currentLayout?.name ?? "none")
         }
     }

@@ -132,16 +132,16 @@ enum HomeGreeting {
         if problems.count > 1 { return "\(problems.count) things need you." }
         if let problem = problems.first {
             switch problem.kind {
-            case .tiler: return "\(problem.title), so nothing tiles."
-            case .accessibility: return "\(problem.title), so Pilot sees no keys."
+            case .tiler: return "\(problem.title), so your windows are not tiled."
+            case .accessibility: return "\(problem.title), so Pilot can't see your keys."
             case .secureInput: return problem.title + (problem.hyperWaits ? ", so Hyper waits." : ".")
             case .error: return problem.title.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + "."
             }
         }
         guard hyperOn else { return HyperToggle.offWords(layerKey: layerKey) }
         // No workspace and nothing that needs you: tiling is switched off (its default, ADR 0020).
-        guard let workspace else { return "\(layerKey) is your Hyper key; tiling is off." }
-        return "\(layerKey) is your Hyper key; \(tiler) is tiling workspace \(workspace)."
+        guard let workspace else { return "\(layerKey) is your Hyper key. Tiling is off." }
+        return "\(layerKey) is your Hyper key. \(tiler) is tiling workspace \(workspace)."
     }
 }
 
@@ -191,5 +191,5 @@ struct HyperToggle: View {
     }
 
     /// What Hyper off leaves the layer key doing, as Home's line and the Pilot block say it.
-    static func offWords(layerKey: String) -> String { "\(layerKey) does what macOS says; plain combos still run." }
+    static func offWords(layerKey: String) -> String { "\(layerKey) is a normal key again. Binds without Hyper still run." }
 }

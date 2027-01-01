@@ -202,7 +202,7 @@ struct RingsPage: View {
                     .textFieldStyle(.plain).font(ink.ui(14.5, .semibold)).foregroundStyle(ink.text)
                     .disabled(ring.menu)   // the Pilot ring follows the menu, its name too
                 Spacer(minLength: 8)
-                Text(current.path.isEmpty ? "Click a wedge to change it, a group again to open it" : "Click the hub to go back up")
+                Text(current.path.isEmpty ? "Click a wedge to change it. Click a group again to open it" : "Click the hub to go back up")
                     .font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
                 if !ring.menu { more(ring) }
             }
@@ -307,7 +307,7 @@ struct RingsPage: View {
                 Button("Use it here") { setHold(ring, moving.hold); self.moving = nil }.buttonStyle(.pilotPrimary)
                 Button("Cancel") { self.moving = nil }.buttonStyle(.pilot).keyboardShortcut(.cancelAction)
             } else if let taken, taken.ring == ring.id {
-                Text("\(taken.key.label) is \(engine.action(taken.by)?.label ?? taken.by)").foregroundStyle(ink.text).lineLimit(1)
+                Text("\(taken.key.label) already runs \(engine.action(taken.by)?.label ?? taken.by)").foregroundStyle(ink.text).lineLimit(1)
                 Button("Use it") { engine.binds.replace(ring.openID, with: taken.key); self.taken = nil }.buttonStyle(.pilotPrimary)
                 Button("Cancel") { self.taken = nil }.buttonStyle(.pilot).keyboardShortcut(.cancelAction)
             } else {
@@ -338,7 +338,7 @@ struct RingsPage: View {
                     rings.fileDragKey == .off ? nil : "\(rings.fileDragKey == .option ? "⌥" : "Hyper") while you drag one"].compactMap(\.self)
         return HStack(spacing: 7) {
             Text("Opens with").foregroundStyle(ink.muted)
-            Text(ways.isEmpty ? "nothing: both are off below" : ways.joined(separator: ", or ")).foregroundStyle(ink.text).lineLimit(1)
+            Text(ways.isEmpty ? "nothing, because both are off below" : ways.joined(separator: ", or ")).foregroundStyle(ink.text).lineLimit(1)
             Spacer(minLength: 0)
         }
         .font(ink.ui(12.5))
@@ -428,8 +428,8 @@ struct RingsPage: View {
             if !editable(ring) {
                 Text(ring.menu ? "Pilot ring" : "From the menu").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
                 Rectangle().fill(ink.line).frame(height: 1)
-                Text("This follows the Hyper+Space menu: each branch is a group whose ring is filled from that branch as it opens, "
-                     + "minus anything that asks for typing. Hide or reorder branches in Launcher › Your menu. Click a group again to look inside.")
+                Text("This ring follows the Hyper+Space menu. Each branch of the menu is a group, and its ring is filled when you open it. "
+                     + "Anything that needs typing is left out. You can hide or reorder branches in Launcher › Your menu. Click a group again to look inside.")
                     .font(ink.ui(12.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true).padding(14)
             } else if let full = current.full {
                 let p = full[full.count - 1]
@@ -504,10 +504,10 @@ struct RingsPage: View {
                     }
                 }
                 if let branch = slice?.branch {
-                    Text("Filled from the menu's \(MenuBranch(id: branch)?.title ?? branch) branch as it opens.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                    Text("Shows what is in the \(MenuBranch(id: branch)?.title ?? branch) branch of the menu when you open it.").font(ink.ui(12)).foregroundStyle(ink.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if slice?.isGroup == true {
-                    Text("Click it again on the ring to open its own ring and set what it holds, groups too.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                    Text("Click it again on the ring to open its own ring. There you pick what goes in it, and that can be more groups.").font(ink.ui(12)).foregroundStyle(ink.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Empty this wedge") { change(ring, path) { $0 = nil } }.buttonStyle(.pilot)
@@ -587,7 +587,7 @@ struct RingsPage: View {
                     Text("Hyper").tag(Rings.DragKey.hyper)
                     Text("Off").tag(Rings.DragKey.off)
                 }
-                Text("Start the drag, then press it. ⌥ held before you click still moves the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                Text("Start dragging, then press the key. If you hold ⌥ before you click, you still move the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -637,7 +637,7 @@ struct RingsPage: View {
     /// What Delete ring's question says goes with it: the wedges, and the key and button holds that open it.
     static func deleteNote(_ ring: Ring, _ store: BindStore) -> String {
         let opens = (store.trigger(for: ring.openID).map { [$0.label] } ?? []) + store.mouseBinds.filter { $0.bind.action == ring.openID }.map(\.trigger.label)
-        return opens.isEmpty ? "Its wedges go with it." : "Its wedges and what opens it go with it: \(opens.joined(separator: ", "))."
+        return opens.isEmpty ? "This deletes its wedges too." : "This deletes its wedges too, and what opens it: \(opens.joined(separator: ", "))."
     }
 
     /// Its key and each button's hold that opened it go with it (Engine.deleteRing).
@@ -668,7 +668,7 @@ struct HoldAfterRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hold after").font(ink.ui(12.5)).foregroundStyle(ink.text)
-                Text("A quicker press is the button's click").font(ink.ui(11.5)).foregroundStyle(ink.muted)
+                Text("A shorter press is a normal click").font(ink.ui(11.5)).foregroundStyle(ink.muted)
             }
             Spacer(minLength: 8)
             Text("\(store.rings.holdAfter) ms").font(ink.mono(12)).foregroundStyle(ink.text).monospacedDigit()

@@ -529,18 +529,18 @@ final class DockPageView: DrawnPageView {
         let kit = kit, colors = colors, state = state, settings = state.settings, set = state.set, id = set?.id, name = set?.name ?? DockSet.all
         let everywhere = settings.active == id
         var chips = [kit.text("Shows on", \.body, colors.text2).boxed(height: 26),
-                     kit.chip("All workspaces", on: everywhere, tip: everywhere ? "\(name) shows on every workspace no other dock has" : "Show \(name) on every workspace no other dock has") {
+                     kit.chip("All workspaces", on: everywhere, tip: everywhere ? "\(name) shows on every workspace that has no other dock" : "Show \(name) on every workspace that has no other dock") {
                          _ = state.docks { $0.active = everywhere ? nil : id }
                      }]
         var notes: [String] = []
-        if !engine.settings.tiling { notes.append("Workspaces need Tiling on (Windows › Tiling)") }
+        if !engine.settings.tiling { notes.append("Turn on Tiling in Windows › Tiling to use workspaces") }
         if !everywhere {
             for workspace in engine.workspaceList.names {
                 let title = engine.presets.contents.title(for: workspace)
                 // The numbers the dock on all workspaces keeps are free.
                 let owner = settings.tied(workspace).flatMap { $0.id == settings.active ? nil : $0 }, on = owner.map { $0.id == id } ?? false
                 let taken = on ? nil : owner.map { settings.showing($0.id).shownName }
-                let face = kit.chip(workspace, on: on, tip: on ? "\(name) shows on \(title)" : taken.map { "\($0) has \(title). Click to move it to \(name)." } ?? "Show \(name) on \(title)") {
+                let face = kit.chip(workspace, on: on, tip: on ? "\(name) shows on \(title)" : taken.map { "\($0) shows on \(title) now. Click to show \(name) there instead." } ?? "Show \(name) on \(title)") {
                     _ = state.docks { $0.byWorkspace[workspace] = on ? nil : DockSet.key(id) }
                 }
                 chips.append(Piece(size: face.size) { sheet, at in
@@ -548,13 +548,13 @@ final class DockPageView: DrawnPageView {
                     // The chip says its number alone.
                     sheet.spots[sheet.spots.count - 1].label = taken.map { "\(title), on \($0) now" } ?? title
                 })
-                if let taken { notes.append("\(workspace) has \(taken)") }
+                if let taken { notes.append("\(workspace) shows \(taken)") }
             }
         }
-        if set != nil, set?.widgets == nil { notes.append("\(name) shows All's widgets until you change one") }
+        if set != nil, set?.widgets == nil { notes.append("\(name) has the same widgets as All until you change one") }
         var end = Piece.space(0)
         if let set, set.widgets != nil {
-            end = kit.button("Use All's widgets", tip: "Put All's widgets back in \(name)") { _ = state.docks { $0.on(set.id) { $0.shareWidgets() } } }
+            end = kit.button("Use All's widgets", tip: "Give \(name) the same widgets as All again") { _ = state.docks { $0.on(set.id) { $0.shareWidgets() } } }
         }
         let row = Piece.ends(.flow(chips, width: width - end.size.width - 12, gap: 6, line: 6), end, width: width)
         return notes.isEmpty ? row : .column([row, kit.text(notes.joined(separator: " · "), \.caption, colors.text3, width: width)], gap: 8)

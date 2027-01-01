@@ -61,7 +61,7 @@ struct WallpaperThemeSheet: View {
                 }
                 Button("Add wallpapers…", action: addPictures)
             } header: { Text("Wallpapers") } footer: {
-                Text("Apply puts them on your screens. The colours stay the first picture's.").foregroundStyle(Theme.muted)
+                Text("When you apply the theme, these go on your screens. The colours still come from the first picture.").foregroundStyle(Theme.muted)
             }
             if let error { Text(error).foregroundStyle(Theme.red) }
         }
