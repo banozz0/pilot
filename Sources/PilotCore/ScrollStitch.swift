@@ -223,8 +223,11 @@ public struct ScrollStitch: Sendable {
                 aboveSource.append([(row, 1)])
             }
         }
-        if bottom > 0 { footer = Array(pixels[((frameHeight - bottom) * rowBytes)...]) }
-        if top > 0 { header = Array(pixels[0..<(top * rowBytes)]) }
+        // The newest frame's on the side that grows, next to its new rows. The other side keeps the first frame's, which the
+        // body starts from: after a first move of a pixel, plain rows of the page count as the header's, and the last
+        // frame has other rows of the page there (Sven, build 4295: a strip of the page's end under its header).
+        if dy > 0, bottom > 0 { footer = Array(pixels[((frameHeight - bottom) * rowBytes)...]) }
+        if dy < 0, top > 0 { header = Array(pixels[0..<(top * rowBytes)]) }
         if seeThrough { measure(from: lastFrame, to: pixels, dy: dy) }
         keep(pixels, rows, edges: edges)
         return added < moved ? .full : .appended(added)
