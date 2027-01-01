@@ -116,11 +116,16 @@ enum YourSetup {
     static func askNow(_ verb: String, within seconds: TimeInterval) -> JSONValue? {
         guard let helper, let places = try? places(),
               let request = try? JSONEncoder().encode(JSONValue.object(["verb": .string(verb), "pilot": .string(GeneralPage.shortVersion), "places": places])) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: answer(of: helper, to: request, within: seconds))
+    }
+
+    /// What `helper` says to `request`; it is ended once `seconds` are over.
+    static func answer(of helper: URL, to request: Data, within seconds: TimeInterval) -> Data {
         let task = Process(), input = Pipe(), output = Pipe()
         task.executableURL = helper
         (task.standardInput, task.standardOutput) = (input, output)
-        do { try task.run() } catch { return nil }
-        let pid = task.processIdentifier, end = DispatchWorkItem { kill(pid, SIGKILL) }
+        do { try task.run() } catch { return Data() }
+        let pid = task.processIdentifier, end = DispatchWorkItem { @Sendable in kill(pid, SIGKILL) }
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: end)
         // A pilot-setup that ends before it reads must not end Pilot with it.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -128,7 +133,7 @@ enum YourSetup {
         try? input.fileHandleForWriting.close()
         let answer = output.fileHandleForReading.readDataToEndOfFile()
         end.cancel()
-        return try? JSONDecoder().decode(JSONValue.self, from: answer)
+        return answer
     }
 
     /// `pilot setup`: what the file would hold, the file itself, and what opening one does. Outside Pilot's own window each

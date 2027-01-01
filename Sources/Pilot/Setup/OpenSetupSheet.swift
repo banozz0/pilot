@@ -281,6 +281,8 @@ struct SetupRows: View {
                     TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            // Whole, also where the sheet offers its two cards less height than they need.
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -134,8 +134,8 @@ enum SettingsRole {
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { if !waitsForMainApp.withLock({ $0 }) { end(0) } }
     }
 
-    /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, `["close-for-setup"]`, or `["relaunch",
-    /// <reason>]` for a Quit & Reopen. A close alone sends none.
+    /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, or `["relaunch",
+    /// <reason>]` for a Quit & Reopen, or `["close-for-setup"]`. A close alone sends none.
     private static var mainAppPress: [String]?
 
     /// How this process ends once its last writes went: at once, or after the main app has ended.
