@@ -71,7 +71,7 @@ struct OpenSetupSheet: View {
             SetupRows(rows: (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0))
             if !stayed.isEmpty {
                 BlockRow {
-                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed), detail: SetupWords.few(stayed.map { ($0 as NSString).lastPathComponent }))
+                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed), detail: SetupWords.files(stayed))
                     Spacer()
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot)
                 }
@@ -243,13 +243,13 @@ struct SetupPreview: View {
     private var waits: some View {
         let after = look["after"]?.fields ?? [:], removed = look["removed"]?.items.compactMap(\.string) ?? [], there = look["leftThere"]?.items ?? []
         var rows = SetupWords.waits(after, left: look["left"], off: after["off"]?.items.count ?? 0)
-        if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.few(removed.map { ($0 as NSString).lastPathComponent })), at: 0) }
+        if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.files(removed)), at: 0) }
         // Said before the press: what Put it back will not undo, and what a web app comes without.
         let notes = look["counts"]?.fields["notes"]?.fields ?? [:], new = SetupWords.count(notes["added"]) + SetupWords.count(notes["twice"]), webApps = SetupWords.count(look["install"]?.fields["webApps"])
         if isFile, kinds.contains("notes"), new > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
-        if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", "\(webApps) web app\(webApps == 1 ? "" : "s")", "Without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
+        if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", ExtensionsPageView.plural(webApps, "web app"), "Without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
         let back = look["stayed"]?.items.compactMap(\.string) ?? []
-        if !isFile, !back.isEmpty { rows.append(("note.text", SetupWords.stayed(back), SetupWords.few(back.map { ($0 as NSString).lastPathComponent }))) }
+        if !isFile, !back.isEmpty { rows.append(("note.text", SetupWords.stayed(back), SetupWords.files(back))) }
         let stayed = there.map { SetupWords.count($0.fields["count"]) }.reduce(0, +)
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
         if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
@@ -269,7 +269,7 @@ struct SetupPreview: View {
 
     private func read() async {
         guard !isOn, phase.picks else { return }
-        if !kinds.isEmpty, phase == .ready(kinds) { return }
+        if phase.goes(with: kinds) { return }
         phase = .looking
         guard !kinds.isEmpty else { return }
         // A few boxes in a row are one look at the whole setup.
@@ -355,6 +355,7 @@ enum SetupWords {
         return look.isEmpty ? "" : parts.isEmpty ? "No change" : parts.joined(separator: ", ")
     }
 
+    static func files(_ paths: [String]) -> String { few(paths.map { ($0 as NSString).lastPathComponent }) }
     static func few(_ names: [String]) -> String { names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "") }
 
     /// What a setup leaves for the person to do.

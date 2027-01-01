@@ -75,15 +75,9 @@ struct SetupImport {
         if case .file(.support, let path) = place { path.hasPrefix("ThemeSystem/packs/") || path.hasPrefix("Your folder designs/") } else { false }
     }
 
-    static func make(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, notes: Bool = false, hasApp: @escaping (String) -> Bool) throws -> SetupPlan {
+    static func make(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) throws -> SetupPlan {
         var work = SetupImport(store: store, here: here, file: file, kinds: kinds, hasApp: hasApp)
         try work.run()
-        // For the preview: they are no part of the change, and come once Pilot runs again.
-        if notes {
-            let coming = try SetupNotes(file, store: store)
-            if coming.counts.total > 0 { work.plan.counts[.notes] = coming.counts }
-            work.plan.left += coming.left
-        }
         return work.plan
     }
 
@@ -92,12 +86,12 @@ struct SetupImport {
         for (place, value) in file.values.sorted(by: { $0.key < $1.key }) {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may be written, and where.
             guard let kind = kind(of: place) else { plan.left.append("\(SetupFile.name(place)): needs a newer Pilot"); continue }
-            guard kinds.contains(kind) || Self.always(place), place.path.map({ $0.root == .support }) ?? true else { continue }
+            guard (place.path?.root ?? .support) == .support, kinds.contains(kind) || Self.always(place) else { continue }
             var value = file.value(place, value, home: store.home)
-            if let (root, path) = place.path {
-                guard store.marks.belongs("\(root.rawValue)/\(path)") else { strange += 1; continue }
+            if let path = place.path?.path {
+                guard store.marks.belongs("support/\(path)") else { strange += 1; continue }
                 // What may run waits in Setups/Off; nothing else that comes may.
-                if root != .support || !path.hasPrefix("Scripts/") && SetupStore.code(path) == nil { value = value.plain }
+                if !path.hasPrefix("Scripts/") && SetupStore.code(path) == nil { value = value.plain }
             }
             taken.append((place, value, kind))
         }
@@ -161,11 +155,11 @@ struct SetupImport {
     /// Whether all of `files` can come, and leave again: on a plain way in, with names that also fit where they wait and where
     /// they go when they leave, and none of them a folder of another.
     private func room(for files: [SetupPlace]) throws {
-        let names = Set(files.map(\.folded)), above = files.reduce(into: folders) { $0.formUnion($1.above) }
+        let names = Set(files.map(\.folded)), above = files.count > 1 ? Set(files.flatMap(\.above)) : []
         for file in files {
             guard let (root, path) = file.path else { continue }
             guard store.fits(path) else { throw SetupError("the name of a file in it is too long") }
-            guard !above.contains(file.folded), !file.above.contains(where: { names.contains($0) || places[$0].map { next[$0] != nil } == true }) else { throw SetupError("one name in it is a file and a folder") }
+            guard !folders.contains(file.folded), !above.contains(file.folded), !file.above.contains(where: { names.contains($0) || places[$0].map { next[$0] != nil } == true }) else { throw SetupError("one name in it is a file and a folder") }
             try store.reachable(root, path)
         }
     }
@@ -175,15 +169,15 @@ struct SetupImport {
         if !gate.isEmpty {
             if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
-                plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
+        plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
         // As `waitingOff` lists them afterwards: a script's or an extension's own actions go with it.
         let units = Set(plan.after.off), links = Self.quicklinks(at(Self.quicklinksFile))
         plan.after.off = units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }
             .map { id in Quicklink.parse(id).flatMap { links[$0.id]?.name } ?? id }
         let contents = file.contents
-        if kinds.contains(.extensions) { plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) } }
-        // By name, address and account alone: what one has of its own runs in its page, and is made again by hand.
         if kinds.contains(.extensions) {
+            plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) }
+            // By name, address and account alone: what one has of its own runs in its page, and is made again by hand.
             plan.after.webApps = contents.webApps.filter { ["http", "https"].contains(URL(string: $0.url)?.scheme?.lowercased() ?? "") }.map { .init(name: $0.name, url: $0.url, account: $0.account) }
         }
         if kinds.contains(.widgets) { plan.after.widgets = contents.widgets.filter { valid($0.id) && !holds("Widgets/\($0.id)/widget.json") && store.marks.pilots.widgets.contains($0.id) } }
@@ -265,7 +259,7 @@ struct SetupImport {
     private mutating func fields(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) throws {
         var waiting: [String: (fields: [String: JSONValue], kind: SetupKind)] = [:]
         for item in taken {
-            guard case .field(let root, let path, let name) = item.place, root == .support, let value = try? SetupJSON.read(item.value.data()) else { continue }
+            guard case .field(_, let path, let name) = item.place, let value = try? SetupJSON.read(item.value.data()) else { continue }
             let id = path.split(separator: "/")[1]
             guard valid(String(id)), !store.marks.isSignIn(path, name) else { continue }
             // Past this a number loses its last digits on the way, and what reads it may count on with it.
@@ -352,7 +346,7 @@ struct SetupImport {
     private mutating func beside(_ path: String, _ value: SetupValue, _ kind: SetupKind) {
         let folder = (path as NSString).deletingLastPathComponent
         guard store.isFolder(.support, folder) else { plan.left.append("\(path): its folder is not a plain one on this Mac"); return }
-        for (n, name) in SetupNotes.names((path as NSString).lastPathComponent).enumerated() {
+        for (n, name) in NotesFolder.names((path as NSString).lastPathComponent).prefix(9_999).enumerated() {
             let spot = SetupPlace.file(.support, "\(folder)/\(name)")
             if let old = at(spot) { if old.plain.identity == value.identity { return } else { continue } }
             // A folder or a link may hold the name without being an item.
@@ -639,7 +633,7 @@ extension SetupStore {
         let state = roots[.support]!.appending(path: "ThemeSystem/state", directoryHint: .isDirectory)
         for name in ["ownership.json", "pending.json"] {
             let url = state.appending(path: name)
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
+            guard exists(url) else { continue }
             guard let data = try? Data(contentsOf: url), let json = try? SetupJSON.read(data) else { return true }
             var found = false
             _ = SetupJSON.map(json) { text in

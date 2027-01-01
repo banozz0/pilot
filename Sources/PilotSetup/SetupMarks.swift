@@ -152,15 +152,15 @@ public struct SetupMarks: Codable, Sendable {
     /// The same for what is kept as JSON, by where it goes.
     func fits(_ json: SetupJSON.Value, at place: SetupPlace) -> Bool {
         switch place {
-        case .setting(let key): fits(json, inside: key, most: 1_000_000)
+        case .setting(let key): fits(json, inside: key)
         case .file(.canvases, _): fits(json, inside: "", most: 1e10)
-        case .file(_, let path): fits(json, inside: path, most: 1_000_000)
-        case .field: fits(json, inside: "", most: 1_000_000)
+        case .file(_, let path): fits(json, inside: path)
+        case .field: fits(json, inside: "")
         }
     }
 
     /// `most` is for a number no range names.
-    private func fits(_ json: SetupJSON.Value, inside name: String, most: Double) -> Bool {
+    private func fits(_ json: SetupJSON.Value, inside name: String, most: Double = 1_000_000) -> Bool {
         let ranges = (inside[name] ?? [:]).map { ($0.key.split(separator: ".").map(String.init), $0.value) }
         func look(_ value: SetupJSON.Value, _ path: [String]) -> Bool {
             if let number = value.number {

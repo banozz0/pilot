@@ -257,8 +257,9 @@ public enum SetupFile {
             if item.inside == true { setup.inside.insert(place) }
             setup.values[place] = value
         }
-        let files = Set(setup.values.keys.compactMap(\.path).map { SetupPlace.file($0.root, $0.path).folded })
-        if let place = setup.values.keys.first(where: { $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged: a folder of \(SetupPlace.line(place.description)) is a file in it too.") }
+        let paths = setup.values.keys.compactMap(\.path), files = Set(paths.map { SetupPlace.file($0.root, $0.path).folded })
+        let folders = Set(paths.map { SetupPlace.file($0.root, ($0.path as NSString).deletingLastPathComponent) })
+        if let folder = folders.first(where: { files.contains($0.folded) || $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged: a folder in it, \(SetupPlace.line(SetupFile.name(folder))), is a file in it too.") }
         return setup
     }
 }

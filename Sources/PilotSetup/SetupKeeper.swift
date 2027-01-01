@@ -33,14 +33,14 @@ extension SetupStore {
     /// was read here. Throws, with nothing changed, when any of that fails. Notes and canvases are not in it: no change touches them.
     public func keep(before: String, pilot: String) throws -> KeptCopy {
         try FileManager.default.createDirectory(at: setups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let here = try snapshot([.support])
+        let here = try snapshot()
         var contents = SetupContents(pilot: pilot, mac: macName, saved: now(), list: marks.version)
-contents.kept = .init(covers: marks.covers.filter { $0.hasPrefix("setting:") || $0.hasPrefix("support/") }, before: before, unread: here.unread.sorted())
+        contents.kept = .init(covers: marks.covers.filter { $0.hasPrefix("setting:") || $0.hasPrefix("support/") }, before: before, unread: here.unread.sorted())
         var setup = Setup(contents: contents)
         setup.values = here.values
         let stamp = now().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
         var name = "\(stamp).\(SetupFile.fileExtension)", n = 2
-        while FileManager.default.fileExists(atPath: setups.appending(path: name).path(percentEncoded: false)) { name = "\(stamp) \(n).\(SetupFile.fileExtension)"; n += 1 }
+        while exists(setups.appending(path: name)) { name = "\(stamp) \(n).\(SetupFile.fileExtension)"; n += 1 }
         try SetupFile.write(setup, to: setups.appending(path: name))
         let kept = try self.kept(name)
         try SetupFile.same(setup, kept.setup)

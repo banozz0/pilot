@@ -72,7 +72,7 @@ public final class SetupApply {
     /// The settings this start took: Pilot has not run with them yet.
     private var raised: Set<String> = []
     private var now: URL { store.setups.appending(path: "Now", directoryHint: .isDirectory) }
-    private var waiting: WaitingSetup { WaitingSetup(in: store.setups) }
+    var waiting: WaitingSetup { WaitingSetup(in: store.setups) }
     private var nextFile: URL { now.appending(path: "next.\(SetupFile.fileExtension)") }
     private var resultFile: URL { store.setups.appending(path: "result.json") }
 
@@ -83,12 +83,19 @@ public final class SetupApply {
     /// The preview: what opening `file` would do. Nothing is written.
     public func preview(_ file: URL, kinds: Set<SetupKind>) throws -> (setup: Setup, plan: SetupPlan) {
         let setup = try other(file)
-        return (setup, try SetupImport.make(store: store, here: store.snapshot([.support]), file: setup, kinds: kinds, notes: kinds.contains(.notes), hasApp: hasApp))
+        var plan = try SetupImport.make(store: store, here: store.snapshot(), file: setup, kinds: kinds, hasApp: hasApp)
+        // They are no part of the change, and come once Pilot runs again.
+        if kinds.contains(.notes) {
+            let coming = try SetupNotes(setup, store: store)
+            if coming.counts.total > 0 { plan.counts[.notes] = coming.counts }
+            plan.left += coming.left
+        }
+        return (setup, plan)
     }
 
     public func preview(back name: String, kinds: Set<SetupKind>) throws -> (setup: Setup, plan: SetupPlan) {
         let kept = try store.kept(name)
-        return (kept.setup, try SetupRestore.make(store: store, here: store.snapshot([.support]), kept: kept.setup, kinds: kinds))
+        return (kept.setup, try SetupRestore.make(store: store, here: store.snapshot(), kept: kept.setup, kinds: kinds))
     }
 
     private func other(_ file: URL) throws -> Setup {
@@ -158,7 +165,7 @@ public final class SetupApply {
     private func begin(_ waiting: SetupWaiting) throws -> SetupResult {
         // Pilot may have saved something between the press and its end: then the copy is made again before anything moves.
         var kept = try store.kept(waiting.kept)
-        let here = try store.snapshot([.support])
+        let here = try store.snapshot()
         if kept.held != here.values.mapValues(\.identity) { kept = try store.keep(before: kept.setup.contents.kept?.before ?? waiting.title, pilot: waiting.pilot) }
         var plan: SetupPlan, since: Date?
         if let back = waiting.back {
@@ -219,6 +226,9 @@ public final class SetupApply {
             if !ledger.undoing, ledger.tries <= 2 {
                 do {
                     try take(ledger, kept: kept())
+                    if ledger.result.how == .open, (try? read(SetupWaiting.self, waiting.file))?.kinds.contains(.notes) == true {
+                        do { try store.leaveNotes(waiting, before: ledger.kept) } catch { ledger.result.left.append("Notes and canvases did not come: open the setup again") }
+                    }
                     return stop(ledger.result)
                 } catch let error where !(error is SetupHalt) { ledger.result.why = error.localizedDescription }
             }
@@ -347,27 +357,21 @@ public final class SetupApply {
     }
 
     /// Everything that was written is on the disk itself before the list of steps goes: after a power cut there is the list, or
-    /// the whole change. One full sync a disk is enough, for it takes along what was handed to that disk before.
+    /// the whole change. All of it is in Pilot's folder, so the one full sync at the end takes along what went before it.
     private func settle(_ steps: [Ledger.Step]) throws {
         try halt("settle")
-        var disks: [dev_t: Int32] = [:], seen: Set<String> = []
-        defer { for file in disks.values { close(file) } }
-        func sync(_ url: URL) throws {
+        var seen: Set<String> = []
+        func sync(_ url: URL, fully: Bool = false) throws {
             var url = url
             while !store.exists(url), url.pathComponents.count > 1 { url = url.deletingLastPathComponent() }
             guard seen.insert(url.path(percentEncoded: false)).inserted else { return }
             let file = open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)
             guard file >= 0 else { return }
-            var info = stat()
-            let isSynced = fsync(file) == 0 || [EINVAL, ENOTSUP].contains(errno)
-            if fstat(file, &info) == 0, disks[info.st_dev] == nil { disks[info.st_dev] = file } else { close(file) }
-            if !isSynced { throw SetupError("\(url.lastPathComponent) could not be written to the disk.") }
+            defer { close(file) }
+            guard fully && fcntl(file, F_FULLFSYNC) == 0 || fsync(file) == 0 || [EINVAL, ENOTSUP].contains(errno) else { throw SetupError("\(url.lastPathComponent) could not be written to the disk.") }
         }
-        try sync(waiting.ledger)
-        for case let (root, path)? in steps.map({ SetupPlace($0.place)?.path }) {
-            try sync(store.url(root, path).deletingLastPathComponent())
-        }
-        for file in disks.values where fcntl(file, F_FULLFSYNC) != 0 && fsync(file) != 0 && ![EINVAL, ENOTSUP].contains(errno) { throw SetupError("The disk did not take what was written.") }
+        for case let (root, path)? in steps.map({ SetupPlace($0.place)?.path }) { try sync(store.url(root, path).deletingLastPathComponent()) }
+        try sync(waiting.ledger, fully: true)
     }
 
     /// Says what happened, then clears what waited. What left goes to the Trash as one folder. The list of steps goes last, so
@@ -375,9 +379,6 @@ public final class SetupApply {
     private func stop(_ result: SetupResult) -> SetupResult {
         var result = result
         let gone = now.appending(path: "Removed", directoryHint: .isDirectory)
-        if result.end == .done, result.how == .open, let kept = result.kept, (try? read(SetupWaiting.self, waiting.file))?.kinds.contains(.notes) == true {
-            do { try store.leaveNotes(waiting, before: kept) } catch { result.left.append("Notes and canvases did not come: open the setup again") }
-        }
         do { result.removed = try sweep() } catch { result.removed = gone.path(percentEncoded: false) }
         for url in [waiting.go, waiting.file, nextFile, waiting.incoming] { try? FileManager.default.removeItem(at: url) }
         do { try say(result); try halt("clear") } catch is SetupHalt { return result } catch {}
@@ -450,11 +451,7 @@ public final class SetupApply {
     }
 
     private func clearParts(_ steps: [Ledger.Step]) {
-        for step in steps {
-            guard let (root, path) = SetupPlace(step.place)?.path, store.isFolder(root, (path as NSString).deletingLastPathComponent) else { continue }
-            unlink(SetupStore.part(store.url(root, path)).path(percentEncoded: false))
-            tidy(root, path)
-        }
+        for step in steps { if let (root, path) = store.clearPart(step.place) { tidy(root, path) } }
     }
 
     /// Out of its folder and into one that goes to the Trash at the end; folders it leaves empty go with it.
@@ -494,9 +491,8 @@ public final class SetupApply {
     private func write(_ value: some Encodable, to url: URL, fully: Bool = false) throws {
         try halt("save \(url.lastPathComponent)")
         // Its bytes reach the disk before its name does, so a power cut leaves the old one or this one.
-        let part = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).part"), half = part.path(percentEncoded: false)
-        try SetupJSON.line(value).write(to: part)
-        guard sync(half, F_BARRIERFSYNC), rename(half, url.path(percentEncoded: false)) == 0 else { throw SetupError("\(url.lastPathComponent) could not be written.") }
+        let half = try store.half(SetupJSON.line(value), for: url)
+        guard rename(half, url.path(percentEncoded: false)) == 0 else { throw SetupError("\(url.lastPathComponent) could not be written.") }
         sync(url.path(percentEncoded: false), fully ? F_FULLFSYNC : nil)
     }
 

@@ -20,7 +20,7 @@ extension SetupStore {
     /// This Mac's whole setup as it goes to another Mac: what is marked to go, home paths marked, Pilot's own themes,
     /// extensions and widgets by name, placements without their screen. Passwords were never read.
     public func outgoing(_ facts: SetupFacts, title: (String) -> String? = { _ in nil }) throws -> Setup {
-        let snapshot = try snapshot(), home = SetupHome(home: home, mark: try freeMark(in: snapshot))
+        let snapshot = try snapshot(SetupRoot.allCases), home = SetupHome(home: home, mark: try freeMark(in: snapshot))
         var setup = Setup(contents: SetupContents(pilot: facts.pilot, mac: macName, saved: now(), list: marks.version))
         setup.contents.home = home.mark
         (setup.contents.macOS, setup.contents.macID) = (facts.macOS, facts.macID)

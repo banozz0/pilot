@@ -5,7 +5,13 @@ import PilotCore
 /// ever makes new files there: nothing that is there is written over, moved or removed, neither by opening a setup nor by
 /// putting one back (spec setup-on-every-mac, after review 4).
 struct SetupNotes {
-    struct New { var root: SetupRoot, path: String, value: SetupValue }
+    struct New {
+        var root: SetupRoot, path: String, value: SetupValue
+
+        var name: String { "\(root.rawValue)/\(path)" }
+        /// This Mac's pins and its look of canvases stay: another Mac's come only where there are none.
+        var isLook: Bool { ["pins.json", ".style.json"].contains(path) }
+    }
 
     private let store: SetupStore
     private(set) var new: [New] = []
@@ -18,9 +24,9 @@ struct SetupNotes {
     init(_ file: Setup, store: SetupStore) throws {
         self.store = store
         var files: [New] = [], strange = 0
-        for (place, value) in file.values.sorted(by: { $0.key < $1.key }) {
+        for (place, value) in file.values.filter({ $0.key.path.map { $0.root != .support } ?? false }).sorted(by: { $0.key < $1.key }) {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may come, and where.
-            guard case .file(let root, let path) = place, root != .support, case .goes? = store.marks.mark(file: "\(root.rawValue)/\(path)") else { continue }
+            guard case .file(let root, let path) = place, case .goes? = store.marks.mark(file: "\(root.rawValue)/\(path)") else { continue }
             guard store.marks.belongs("\(root.rawValue)/\(path)") else { strange += 1; continue }
             files.append(New(root: root, path: path, value: file.value(place, value, home: store.home).plain))
         }
@@ -36,7 +42,7 @@ struct SetupNotes {
         }
         // Read only when a canvas comes.
         let canvases = files.contains { $0.root == .canvases && !$0.path.contains("/") } ? try ids() : [:]
-        for var file in files where !file.path.contains("/") && !["pins.json", ".style.json"].contains(file.path) {
+        for var file in files where !file.path.contains("/") && !file.isLook {
             let canvas = file.root == .canvases ? (try? file.value.data()).flatMap { try? SetupJSON.read($0) } : nil
             // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
             if let canvas, !store.marks.fits(canvas, at: .file(file.root, file.path)) {
@@ -52,8 +58,7 @@ struct SetupNotes {
             }
             if let name = beside(file), name != file.path { names[file.path] = name }
         }
-        // This Mac's pins and its look of canvases stay as they are; where there are none, the other Mac's come.
-        for var file in files where ["pins.json", ".style.json"].contains(file.path) {
+        for var file in files where file.isLook {
             guard case .nothing = look(file.root, file.path), let json = try? SetupJSON.read(file.value.data()), store.marks.fits(json, at: .file(.canvases, file.path)) else { continue }
             if file.path == "pins.json" { file.value = .bytes(try SetupJSON.file(.array(json.items.compactMap(\.string).map { .string(names[$0] ?? $0) }))) }
             new.append(file)
@@ -72,7 +77,7 @@ struct SetupNotes {
         let folder = (file.path as NSString).deletingLastPathComponent
         // A folder on the way that is a link, or is not one: nothing goes there, under any name.
         guard folder.isEmpty || store.isFolder(file.root, folder) else { left.append("\(file.path): its folder is not a plain one on this Mac"); return nil }
-        for (n, name) in Self.names((file.path as NSString).lastPathComponent).enumerated() {
+        for (n, name) in NotesFolder.names((file.path as NSString).lastPathComponent).prefix(9_999).enumerated() {
             let path = folder.isEmpty ? name : "\(folder)/\(name)", value = n > 0 && name.hasSuffix(".\(CanvasFile.fileExtension)") ? Self.copied(file.value) : file.value
             switch look(file.root, path) {
             case .file(let hash) where hash == value.hash: return name
@@ -85,12 +90,6 @@ struct SetupNotes {
             }
         }
         return nil
-    }
-
-    /// "a.md", "a 2.md", "a 3.md" and so on.
-    static func names(_ name: String) -> some Sequence<String> {
-        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        return (1...9_999).lazy.map { $0 == 1 ? name : "\(stem) \($0)" + (ext.isEmpty ? "" : ".\(ext)") }
     }
 
     /// The canvases that are here, by their own id.
@@ -116,14 +115,9 @@ struct SetupNotes {
     private static func relinked(_ value: SetupValue, _ renamed: [String: String], canvas: Bool) throws -> SetupValue {
         let data = try value.data()
         if canvas { return SetupHome.json(data) { renamed[$0] ?? $0 }.map { value.with($0) } ?? value }
-        guard var text = String(data: data, encoding: .utf8) else { return value }
-        for (old, new) in renamed.sorted(by: { $0.key < $1.key }) {
-            let encoded = { (name: String) in name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name }
-            for form in Set([old, encoded(old)]) {
-                text = text.replacingOccurrences(of: "](\(NoteAttachments.folder)/\(form))", with: "](\(NoteAttachments.folder)/\(encoded(new)))")
-            }
-        }
-        return value.with(Data(text.utf8))
+        guard let text = String(data: data, encoding: .utf8) else { return value }
+        let linked = NotesFolder.relinked(text, renamed)
+        return linked == text ? value : value.with(Data(linked.utf8))
     }
 }
 
@@ -165,7 +159,7 @@ extension SetupStore {
     public func stayed(since then: Date) -> [String] { records().filter { $0.saved >= then }.flatMap(there) }
     public func came(after kept: String) -> SetupCame? { records().last { $0.kept == kept } }
     func there(_ record: SetupCame) -> [String] {
-        record.files.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }.compactMap { name in
+        record.files.map { ($0.split(separator: "/").count, $0) }.sorted(by: <).compactMap { _, name in
             guard let slash = name.firstIndex(of: "/"), let folder = record.folders[String(name[..<slash])] else { return nil }
             let path = folder + (folder.hasSuffix("/") ? "" : "/") + name[name.index(after: slash)...]
             var facts = stat()
@@ -186,7 +180,7 @@ extension SetupStore {
         let url = url(new.root, new.path), part = Self.part(url).path(percentEncoded: false)
         do {
             _ = try half(new.value.data(), for: url, as: new.value)
-            try halt("half \(new.root.rawValue)/\(new.path)")
+            try halt("half \(new.name)")
             guard renamex_np(part, url.path(percentEncoded: false), UInt32(RENAME_EXCL)) == 0 else {
                 throw SetupError(errno == EEXIST ? "something of that name is there now" : errno == ENOTSUP ? "its drive cannot take new files safely" : String(cString: strerror(errno)))
             }
@@ -209,6 +203,13 @@ extension SetupStore {
         return half
     }
 
+    /// Clears what a stop left half made of `place`, never through a link; where that was.
+    func clearPart(_ place: String) -> (root: SetupRoot, path: String)? {
+        guard let (root, path) = SetupPlace(place)?.path, isFolder(root, (path as NSString).deletingLastPathComponent) else { return nil }
+        unlink(Self.part(url(root, path)).path(percentEncoded: false))
+        return (root, path)
+    }
+
     /// What a write has made so far, beside its file; one a stop left is cleared at the next start.
     static func part(_ url: URL) -> URL {
         url.deletingLastPathComponent().appending(path: ".pilot-part-\(SetupValue.sha(Data(url.lastPathComponent.utf8)).prefix(16))")
@@ -221,29 +222,25 @@ extension SetupApply {
     /// Puts the other Mac's notes in, once Pilot runs again after a change that went through; nil when none wait. What is not
     /// in after it is named, and opening the setup again brings it: nothing waits for a drive.
     @discardableResult public func addNotes() throws -> SetupCame? {
-        let waiting = WaitingSetup(in: store.setups)
         guard waiting.hasNotes else { return nil }
         defer { if store.records().last?.isDone != false { try? FileManager.default.removeItem(at: waiting.notes) } }
         guard var record = store.records().last, !record.isDone else { return nil }
         do {
             let notes = try SetupNotes(SetupFile.read(waiting.notes), store: store)
             // What a stop left half made.
-            for name in record.files {
-                guard let (root, path) = SetupPlace("file:\(name)")?.path, store.isFolder(root, (path as NSString).deletingLastPathComponent) else { continue }
-                unlink(SetupStore.part(store.url(root, path)).path(percentEncoded: false))
-            }
-            let coming = notes.new.map { "\($0.root.rawValue)/\($0.path)" }
-            record.files = Set(record.files).union(coming.filter { !["notes/pins.json", "canvases/.style.json"].contains($0) }).sorted()
+            for name in record.files { _ = store.clearPart("file:\(name)") }
+            record.files = Set(record.files).union(notes.new.filter { !$0.isLook }.map(\.name)).sorted()
             try halt("names")
             try store.write(record)
-            var failed: [String] = []
-            for (new, name) in zip(notes.new, coming) {
-                do { try halt("add \(name)"); try store.add(new, halt: halt) } catch let error where !(error is SetupHalt) {
-                    // Whatever has that name is not ours to call one that came.
-                    record.files.removeAll { $0 == name }
+            var failed: [String] = [], lost: Set<String> = []
+            for new in notes.new {
+                do { try halt("add \(new.name)"); try store.add(new, halt: halt) } catch let error where !(error is SetupHalt) {
+                    lost.insert(new.name)
                     failed.append("\((new.path as NSString).lastPathComponent): did not come, \(error.localizedDescription)")
                 }
             }
+            // Whatever has such a name is not ours to call one that came.
+            record.files.removeAll(where: lost.contains)
             record.left = notes.left + failed
         } catch let error where !(error is SetupHalt) { record.left.append("The notes did not come: \(error.localizedDescription)") }
         record.isDone = true

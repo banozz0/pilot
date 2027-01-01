@@ -140,7 +140,7 @@ enum SetupChange {
         return mine != nil && pids.prefix(max(0, Int(bytes)) / MemoryLayout<pid_t>.size).contains { $0 > 0 && $0 != me && path($0) == mine }
     }
 
-    /// Once Pilot runs again: its own switches, what comes from Pilot's list, the web apps, then the page that says it all.
+    /// Once Pilot runs again: the notes, its own switches, what comes from Pilot's list, the web apps, then the page that says it all.
     static func finish() {
         // At Welcome all of it waits until that is through.
         guard !isTestRun, !LaunchProbe.isOn, made != nil || waiting.hasNotes, !UserDefaults.pilot().bool(forKey: OnboardingWindow.unfinishedKey) else { return }

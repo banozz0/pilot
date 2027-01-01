@@ -66,7 +66,8 @@ public struct SetupLeftOut: Codable, Equatable, Hashable, Sendable {
     public var place: String?
 }
 
-/// Where one Mac's setup lives, and every read and write of it. A write goes through `SetupChange` alone (SetupApply).
+/// Where one Mac's setup lives, and every read and write of it. A change is written by SetupApply alone; notes
+/// and canvases are only ever added (SetupNotes).
 public final class SetupStore {
     public let settings: any SetupSettings
     public let roots: [SetupRoot: URL]
@@ -79,6 +80,8 @@ public final class SetupStore {
     /// The roots a person picked. One that is not there is a drive that is out, never an empty folder.
     let picked: Set<SetupRoot>
     let now: () -> Date
+    /// What fits in Pilot's folder, where it waits and where it goes when it leaves, with the ending it may have there.
+    private let longest: Int
 
     public init(settings: any SetupSettings, support: URL, notes: URL, canvases: URL, marks: SetupMarks, home: String, macName: String,
                 picked: Set<SetupRoot> = [], now: @escaping () -> Date = Date.init,
@@ -93,6 +96,7 @@ public final class SetupStore {
         self.picked = picked
         self.now = now
         self.trash = trash
+        longest = Int(PATH_MAX) - 40 - roots[.support]!.appending(path: "Setups/Now/Removed/support/").path(percentEncoded: false).utf8.count
     }
 
     /// Where kept copies, the change under way and what arrived off are: Pilot's `Setups`.
@@ -125,13 +129,11 @@ public final class SetupStore {
 
     // MARK: Reading
 
-    /// Everything of this Mac's setup, and what could not be read: a kept copy is made only from a whole read.
+    /// What was read of this Mac's setup, and what could not be: a kept copy is made only from a whole read.
     public struct Snapshot {
         public var values: [SetupPlace: SetupValue] = [:]
         /// What is here and does not go though nobody would expect it: never touched either.
         public var left: [SetupLeftOut] = []
-        /// Picked folders that are not there: nothing is known of what is in them.
-        public var missing: Set<SetupRoot> = []
         /// What is here and was not read, by place: nothing is written there or removed, by no change.
         var unread: Set<String> = []
 
@@ -166,7 +168,8 @@ public final class SetupStore {
         }
     }
 
-    public func snapshot(_ roots: [SetupRoot] = SetupRoot.allCases) throws -> Snapshot {
+    /// Pilot's own folder and settings, all a change may touch; saving reads the notes and canvases too.
+    public func snapshot(_ roots: [SetupRoot] = [.support]) throws -> Snapshot {
         var snapshot = Snapshot()
         for key in settings.keys() {
             switch marks.mark(setting: key) {
@@ -238,10 +241,7 @@ public final class SetupStore {
             }
         }
         guard let names = try Self.names(in: roots[root]!) else {
-            if isOut(root) {
-                snapshot.missing.insert(root)
-                snapshot.leave("Your \(root.rawValue) folder", .missing, "file:\(root.rawValue)")
-            }
+            if isOut(root) { snapshot.leave("Your \(root.rawValue) folder", .missing, "file:\(root.rawValue)") }
             return
         }
         for name in names { try visit([name]) }
@@ -309,7 +309,7 @@ public final class SetupStore {
     }
 
     /// Whether a name in Pilot's folder is short enough to be written, and to be moved aside when it leaves.
-    func fits(_ path: String) -> Bool { SetupPlace.isPlain(path) && setups.path(percentEncoded: false).utf8.count + "Now/Removed/support/".utf8.count + path.utf8.count + 40 < Int(PATH_MAX) }
+    func fits(_ path: String) -> Bool { SetupPlace.isPlain(path) && path.utf8.count < longest }
 
     /// Asked after a place was found empty and before anything is made in it: a folder that went takes its files with it.
     func standing(_ root: SetupRoot) throws {

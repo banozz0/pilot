@@ -67,7 +67,7 @@ extension SetupStore {
             return [false, true].lazy.compactMap { runs in try? Data(contentsOf: self.url(.support, Self.waiting(file, runs: runs))) }.first.flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
         }
         let ids = (settings.value(SetupMarks.offKey) as? [String] ?? []).filter { id in !units.contains { Self.unit($0, runs: id) } }
-        func replaces(_ unit: String) -> Bool? { FileManager.default.fileExists(atPath: url(.support, unit).path(percentEncoded: false)) ? true : nil }
+        func replaces(_ unit: String) -> Bool? { exists(url(.support, unit)) ? true : nil }
         return units.sorted().map { .init(name: $0, title: title($0), replaces: replaces($0)) } + ids.sorted().map { id in
             .init(name: id, title: links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string)
         }
