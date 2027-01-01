@@ -122,7 +122,7 @@ struct ThemeCatalogueGallery: View {
         }
     }
 
-    static let others = "From others: packs not made by Pilot, sent as pull requests. Each was checked as data before it joined: no scripts, links or templates."
+    static let others = "From others: packs that other people made and sent in as pull requests. Each one was checked before it was added, and has no scripts, links or templates."
 
     var body: some View {
         VStack(spacing: 0) {
@@ -130,15 +130,15 @@ struct ThemeCatalogueGallery: View {
             ink.line.frame(height: 1)
             if !tiles.isEmpty {
                 if let readAt {
-                    Text("Out of reach: the catalogue as Pilot read it \(readAt.formatted(date: .abbreviated, time: .shortened)).")
+                    Text("Pilot can't reach the catalogue right now. You see it as it was on \(readAt.formatted(date: .abbreviated, time: .shortened)).")
                         .font(ink.ui(12)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 10)
                 }
                 let shown = shown
                 if shown.isEmpty { line(query.isEmpty ? "None here yet." : "No theme matches.") } else { grid(shown) }
             } else if case .failed(let why) = load {
-                line("The catalogue is out of reach.", detail: "Your themes still work. Pilot tries again when you come back here.", why: why, retry: true)
+                line("Pilot can't reach the catalogue right now.", detail: "Your themes still work. Pilot tries again when you come back here.", why: why, retry: true)
             } else if load == .loaded {
-                line("Pilot's catalogue lists no themes for this style yet.")
+                line("Pilot's catalogue has no themes for this style yet.")
             } else {
                 line("Reading Pilot's catalogue…")
             }
@@ -154,10 +154,10 @@ struct ThemeCatalogueGallery: View {
     /// Remove's question: what goes, and whether Get brings it back.
     static func removeNote(_ standing: ThemeCatalogueModel.Standing?) -> String {
         switch standing {
-        case .update: "Its folder and pictures leave your themes, with any change you made to it. This can't be undone."
+        case .update: "This deletes its folder and pictures, with any change you made to it. You can't undo it."
         // One of Pilot's own is only hidden: its pack stays in the app.
-        case .builtIn: "It leaves Look's themes. Get brings it back."
-        default: "Its folder and pictures leave your themes. Get brings it back from the catalogue."
+        case .builtIn: "This removes it from your themes. Press Get to bring it back."
+        default: "This deletes its folder and pictures. Press Get to bring it back from the catalogue."
         }
     }
 

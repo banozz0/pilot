@@ -23,12 +23,12 @@ struct CleanListBlock: View {
     var body: some View {
         let ticked = list.rows.filter { !unticked.contains($0.id) }
         KitBlock(title: "What Clean would remove", symbol: "sparkles",
-                 note: "Mole's list, part by part. Only the ticked rows go to the Trash; the rest stay.") {
+                 note: "This is Mole's list, part by part. Only the rows you tick go to the Trash. The rest stays.") {
             Text(RemoveList.size(CleanList.bytes(ticked))).font(ink.ui(12, .semibold).monospacedDigit()).foregroundStyle(ink.text)
         } content: {
             VStack(spacing: 0) {
                 if list.rows.isEmpty {
-                    BlockRow(first: true) { Text("Mole listed nothing to remove.").font(ink.ui(12)).foregroundStyle(ink.muted) }
+                    BlockRow(first: true) { Text("Mole found nothing to remove.").font(ink.ui(12)).foregroundStyle(ink.muted) }
                 }
                 ForEach(Array(list.parts.enumerated()), id: \.element.id) { i, part in
                     BlockRow(first: i == 0) { heading(part) }
@@ -73,12 +73,12 @@ struct CleanListBlock: View {
     @ViewBuilder private func foot(_ ticked: [CleanList.Row]) -> some View {
         if case .done(let outcome) = phase {
             VStack(alignment: .leading, spacing: 6) {
-                Text(outcome?.summary ?? "The list ran out; scan again.").font(ink.ui(12.5, .semibold)).foregroundStyle(ink.text)
+                Text(outcome?.summary ?? "This list is too old now. Scan again.").font(ink.ui(12.5, .semibold)).foregroundStyle(ink.text)
                 ForEach(outcome?.failed ?? [], id: \.row.id) { failure in
                     Text("\(AppConfigs.tilde(failure.row.path, home: home)): \(failure.why)").font(ink.ui(11.5)).foregroundStyle(ink.red).lineLimit(2)
                 }
                 HStack {
-                    Text("The Trash keeps them until it is emptied.").font(ink.ui(11.5)).foregroundStyle(ink.muted)
+                    Text("They stay in the Trash until you empty it.").font(ink.ui(11.5)).foregroundStyle(ink.muted)
                     Spacer()
                     Button("Done") { phase = .ready }.buttonStyle(.pilot)
                 }
@@ -87,7 +87,7 @@ struct CleanListBlock: View {
         } else {
             HStack(spacing: 8) {
                 let n = ticked.count
-                Text(phase == .confirming ? "Moves \(n) ticked to the Trash. Sure?" : "\(n) of \(list.rows.count) ticked")
+                Text(phase == .confirming ? "This moves the \(n) you ticked to the Trash. Sure?" : "\(n) of \(list.rows.count) ticked")
                     .font(ink.ui(12)).foregroundStyle(phase == .confirming ? ink.text : ink.muted)
                 Spacer()
                 if phase == .confirming { Button("Cancel") { phase = .ready }.buttonStyle(.pilot) }

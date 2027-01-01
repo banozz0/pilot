@@ -113,8 +113,8 @@ struct WebAppPage: View {
         }
     }
 
-    static let newAddressInfo = "The page the app opens on. The app is this site's alone: its logins stay inside it, apart from your browser's."
-    static let addressInfo = "The page the app opens on. It can change within this site, never to another one, so the app keeps its logins."
+    static let newAddressInfo = "The page the app opens on. The app is only for this site, and its logins stay inside it, separate from your browser."
+    static let addressInfo = "The page the app opens on. You can change it to another page of this site, but not to another site, so the app keeps its logins."
 
     /// The icon the app has, or will have once saved.
     @ViewBuilder private var iconPicture: some View {
@@ -179,11 +179,11 @@ struct WebAppPage: View {
                 settings = back.spec.settings
                 icon = .keep
                 current = WebAppStamper.icon(of: back).flatMap(NSImage.init(data:))
-                said = "Saved. \(back.name) was built again with its logins kept; open it to see the change."
+                said = "Saved. \(back.name) was built again and kept its logins. Open it to see the change."
             } catch let refused as WebAppEdit.Refused {
                 error = refused.message
             } catch {
-                self.error = "Could not save it: \(String(describing: error))"
+                self.error = "The app could not be saved: \(String(describing: error))"
                 alog.error("web app edit failed: \(String(describing: error), privacy: .public)")
             }
         }
@@ -220,7 +220,7 @@ struct WebAppPage: View {
             } catch let refused as WebAppEdit.Refused {
                 error = refused.message
             } catch {
-                self.error = "Could not build it: \(String(describing: error))"
+                self.error = "The app could not be built: \(String(describing: error))"
                 alog.error("web app build failed: \(String(describing: error), privacy: .public)")
             }
         }
@@ -277,13 +277,13 @@ struct WebAppWindowSection: View {
     }
 
     static let sizeInfo = "How big the app's first window opens. Once you move or resize it, it opens where you left it."
-    static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Extras › Web apps; any other "
-        + "pick is for this app alone."
-    static let onTopInfo = "The window floats above other apps' windows, even when you switch away. Handy for a chat, a player or "
-        + "notes you keep an eye on while you work."
+    static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Extras › Web apps. Any other "
+        + "pick is only for this app."
+    static let onTopInfo = "Keeps the window on top of your other apps, even when you switch away. This is handy for a chat, a player or "
+        + "notes you want to keep an eye on while you work."
     /// The window's appearance alone: the find bar and downloads sit in the page's view, which keeps the Mac's (WebWindow).
-    static let darkInfo = "The window's own frame goes dark even when your Mac is light: the title bar with Standard on top, the "
-        + "window buttons and the edges. The page is unchanged, and with no title bar there is little to see."
+    static let darkInfo = "Makes the frame of the window dark, even when your Mac is light: the title bar with Standard on top, the "
+        + "window buttons and the edges. The page itself doesn't change. Without a title bar, you see very little of this."
 
     /// A preset's id, else custom.
     private var sizeChoice: Binding<String> {
@@ -322,10 +322,10 @@ struct WebAppBehaviourSection: View {
         }
     }
 
-    static let reopenInfo = "The app opens on the page you last had on this site, not its start page. Pages on other sites, "
-        + "such as a sign-in, are never kept."
-    static let windowsInfo = "⌘N opens another window of this site, as a browser does. Each extra window is its own page process, "
-        + "about 125–243 MB more; off, the app keeps one window."
+    static let reopenInfo = "The app opens on the page of this site you had open last, instead of its start page. Pages on other sites, "
+        + "like a sign-in, are never kept."
+    static let windowsInfo = "Press ⌘N to open another window of this site, like in a browser. Each extra window needs "
+        + "about 125–243 MB more memory. When this is off, the app keeps one window."
 }
 
 /// A settings row's title with its ⓘ (InfoMark), for a row whose control draws no label of its own: a picker or a field.

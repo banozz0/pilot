@@ -22,30 +22,30 @@ struct CapturesPage: View {
         self.store = store; self.recording = recording
     }
 
-    static let note = "The capture keys freeze the screen and capture with Pilot."
+    static let note = "Press a capture key and Pilot freezes the screen, then takes the capture."
 
     /// What each row does, the ⓘ's words.
     enum Info {
-        static let menu = "Where Capture's own item sits: the macOS menu bar, the top bar or both. A click lists every capture with its key; while recording it shows the time, with Stop and Pause."
+        static let menu = "Where you see Capture's own item: in the macOS menu bar, the top bar or both. Click it to see every capture with its key. While you record, it shows the time, with Stop and Pause."
         static let hideIcons = "Leaves the desktop icons out of captures and recordings. The desktop itself stays as it is."
-        static let afterCapture = "What a capture or a recording does once saved: shows a thumbnail, opens its editor (a recording's is the video editor), or only copies it."
+        static let afterCapture = "What happens once a capture or a recording is saved. Pilot can show a thumbnail, open the editor (the video editor for a recording), or only copy it."
         static let thumbnailPlace = "Where on the screen the thumbnail shows: a corner or the middle."
-        static let autoScroll = "A scrolling capture scrolls the page for you until you move the pointer off it or scroll yourself; then you scroll on by hand. Done or Return keeps what it caught, Cancel or Esc throws it away. Off, you scroll yourself."
+        static let autoScroll = "Pilot scrolls the page for you in a scrolling capture. Move the pointer off the page or scroll yourself to take over. Done or Return keeps what you have so far, and Cancel or Esc throws it away. When this is off, you scroll yourself."
         static let talkRecords = "Records the screen you are on, without sound, from the start to the end. The recording is saved with your other recordings, and your words end with where the file is."
         static let talkByVoice = "Say “Hey Pilot, mark up” to start. It needs a speech model, from Voice › Dictation. Pilot keeps the microphone open while this is on and your screen is unlocked. Everything it hears stays on this Mac, and none of it is saved. Music can sound worse in Bluetooth headphones while the microphone is open."
         static let delay = "How long After a delay counts down before the screen freezes."
-        static let sound = "What a recording hears: nothing, the Mac's own sound, the microphone or both."
-        static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."
-        static let cameraBackground = "What is behind you in the camera's bubble or window: the room, the room blurred, or a picture. Found on this Mac, and only while the camera runs."
-        static let cameraPicture = "The picture behind you when Background is Your picture. With none, or one that is gone, the room is blurred."
+        static let sound = "What a recording hears: nothing, the sound of your Mac, the microphone or both."
+        static let countdown = "How long Pilot counts down before a recording starts. Press Escape to cancel. You can also change this from the gear on the recording toolbar."
+        static let cameraBackground = "What is behind you in the camera bubble or window: your room, your room blurred, or a picture. Pilot works this out on your Mac, and only while the camera is on."
+        static let cameraPicture = "The picture behind you when Background is Your picture. If you haven't picked one, or it is gone, your room is blurred."
         static let cameraFilter = "Colours the whole camera picture: black and white, or warm."
-        static let bubbleShape = "The camera bubble's outline in a screen recording. Drag the bubble near an edge and it snaps to it."
+        static let bubbleShape = "The shape of the camera bubble in a screen recording. Drag the bubble near an edge and it snaps to it."
         static let quality = "How sharp a recording is. Higher keeps more detail and makes a bigger file."
-        static let resolution = "Retina pixels records every pixel of a Retina screen; 1x records at half that, a smaller file."
-        static let frameRate = "Frames a second: 60 is smoother, 30 makes a smaller file."
-        static let showClicks = "Rings each click of a new recording in the video you share or export, so a viewer sees where you clicked. Click ring in the video editor turns it on or off for one recording."
-        static let capturesFolder = "Where captures are saved. Show opens it, Change picks another, Default goes back to ~/Pictures/Pilot."
-        static let recordingsFolder = "Where recordings are saved. Show opens it, Change picks another, Default goes back to ~/Movies/Pilot."
+        static let resolution = "Retina pixels records every pixel of a Retina screen. 1x records at half that, so the file is smaller."
+        static let frameRate = "How many frames a second. 60 is smoother, and 30 makes a smaller file."
+        static let showClicks = "Draws a ring around each click in new recordings, in the video you share or export, so people see where you clicked. You can turn it on or off for one recording with Click ring in the video editor."
+        static let capturesFolder = "Captures are saved here. Show opens the folder, Change picks another one, and Default goes back to ~/Pictures/Pilot."
+        static let recordingsFolder = "Recordings are saved here. Show opens the folder, Change picks another one, and Default goes back to ~/Movies/Pilot."
     }
 
     /// The keys Capture's first block shows: Capture tool (the capture box), Area, Window and Full screen; the rest are
@@ -146,7 +146,7 @@ struct CapturesPage: View {
         KitBlock(title: AppSection.recordingQuality.title, symbol: "dial.medium") { quality }.id(AppSection.recordingQuality)
     }
 
-    static let cameraNote = "The recording toolbar turns the camera on; it is off each time the toolbar opens."
+    static let cameraNote = "Turn the camera on from the recording toolbar. It is off each time the toolbar opens."
 
     /// The camera: what is behind the person, the picture for it, its filter and the bubble's shape.
     @ViewBuilder private var camera: some View {
@@ -240,7 +240,7 @@ struct CapturesPage: View {
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),
     ]
 
-    static let recordNote = "Pick a screen, a window or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
+    static let recordNote = "Pick a screen, a window or an area, and Pilot records it as an .mp4. You see the time on Capture's item or in the top bar, with Stop and Pause."
 
     private func folderRow(_ title: String, kind: CaptureKind, info: String) -> some View {
         let folder = store.folder(kind)

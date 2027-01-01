@@ -62,9 +62,9 @@ struct ReadAloudBlock: View {
     @State private var voicesOpen = false
     /// The sections whose More is open, by heading.
     @State private var opened: Set<String> = []
-    static let kokoroInfo = "Voices made by a neural network, far more natural than Apple's, running on this Mac: nothing you "
-        + "read leaves it. Once downloaded, Automatic reads English in Kokoro's best voice; Apple's voices read other languages, "
-        + "and English too if Kokoro cannot."
+    static let kokoroInfo = "These voices are made by a neural network on this Mac, and they sound much more natural than Apple's. Nothing you "
+        + "read leaves your Mac. Once downloaded, Automatic reads English in Kokoro's best voice. Apple's voices read other languages, "
+        + "and English too if Kokoro can't."
 
     static let pauseMediaInfo = "Pauses your music or video when the reading starts, and plays it again when it ends or you stop it. "
         + "It works with the app shown under Now Playing in Control Centre."
@@ -80,7 +80,7 @@ struct ReadAloudBlock: View {
                 BindKey(action: ReadAloud.id)
             }
             BlockRow {
-                HStack(spacing: 6) { Text("Speed"); InfoMark(text: "How fast the voice reads, whichever voice is picked.") }.frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) { Text("Speed"); InfoMark(text: "How fast the voice reads, for every voice you pick.") }.frame(maxWidth: .infinity, alignment: .leading)
                 KitSlider(value: $speech.rate, range: ReadAloudSettings.rates, step: 0.05, label: "Read aloud speed")
             }
             .landingRing(ReadAloudSettings.rateKey)
@@ -125,8 +125,8 @@ struct ReadAloudBlock: View {
     @ViewBuilder private func voices(_ others: Int) -> some View {
             BlockRow {
                 pick("") {
-                    TitledText(title: Text("Automatic"), detail: kokoro.isReady ? "Kokoro for English, else the best voice for the text's language"
-                               : "The best voice for the text's language").padding(.vertical, 4)
+                    TitledText(title: Text("Automatic"), detail: kokoro.isReady ? "Uses Kokoro for English, or else the best voice for the language of the text"
+                               : "Uses the best voice for the language of the text").padding(.vertical, 4)
                 }
             }
             languages(mine)
@@ -237,9 +237,9 @@ struct ReadAloudBlock: View {
         BlockRow {
             Image(systemName: "person.wave.2").foregroundStyle(ink.muted).frame(width: 18).accessibilityHidden(true)
             let detail = switch speech.personal {
-            case .denied: "Not allowed: System Settings › Privacy & Security › Personal Voice"
-            case .allowed: "Allowed: it is in the list under Yours once you made one in Accessibility › Personal Voice"
-            default: "macOS asks once before Pilot may read in your voice"
+            case .denied: "Not allowed. You can change this in System Settings › Privacy & Security › Personal Voice"
+            case .allowed: "Allowed. Once you make one in Accessibility › Personal Voice, it shows in the list under Yours"
+            default: "macOS asks you once before Pilot can read in your voice"
             }
             TitledText(title: Text("Your Personal Voice"), detail: detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             if speech.personal == .notAsked {
