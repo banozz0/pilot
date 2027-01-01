@@ -51,6 +51,8 @@ extension ControlVerbs {
                     "detail": row.detailIsKey ? .null : row.detail.map(JSONValue.string) ?? .null,
                     "heading": headings[index].map { .string(Self.heading($0)) } ?? .null,
                     "offer": .bool(row.isOffer), "favourite": .bool(favourite),
+                    // The ⌘ number that runs it (MenuModel.numbered).
+                    "shortcut": (nav.atRoot || !nav.hub && !nav.inFiles ? nav.number(at: index) : nil).map { .string("⌘\($0)") } ?? .null,
                     "actions": .array(actions.map { .string($0.title) }),
                 ])
             }
@@ -64,7 +66,7 @@ extension ControlVerbs {
                 let noMatch = !query.isEmpty && !nav.rows.isEmpty && nav.rows.allSatisfy(\.isOffer)
                 let shape = MenuPanelSize.shape(branch: nav.branch, query: query, isList: nav.isList, only: nav.only)
                 // The face as Line draws it, without an answer card's room or the window's shadow margins.
-                let size = query.isEmpty ? MenuPanelSize.lineRoot(rows: nav.rows.count)
+                let size = query.isEmpty ? MenuPanelSize.lineRoot(rows: nav.rows.count, headings: nav.homeHeadings.count)
                     : MenuPanelSize.line(shape, rows: nav.rows.count, headings: headings.count, extra: noMatch ? MenuModel.noMatchRoom : 0)
                 answer["size"] = .object(["width": .number(Double(size.width)), "height": .number(Double(size.height))])
             }

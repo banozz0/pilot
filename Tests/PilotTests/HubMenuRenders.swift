@@ -28,7 +28,7 @@ struct HubMenuRenders {
         }
     }
 
-    /// Hub's home over Column's root entries: two favourites (an app and an action), picks that make four suggestions,
+    /// Hub's home over Column's root entries: Column's four favourites, picks that make four suggestions,
     /// then the list; again with Apps' first row selected, with Cmd+K on a favourite, and as a new install sees it (no
     /// favourites, nothing picked: Apps first).
     static func homes() throws -> [(String, MenuModel)] {
@@ -38,7 +38,7 @@ struct HubMenuRenders {
         let apps = named(built.filter { $0.kind == .app && $0.frecencyKey != nil })
         let actions = named(built.filter { $0.kind.tab == .action && $0.inSearch && $0.frecencyKey != nil })
         let keys = (apps.compactMap(\.frecencyKey), actions.compactMap(\.frecencyKey))
-        let favourites: Set<String> = [keys.0[0], keys.1[0]]
+        let favourites = LineMenuRenders.favourites
         var picks: [String: [Date]] = [:]
         for (key, times) in [(keys.0[1], 6), (keys.0[2], 3), (keys.1[1], 4), (keys.0[3], 1)] {
             picks[key] = (0..<times).map { now.addingTimeInterval(Double(-$0) * 3_600) }
