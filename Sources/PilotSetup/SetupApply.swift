@@ -173,6 +173,7 @@ public final class SetupApply {
         turnsOn = ledger.result.how == .on
         do {
             try write(ledger, to: ledgerFile)
+            clearParts(ledger.steps)
             let kept = try store.kept(ledger.kept)
             if !ledger.undoing, ledger.tries <= 2 {
                 do {
@@ -184,6 +185,7 @@ public final class SetupApply {
             }
             ledger.undoing = true
             try write(ledger, to: ledgerFile)
+            clearParts(ledger.steps)
             return undo(ledger, kept)
         } catch is SetupHalt {
             return ledger.result  // A test's crash: everything stays as the stop left it.
@@ -272,24 +274,40 @@ public final class SetupApply {
             try write(SetupJSON.file(.object(fields)), root, path)
         case .file(let root, let path):
             guard let value else { return try remove(root, path) }
-            try write(value.data(), root, path)
-            let file = store.url(root, path).path(percentEncoded: false)
-            if value.executable { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file) }
-            else if try store.current(place)?.executable == true { try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file) }
-            // A note keeps its day: the list is sorted by it.
-            var dates: [FileAttributeKey: Any] = [:]
-            dates[.creationDate] = value.created
-            dates[.modificationDate] = value.modified
-            if !dates.isEmpty { try? FileManager.default.setAttributes(dates, ofItemAtPath: file) }
+            try write(value.data(), root, path, as: value)
         }
     }
 
-    /// Whole or not at all, each folder on the way made and none of them a link.
-    private func write(_ data: Data, _ root: SetupRoot, _ path: String) throws {
-        try store.reachable(root, path)
-        let url = store.url(root, path)
+    /// Whole or not at all, its mode and dates with it: a stop never leaves a file that is neither the old one nor the new.
+    /// Each folder on the way is made, and none of them is a link.
+    private func write(_ data: Data, _ root: SetupRoot, _ path: String, as value: SetupValue? = nil) throws {
+        let there = try store.reachable(root, path) == .file
+        let url = store.url(root, path), file = url.path(percentEncoded: false), part = Self.part(url), half = part.path(percentEncoded: false)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try? FileManager.default.removeItem(at: part)
+        try data.write(to: part, options: .withoutOverwriting)
+        // A file of settings keeps the mode it has here.
+        let mode = try value.map { $0.executable ? 0o755 : 0o644 } ?? (there ? try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int : nil) ?? 0o644
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: half)
+        // A note keeps its day: the list is sorted by it.
+        var dates: [FileAttributeKey: Any] = [:]
+        dates[.creationDate] = value?.created
+        dates[.modificationDate] = value?.modified
+        if !dates.isEmpty { try? FileManager.default.setAttributes(dates, ofItemAtPath: half) }
+        try halt("part \(root.rawValue)/\(path)")
+        guard rename(half, file) == 0 else { throw SetupError("\(path) could not be written") }
+    }
+
+    /// What a write has made so far, beside its file; one a stop left is cleared at the next start.
+    private static func part(_ url: URL) -> URL { url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).pilot-part") }
+
+    private func clearParts(_ steps: [Ledger.Step]) {
+        for step in steps {
+            guard let (root, path) = SetupPlace(step.place)?.path, store.isFolder(root, (path as NSString).deletingLastPathComponent) else { continue }
+            let part = Self.part(store.url(root, path))
+            if exists(part) { try? FileManager.default.removeItem(at: part) }
+            tidy(root, path)
+        }
     }
 
     /// Out of its folder and into one that goes to the Trash at the end; folders it leaves empty go with it.

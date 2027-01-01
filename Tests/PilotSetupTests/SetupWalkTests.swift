@@ -76,11 +76,13 @@ import PilotCore
         let whole = bert.twin()
         _ = try open(whole)
         let wanted = whole.state(dates: false)
+        let pressed = bert.twin()
+        _ = try pressed.apply.prepare(file, kinds: Self.all, pilot: "1.2")
         for stop in stride(from: part, to: try steps(), by: 8) {
-            let mac = bert.twin()
-            _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+            let mac = pressed.twin()
             stopping(mac, at: stop, with: SetupHalt())
             _ = mac.apply.run()
+            mac.settings.crash()
             let next = SetupApply(mac.store, hasApp: { _ in true })
             #expect(next.isWaiting, "stop \(stop)")
             #expect(next.run()?.end == .done, "stop \(stop)")
@@ -92,9 +94,10 @@ import PilotCore
     /// A step that fails puts everything back.
     @Test(arguments: 0..<8) func aStepThatFailsPutsEverythingBack(_ part: Int) throws {
         let before = bert.state()
+        let pressed = bert.twin()
+        _ = try pressed.apply.prepare(file, kinds: Self.all, pilot: "1.2")
         for stop in stride(from: part, to: try steps(), by: 8) {
-            let mac = bert.twin()
-            _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+            let mac = pressed.twin()
             stopping(mac, at: stop, with: SetupError("the disk is full"))
             let result = try #require(mac.apply.run())
             #expect(result.end == .unchanged && result.why == "the disk is full", "stop \(stop)")
@@ -120,6 +123,7 @@ import PilotCore
         }
         _ = mac.apply.run()
         #expect(undone == 20)
+        mac.settings.crash()
         #expect(MadeUpMac.differs(before, mac.state()) != [])
         #expect(SetupApply(mac.store, hasApp: { _ in true }).run()?.end == .unchanged)
         #expect(MadeUpMac.differs(before, mac.state()) == [])
@@ -163,18 +167,29 @@ import PilotCore
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note)
         #expect(MadeUpMac.differs(before, closed.state()) == [])
 
-        // The copy was damaged or removed between the press and Pilot's end.
-        for damage in [true, false] {
-            let mac = bert.twin()
-            let waiting = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2"), copy = mac.store.setups.appending(path: waiting.kept)
-            if damage {
-                var bytes = try Data(contentsOf: copy)
-                bytes[bytes.count - 200] ^= 0xFF
-                try bytes.write(to: copy)
-            } else { try FileManager.default.removeItem(at: copy) }
-            #expect(mac.apply.run()?.end == .unchanged)
-            #expect(MadeUpMac.differs(before, mac.state()) == [])
+        // The copy was removed between the press and Pilot's end.
+        let mac = bert.twin(), waiting = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        try FileManager.default.removeItem(at: mac.store.setups.appending(path: waiting.kept))
+        #expect(mac.apply.run()?.end == .unchanged)
+        #expect(MadeUpMac.differs(before, mac.state()) == [])
+    }
+
+    /// One wrong byte anywhere in the copy between the press and Pilot's end: nothing changes, or the byte is one nothing
+    /// reads and the way back is still exact.
+    @Test(arguments: 0..<8) func aDamagedCopyNeverCostsAnything(_ part: Int) throws {
+        let before = bert.state(), first = bert.twin()
+        let size = try Data(contentsOf: first.store.setups.appending(path: first.apply.prepare(file, kinds: Self.all, pilot: "1.2").kept)).count
+        var refused = 0
+        for n in stride(from: part, to: 96, by: 8) {
+            let mac = bert.twin(), copy = try mac.store.setups.appending(path: mac.apply.prepare(file, kinds: Self.all, pilot: "1.2").kept), at = size * n / 96
+            var bytes = try Data(contentsOf: copy)
+            bytes[at] ^= 0xFF
+            try bytes.write(to: copy)
+            let result = try #require(mac.apply.run())
+            if result.end == .unchanged { refused += 1 } else { #expect(try back(mac, to: result.kept).end == .done, "byte \(at)") }
+            #expect(MadeUpMac.differs(before, mac.state()) == [], "byte \(at)")
         }
+        #expect(refused > 6)
     }
 
     /// What Pilot saved between the press and its end is in the copy the way back uses.
@@ -197,6 +212,31 @@ import PilotCore
         bert.settings.failsToSave = true
         #expect(bert.apply.run()?.end != .done)
         #expect(MadeUpMac.differs(before, bert.state()) == [])
+    }
+
+    /// Through macOS's own preferences, one value of each type a property list has: a yes stays a yes, not a 1.
+    @Test func everyTypeOfSettingGoesBackAsItWas() throws {
+        let to = MadeUpMac("bert", filled: false), from = MadeUpMac("anna", filled: false), domain = to.root.appending(path: "defaults").path(percentEncoded: false)
+        let real = PreferencesSettings(domain: domain), names = ["launcher.look", "notes.look", "windows.swipeWorkspaces", "ai.answerStyle", "ai.provider", "layerKey.chosen", "look.windowBorderWidth"]
+        #expect(names.allSatisfy { if case .goes? = MadeUpMac.marks.mark(setting: $0) { true } else { false } })
+        let values: [Any] = [true, 1, 1.0, Date(timeIntervalSince1970: 1_700_000_000.25), Data([0, 1, 255]), ["a", 0, false] as [Any], ["n": ["on": true, "count": 1, "part": 0.5] as [String: Any]]]
+        for (name, value) in zip(names, values) { real.set(value, name) }
+        for (name, value) in zip(names, values.reversed()) { from.settings.held[name] = value }
+        try real.flush()
+        func all() throws -> Data {
+            let held = CFPreferencesCopyMultiple(nil, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as! [String: Any]
+            return try PropertyListSerialization.data(fromPropertyList: held, format: .xml, options: 0)
+        }
+        let before = try all()
+        #expect(String(decoding: before, as: UTF8.self).contains("<true/>"))
+        to.through = real
+        let url = from.root.appending(path: "one.pilotsetup")
+        try from.save(to: url)
+        _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+        let result = try #require(to.apply.run())
+        #expect(result.end == .done && real.value("launcher.look") is [String: Any] && real.value("look.windowBorderWidth") as? Bool == true)
+        #expect(try back(to, to: result.kept).end == .done)
+        #expect(try all() == before)
     }
 
     // MARK: What may only grow

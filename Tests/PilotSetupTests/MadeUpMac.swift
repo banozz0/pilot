@@ -2,14 +2,23 @@ import Foundation
 import PilotCore
 @testable import PilotSetup
 
-/// Settings in memory, as typed property-list values.
+/// Settings in memory, as typed property-list values. What was not flushed is lost in a crash, as macOS may lose it.
 final class MemorySettings: SetupSettings {
-    var held: [String: Any] = [:]
+    var held: [String: Any] = [:] { didSet { if !isSetting { saved = held } } }
+    private var saved: [String: Any] = [:], isSetting = false
     var failsToSave = false
     func keys() -> [String] { held.keys.sorted() }
     func value(_ key: String) -> Any? { held[key] }
-    func set(_ value: Any?, _ key: String) { held[key] = value }
-    func flush() throws { if failsToSave { throw SetupError("macOS did not save the settings") } }
+    func set(_ value: Any?, _ key: String) {
+        isSetting = true
+        held[key] = value
+        isSetting = false
+    }
+    func flush() throws {
+        if failsToSave { throw SetupError("macOS did not save the settings") }
+        saved = held
+    }
+    func crash() { held = saved }
 }
 
 /// A Mac with a made-up setup in a throwaway folder: every kind and every store filled, and beside them what may never
@@ -23,6 +32,8 @@ final class MadeUpMac {
     let name: String
     let root: URL
     let settings = MemorySettings()
+    /// A test's settings through macOS, in place of those in memory.
+    var through: (any SetupSettings)?
     var support: URL { root.appending(path: "support", directoryHint: .isDirectory) }
     var notes: URL { root.appending(path: "notes", directoryHint: .isDirectory) }
     var canvases: URL { root.appending(path: "canvases", directoryHint: .isDirectory) }
@@ -30,7 +41,7 @@ final class MadeUpMac {
     var home: String { "/Users/\(name)" }
     var clock = Date(timeIntervalSince1970: 1_798_800_000)
 
-    lazy var store = SetupStore(settings: settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
+    lazy var store = SetupStore(settings: through ?? settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
                                 now: { [unowned self] in clock },
                                 trash: { [trash] url in
                                     try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
