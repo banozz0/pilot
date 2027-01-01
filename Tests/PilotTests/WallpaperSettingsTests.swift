@@ -5,12 +5,58 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
+/// A drag as a SwiftUI onDrag makes it: a file promise that also carries the file's address.
+private final class PromisedFile: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
+    var file = URL(filePath: "/")
+    override func writableTypes(for board: NSPasteboard) -> [NSPasteboard.PasteboardType] { super.writableTypes(for: board) + [.fileURL] }
+    override func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .fileURL ? (file as NSURL).pasteboardPropertyList(forType: type) : super.pasteboardPropertyList(forType: type)
+    }
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType type: String) -> String { "a.png" }
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping ((any Error)?) -> Void) { completionHandler(nil) }
+}
+
+@MainActor
+private final class MadeUpDrag: NSObject, NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard, draggingDestinationWindow: NSWindow?
+    init(_ board: NSPasteboard, over window: NSWindow) { draggingPasteboard = board; draggingDestinationWindow = window }
+    let draggingSourceOperationMask = NSDragOperation.copy, draggingLocation = NSPoint(x: 20, y: 20), draggedImageLocation = NSPoint.zero
+    let draggedImage: NSImage? = nil, draggingSource: Any? = nil, draggingSequenceNumber = 1, springLoadingHighlight = NSSpringLoadingHighlight.none
+    var draggingFormation = NSDraggingFormation.default, animatesToDestination = false, numberOfValidItemsForDrop = 1
+    func slideDraggedImage(to point: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+}
+
 /// Story 160: Desktop › Wallpapers keeps the folders and images that cycle, the order, the screens and the interval; the timer
 /// runs only while an interval is set and the screen is seen. The block drawn offscreen in each style and read back;
 /// PILOT_RENDER_DIR keeps the PNGs.
 @MainActor
 @Suite("Wallpaper settings")
 struct WallpaperSettingsTests {
+    @Test("A screen's card takes a picture dragged from Browse all, and one from Finder")
+    func cardTakesDrop() async throws {
+        let file = URL(filePath: "/made-up/a.png"), promise = PromisedFile()
+        (promise.fileType, promise.delegate, promise.file) = ("public.png", promise, file)
+        for (from, item) in [("Browse all", promise as any NSPasteboardWriting), ("Finder", file as NSURL)] {
+            var took: [URL] = []
+            let card = NSHostingView(rootView: Color.clear.frame(width: 40, height: 40).takesPicture(radius: 4) { took.append($0) })
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [], backing: .buffered, defer: true)
+            window.contentView = card
+            card.layoutSubtreeIfNeeded()
+            func takers(_ view: NSView) -> [NSView] { (view.registeredDraggedTypes.isEmpty ? [] : [view]) + view.subviews.flatMap(takers) }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            board.writeObjects([item])
+            let drag = MadeUpDrag(board, over: window), taker = try #require(takers(card).first)
+            #expect(taker.draggingEntered(drag) == .copy, "\(from)")
+            #expect(taker.performDragOperation(drag), "\(from)")
+            for _ in 0..<50 where took.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(took == [file], "\(from)")
+        }
+    }
+
     static func defaults() -> UserDefaults { UserDefaults(suiteName: testSuite())! }
 
     @Test("Starts on ~/Pictures/Wallpapers by name on the screen in front, never on its own; every change is kept")

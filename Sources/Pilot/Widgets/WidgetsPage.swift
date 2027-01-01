@@ -343,12 +343,7 @@ struct WidgetsPage: View {
             if SettingsRole.isOn { SettingsMirror.shared.follow(.preview, false) }
         }
         // A widget folder or .zip dropped on the page imports, locked, as Import folder… does.
-        .dropDestination(for: URL.self) { urls, _ in
-            // Files on this Mac only: a dropped web link is no widget.
-            let picked = urls.filter { $0.isFileURL && ($0.hasDirectoryPath || $0.pathExtension.lowercased() == "zip") }
-            picked.forEach(model.importFolder)
-            return !picked.isEmpty
-        }
+        .takesFiles(where: { $0.hasDirectoryPath || $0.pathExtension.lowercased() == "zip" }) { $0.forEach(model.importFolder) }
         .modifier(WidgetsPageSheets(model: model))
     }
 

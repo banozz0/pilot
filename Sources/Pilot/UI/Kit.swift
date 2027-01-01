@@ -47,6 +47,52 @@ extension View {
     func menuRows() -> some View { toggleStyle(.automatic) }
 }
 
+// MARK: - Dropped files
+
+extension View {
+    /// Takes the files dropped here that `wanted` passes; `over` while such a drag is over it. AppKit's own drop, because
+    /// SwiftUI's gives an empty list for a drag that one of Pilot's own onDrag started (a picture from Browse all, a file
+    /// from the Folder widget), which carries a file promise beside the file's address (build 4311, Sven 2027-01-01).
+    func takesFiles(over: Binding<Bool> = .constant(false), where wanted: @escaping (URL) -> Bool = { _ in true }, _ take: @escaping ([URL]) -> Void) -> some View {
+        background { FileDrop(over: over, wanted: wanted, take: take) }
+    }
+}
+
+private struct FileDrop: NSViewRepresentable {
+    @Binding var over: Bool
+    let wanted: (URL) -> Bool
+    let take: ([URL]) -> Void
+
+    func makeNSView(context: Context) -> Area {
+        let area = Area()
+        area.registerForDraggedTypes([.fileURL])
+        return area
+    }
+    func updateNSView(_ area: Area, context: Context) { area.drop = self }
+
+    final class Area: NSView {
+        var drop: FileDrop?
+
+        private func files(_ drag: any NSDraggingInfo) -> [URL] {
+            let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            return drop.map { urls.filter($0.wanted) } ?? []
+        }
+        override func draggingEntered(_ drag: any NSDraggingInfo) -> NSDragOperation {
+            guard !files(drag).isEmpty else { return [] }
+            drop?.over = true
+            return .copy
+        }
+        override func draggingExited(_ drag: (any NSDraggingInfo)?) { drop?.over = false }
+        override func draggingEnded(_ drag: any NSDraggingInfo) { drop?.over = false }
+        override func performDragOperation(_ drag: any NSDraggingInfo) -> Bool {
+            let files = files(drag)
+            guard !files.isEmpty else { return false }
+            drop?.take(files)
+            return true
+        }
+    }
+}
+
 // MARK: - Focus border
 
 extension View {
