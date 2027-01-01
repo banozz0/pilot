@@ -60,7 +60,7 @@ struct MenuBarPage: View {
                 KitPage {
                     if let problem = store.loadError { FinePrint(text: problem, color: ink.red) }
                     HStack(spacing: 12) {
-                        Text("Each item's switch and style, for the bar picked here.").font(ink.ui(13)).foregroundStyle(ink.text2)
+                        Text("Switch each item on or off and pick its style, for the bar you choose here.").font(ink.ui(13)).foregroundStyle(ink.text2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         placements
                     }
@@ -107,7 +107,7 @@ struct MenuBarPage: View {
     private func barSwitch(_ store: BarItemsStore, _ topBar: TopBarController) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SwitchCard(symbol: "menubar.rectangle", name: "Top bar", isOn: topBar.isOn, busy: topBar.busy,
-                       detail: "Pilot's own bar in place of the macOS menu bar. On hides the menu bar (it still slides down when you point at the top edge); items in both bars move to it. Off gives the menu bar back as it was.") {
+                       detail: "Shows Pilot's own bar in place of the macOS menu bar. The menu bar hides, but it still slides down when you point at the top edge of the screen. Items that are in both bars move to Pilot's bar. Turn this off to get the menu bar back as it was.") {
                 topBar.set(!topBar.isOn)
             }
             if let problem = topBar.problem { FinePrint(text: problem, color: ink.red) }
@@ -119,7 +119,7 @@ struct MenuBarPage: View {
     /// picker go under the words, never past the edge.
     private func instructions(_ store: BarItemsStore) -> some View {
         BlockRowLayout(spacing: 12) {
-            Text("Drag from the tray onto the bar to add, along it to reorder, back to the tray to take off. Drop an item on the Group's dotted outline to group it; drag it out, or right-click Ungroup, to take it out.")
+            Text("Drag an item from the tray to the bar to add it. Drag it along the bar to move it, or back to the tray to take it off. Drop an item on the dotted outline of the Group to add it to the group. To take it out again, drag it out, or right-click it and pick Ungroup.")
                 .font(ink.ui(13)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             resets(store)
@@ -140,14 +140,14 @@ struct MenuBarPage: View {
     /// Same system-name bindings, with row identity kept separate from the visible nickname.
     func screenChoices(_ topBar: TopBarController) -> some View {
         Tile(title: "Screens", symbol: "display") {
-            FinePrint(text: "The top bar shows on each screen switched on here.").padding(.bottom, 4)
+            FinePrint(text: "The top bar shows on every screen you switch on here.").padding(.bottom, 4)
             ForEach(Self.screenRows(topBar.connected), id: \.id) { row in
                 let screen = row.screen
                 let label = nicknames.label(systemName: screen.name, displayUUID: row.displayUUID)
                 Toggle(isOn: Binding(get: { !topBar.leftOut.contains(screen.name) },
                                      set: { on in if on { topBar.leftOut.remove(screen.name) } else { topBar.leftOut.insert(screen.name) } })) {
                     TitledText(title: label,
-                               detail: "\(TopBarGeometry.inset(screen.strip)) pt high, the menu bar's own height").lineLimit(1)
+                               detail: "\(TopBarGeometry.inset(screen.strip)) pt high, the same as the menu bar").lineLimit(1)
                         .help(label)
                 }
                 .toggleStyle(.pilotSwitchRow)
@@ -176,30 +176,30 @@ struct MenuBarPage: View {
         return Tile(title: "Bar background", symbol: "paintbrush") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    label("Background", "Solid paints the bar in its colour; Glass lets the desktop show through, whatever Themes' own Glass is. Its dropdowns, drops and notification cards follow it, on glass over Clear.")
+                    label("Background", "Solid gives the bar one colour. Glass lets your desktop show through, even if you don't use glass in Themes. The bar's menus and notification cards match it, and they use glass when the bar is Clear.")
                     Segments(selection: $store.background, options: TopBarBackground.allCases.map { ($0, $0.title) }, label: "Background")
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 10) {
-                    label("Colour", "The theme's bar colour until you pick one of your own.")
+                    label("Colour", "The bar uses your theme's colour until you pick your own.")
                     ColourChoicePicker(choice: $store.colour, theme: TopBarColour.ground(.theme, style: TopBarWindows.tokens(.shared)),
                                        label: "Bar colour")
                     Spacer(minLength: 0)
                 }
                 // Each item in its own colour (Sven, Q251), on by default.
                 HStack(spacing: 10) {
-                    label("Item colours", "CPU, GPU and memory turn amber at 70 % and red at 90 %, the disk at 85 and 95 %, the temperature at 80 and 95 °C, the battery at 20 and 10 % left. Other apps' items keep their own colours, Claude's glyph its orange; Pilot's own items stay in the theme's colour. Off, the bar is one colour.")
+                    label("Item colours", "Items change colour when something needs your attention. CPU, GPU and memory turn amber at 70 % and red at 90 %, the disk at 85 % and 95 %, the temperature at 80 °C and 95 °C, and the battery when 20 % and 10 % are left. Items from other apps keep their own colours, and Claude's stays orange. Everything else uses your theme's colour. When this is off, the whole bar is one colour.")
                     Toggle("Item colours", isOn: $store.itemColours).toggleStyle(.pilotSwitch)
                     Spacer(minLength: 0)
                 }
-                FinePrint(text: "Glass tints the glass with the colour, at Themes' Transparency. Clear shows the wallpaper with no tint, as the macOS menu bar does, the text in the theme's own colour. On a colour the theme's text would not read on, the bar's text turns white or dark.")
+                FinePrint(text: "Glass gives the bar a tint of this colour. Transparency in Themes sets how strong it is. Clear shows your wallpaper without a tint, like the macOS menu bar, with text in your theme's colour. If the text would be hard to read on the colour you pick, it turns white or dark.")
             }
         }
     }
 
     private var placements: some View {
         HStack(spacing: 8) {
-            InfoMark(text: items ? "Which bar these switches are for; the Menu bar tab's strip shows the same one." : "Which bar the strip and the switches on Items are for.")
+            InfoMark(text: items ? "Which bar these switches are for. The strip on the Menu bar tab shows the same bar." : "Which bar you set up with this strip and with the switches on Items.")
             Segments(selection: $placement, options: BarPlacement.allCases.map { ($0, $0.title) }, label: "Shows")
         }
     }
@@ -427,7 +427,7 @@ struct MenuBarPage: View {
             shape.fill(joining ? ink.accent.opacity(0.14) : .clear)
                 .overlay { shape.strokeBorder(joining ? ink.accent : ink.line2, style: StrokeStyle(lineWidth: joining ? 1.5 : 1, dash: [3, 2])) }
                 .contentShape(shape)
-                .help("\(name): drag its edge to move it whole, drop an item on it to group it, or drag one out")
+                .help("\(name). Drag its edge to move the whole group, drop an item on it to add it, or drag an item out")
                 .onDrag {
                     dragged = group
                     return NSItemProvider(object: group.rawValue as NSString)
@@ -591,9 +591,9 @@ struct MenuBarPage: View {
             }))
             .toggleStyle(.pilotSwitchRow(info: "Off, the Other apps panel shows a plain glyph for each app's item."))
             .font(ink.ui(12, .medium))
-            FinePrint(text: "The Other apps panel shows each app's items as macOS draws them. Needs Screen Recording, for this alone.")
+            FinePrint(text: "The Other apps panel shows each icon as it looks in the menu bar. This needs Screen Recording.")
             if engine.barSources.readings.menuApps.opensInPlace {
-                FinePrint(text: "On macOS 27.2 an app's menu opens at its own spot in the menu bar, not under the panel.")
+                FinePrint(text: "On macOS 27.2, the menu of an app opens at its own place in the menu bar, not under the panel.")
             }
             if store.settings.exactMenuItems, pictures.lacksPermission {
                 Button("Allow Screen Recording…") { PermissionDragPanel.openScreenRecording() }
@@ -678,7 +678,7 @@ struct MenuBarPage: View {
         // The page's settings grid (Wallpaper, Clipboard): label and ⓘ on the left, the control on the right.
         return Tile(title: "Clock", symbol: "clock") {
             BlockRow(first: true) {
-                label("Style", "What the clock item shows: the time, the date before it, or the time here and in a second zone.")
+                label("Style", "What the clock shows: the time, the date and the time, or the time here and in a second time zone.")
                 // The clock item's style, as `pilot bar style clock` and `bar.clockStyle` set it (P45).
                 Picker("Style", selection: Binding(get: { store.settings.entry(.clock).style }, set: { store.settings.set(.clock, style: $0) })) {
                     ForEach(BarKind.clock.styles, id: \.self) { Text($0.menuTitle).tag($0) }
@@ -686,7 +686,7 @@ struct MenuBarPage: View {
                 .labelsHidden().fixedSize()
             }
             BlockRow {
-                label("Time", "How the clock item writes the time; a pattern typed below shows here as Your own.")
+                label("Time", "How the clock writes the time. If you type your own pattern below, this says Your own.")
                 Picker("Time", selection: $store.settings.clock) {
                     ForEach(TopBarClockFormat.presets, id: \.format) { Text($0.title).tag($0.format) }
                     if !TopBarClockFormat.presets.contains(where: { $0.format == store.settings.clock }) {
@@ -698,7 +698,7 @@ struct MenuBarPage: View {
             // The pattern is the time alone: the style adds the date or the second zone around it, so the row says so
             // and the line under it shows the whole clock (Sven on build 74: Date + time beside "HH:mm").
             BlockRow {
-                label("Time pattern", "A date pattern, as macOS takes it, applied on Return: HH hours, mm minutes, ss seconds, h:mm a for 12 h. The style adds the date or the second zone around it.")
+                label("Time pattern", "Type a date pattern and press Return. HH is the hour, mm the minutes and ss the seconds, and h:mm a gives you a 12-hour clock. Style can add the date or a second time zone around it.")
                 TextField("Time pattern", text: Binding(get: { typed }, set: { pattern = $0 }))
                     .labelsHidden().font(ink.mono(12)).pilotField().frame(width: 160)
                     .onSubmit {
@@ -716,11 +716,11 @@ struct MenuBarPage: View {
 
     /// Other apps' notifications as Pilot's cards (spec notifications.html), beside the bell's item and the clock (settings
     /// tidy, Sven 2026-11-14): off by default, nothing runs until it's on.
-    static let showInInfo = "Floating: a bell you can drag, with each card beside it. Top bar: a bell item in Pilot's top bar "
-        + "with the count of new ones; each card drops under it and a click lists what arrived. Dock, while Pilot's dock is on: the same "
-        + "bell at the end of Pilot's dock; each card rises over it."
-    static let layerInfo = "Above apps: the bell and its list stay over every window. Below apps: they rest on the desktop under every "
-        + "window, as widgets do. A new card still pops up above apps while it shows."
+    static let showInInfo = "Floating shows a bell you can drag, and each card pops up beside it. Top bar puts a bell in Pilot's top bar "
+        + "with the number of new ones. Each card drops down from it, and a click shows what arrived. Dock works while Pilot's dock is on. It puts the same "
+        + "bell at the end of the dock, and each card pops up over it."
+    static let layerInfo = "Above apps keeps the bell and its list on top of every window. Below apps puts them on the desktop, behind every "
+        + "window, like widgets. A new card still pops up on top for as long as it shows."
 
     private var notifications: some View {
         @Bindable var settings = NotificationSettings.shared
@@ -728,7 +728,7 @@ struct MenuBarPage: View {
         return Tile(title: "Notifications", symbol: "bell") {
             BlockRow(first: true) {
                 Toggle("Show other apps' notifications in Pilot", isOn: $settings.enabled)
-                    .toggleStyle(.pilotSwitchRow(info: "Reads each notification macOS shows, through \(AccessPage.current.name), and draws a Pilot card where Show in says, with a bell and a list of what arrived. The list is kept on this Mac across a relaunch, never sent, and deleted when this goes off; macOS keeps its own copy. macOS's own banners, such as an app accessing your screen, show too. Do Not Disturb still silences them. It relies on how macOS builds Notification Center, so a macOS update can break it."))
+                    .toggleStyle(.pilotSwitchRow(info: "Pilot reads each notification that macOS shows, through \(AccessPage.current.name). It shows its own card in the place you pick in Show in, and a bell with a list of what arrived. The list stays on this Mac, also when Pilot restarts, and is never sent anywhere. Turning this off deletes it, but macOS keeps its own copy. Notices from macOS itself, like an app using your screen, show too. Do Not Disturb still keeps them quiet. A macOS update can break this, because it depends on how Notification Center is built."))
             }
             if settings.enabled {
                 BlockRow {
@@ -739,7 +739,7 @@ struct MenuBarPage: View {
                 }
                 if settings.showIn != .floating && placement == .floating {
                     BlockRow {
-                        FinePrint(text: "Pilot's top bar is off, so notifications show floating. Turn the top bar on above.")
+                        FinePrint(text: "Pilot's top bar is off, so your notifications show floating. Turn on the top bar above to change that.")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -752,7 +752,7 @@ struct MenuBarPage: View {
             }
             BlockRow {
                 Toggle("Hide macOS's own banner", isOn: $settings.hideMacBanners)
-                    .toggleStyle(.pilotSwitchRow(info: "Moves Notification Center's banners off screen while a Pilot card shows. Nothing is lost: the notification is still in macOS's Notification Center. A notification Pilot can't fully handle, like a reply, keeps macOS's banner."))
+                    .toggleStyle(.pilotSwitchRow(info: "Moves the macOS banner off the screen while Pilot shows its card. You don't lose anything, because the notification is still in Notification Center. If Pilot can't do everything a notification offers, like a reply, you still get the macOS banner."))
                     .disabled(!settings.enabled)
             }
         }
@@ -917,7 +917,7 @@ private enum BarReset {
 
     /// The ⓘ beside the two buttons: what each does to the bar the page shows.
     static func info(_ placement: BarPlacement) -> String {
-        "For the bar picked beside: Clear all takes every item off \(bars(placement)), the extensions' too; Pilot's own icon stays. Restore defaults brings back the default items there."
+        "Both buttons work on the bar you picked. Clear all takes every item off \(bars(placement)), also the ones from extensions, but Pilot's own icon stays. Restore defaults brings the default items back."
     }
 
     func question(_ placement: BarPlacement) -> String {
@@ -926,9 +926,9 @@ private enum BarReset {
     }
     var button: String { self == .clear ? "Clear all" : "Restore defaults" }
     func message(_ placement: BarPlacement) -> String {
-        let other = placement == .both ? "" : placement == .menuBar ? " Items also in the top bar stay there." : " Items also in the menu bar stay there."
+        let other = placement == .both ? "" : placement == .menuBar ? " Items that are also in the top bar stay there." : " Items that are also in the menu bar stay there."
         return self == .clear
-            ? "Every item leaves \(Self.bars(placement)), the extensions' too.\(other) Pilot's own icon stays: it is how you reach Pilot. Restore defaults brings the default items back."
+            ? "This takes every item off \(Self.bars(placement)), also the ones from extensions.\(other) Pilot's own icon stays, so you can still open Pilot. Restore defaults brings the default items back."
             : placement == .both
                 ? "The items, their order and their places go back to Pilot's defaults. The clock's pattern and the bar's colour stay."
                 : "Pilot's default items come back to \(Self.bars(placement)).\(other) The clock's pattern and the bar's colour stay."
@@ -946,7 +946,7 @@ struct BarPresetControls: View {
             // build 2577: "they need more space cause they're flush into each other").
             BlockRow(first: true) {
                 Text("Preset")
-                InfoMark(text: "The top bar's shape: Full strip, one strip the screen's width; Three islands, one island per side; Pills, each item or group its own pill.")
+                InfoMark(text: "The shape of the top bar. Full strip is one strip as wide as the screen. Three islands puts one island on the left, one in the middle and one on the right. Pills gives each item or group its own pill.")
                 Spacer()
                 Picker("Preset", selection: Binding(get: { store.settings.shape.name }, set: { value in
                     do { try store.choosePreset(value); problem = "" } catch { problem = String(describing: error) }
@@ -959,7 +959,7 @@ struct BarPresetControls: View {
             // floating under it. Full strip Attached is the bar before presets, Floating its floating strip (2026-11-15).
             BlockRow {
                 Text("Placement")
-                InfoMark(text: "Attached hangs the bar from the screen's top edge: Full strip the screen's whole width, each island or pill square on top and rounded below. Floating leaves a gap above it, every corner round.")
+                InfoMark(text: "Attached puts the bar against the top edge of the screen. Full strip then fills the whole width, and islands and pills are square on top and round below. Floating leaves a gap above the bar and makes every corner round.")
                 Spacer()
                 Segments(selection: Binding(get: { store.barAttached }, set: { on in
                     do { try store.setAttached(on); problem = "" } catch { problem = String(describing: error) }
@@ -985,7 +985,7 @@ struct BarPresetControls: View {
             }
             // Each preset its own layout (Sven, 2026-11-13); a note row as Notifications' are.
             BlockRow {
-                FinePrint(text: "Each preset keeps its own items, order and groups; one you open the first time starts from the bar you have now. Pack defaults and Restore are reviewed in Themes.")
+                FinePrint(text: "Each preset keeps its own items, order and groups. The first time you open one, it starts with the bar you have now. You can look at Pack defaults and Restore in Themes.")
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)  // KitRow's: off the rule above.
             }
             if !problem.isEmpty { BlockRow { FinePrint(text: problem, color: ink.red) } }

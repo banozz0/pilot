@@ -46,7 +46,7 @@ struct MouseButtonsBlocks: View {
         let selected = spot
         VStack(alignment: .leading, spacing: 0) {
             KitBlock(title: found.names.isEmpty ? "Your mouse" : found.names.joined(separator: ", "), symbol: "computermouse", note: Self.intro) {
-                InfoMark(text: "Each button's label and row say what it runs. A button with no bind keeps its own job.")
+                InfoMark(text: "The label and the row of each button say what it runs. A button without a bind does what it always does.")
             } content: {
                 BlockRow(first: true) {
                     let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
@@ -63,13 +63,13 @@ struct MouseButtonsBlocks: View {
                 table(rows, learn: learn, target: target, hyper: hyper)
             }
             KitBlock(title: "With Hyper held", symbol: "command") {
-                InfoMark(text: "Hold Hyper and press a button or roll the wheel: its Hyper action runs instead. Without Hyper, every click and scroll is untouched.")
+                InfoMark(text: "Hold Hyper and press a button or roll the wheel to run its Hyper action. Without Hyper, your clicks and scrolling stay as they are.")
             } content: {
                 hyperTable(hyperRows, learn: learn, target: target, hyper: hyper,
                            drags: Self.hyperDrags(drag: engine.settings.dragModifier))
             }
             KitBlock(title: "A key for rings", symbol: "keyboard") {
-                InfoMark(text: "Hold the key, flick toward a wedge, let go. Set or change it in Keyboard, as any other bind.")
+                InfoMark(text: "Hold the key, flick towards a wedge and let go. You can set or change the key in Keyboard, like any other bind.")
             } content: {
                 ringKeys
             }
@@ -195,7 +195,7 @@ struct MouseButtonsBlocks: View {
 
     /// Which buttons Hyper's drags keep, when Hyper is the drag key (left and right); nil when it is not.
     static func hyperDrags(drag: DragModifier) -> String? {
-        drag == .hyper ? "Left and right stay out: Hyper + drag moves and resizes windows (\(ZoomBoxKey.dragPlace))." : nil
+        drag == .hyper ? "Left and right are not in this list, because Hyper + drag moves and resizes windows (\(ZoomBoxKey.dragPlace))." : nil
     }
 
     /// With Hyper held's rows (P51): one per button row (its Hyper bind on the plain trigger's button), Hyper + scroll up
@@ -244,7 +244,7 @@ struct MouseButtonsBlocks: View {
 
     static let boxWidth: CGFloat = 272
 
-    static let intro = "Click a button on the drawing or its Sends field, press it on your mouse, pick what it runs."
+    static let intro = "Click a button on the drawing or its Sends field, press it on your mouse, then pick what it runs."
 
     /// The actions to pick from: media first, then the rest by module, those matching `search` only.
     static func choices(_ actions: [BindsPage.ActionInfo], search: String) -> [BindsPage.ActionInfo] {

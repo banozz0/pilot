@@ -38,7 +38,7 @@ struct HomePageTests {
         let none = HomeFix.of(Self.error, go: { _ in }, restartTiler: {})
         #expect(try fix(Self.access).title == "Grant \(AccessPage.current.name)" && none == nil)
         #expect(HomeGreeting.line(hyperOn: true, problems: [Self.tiler], layerKey: "Caps Lock", workspace: nil, tiler: "Pilot's tiler")
-                == "Hyper is on. Pilot's tiler is not running, so nothing tiles.")
+                == "Hyper is on. Pilot's tiler is not running, so your windows are not tiled.")
     }
 
     @Test("The greeting's line says what the Hyper switch is first, then what needs you, else what the layer key and tiling do")
@@ -47,10 +47,10 @@ struct HomePageTests {
             HomeGreeting.line(hyperOn: on, problems: problems, layerKey: "Caps Lock", workspace: workspace, tiler: "Pilot's tiler")
         }
         // The line names the tiler (card agent-bo-95423010).
-        #expect(line(true, []) == "Hyper is on. Caps Lock is your Hyper key; Pilot's tiler is tiling workspace 1.")
-        #expect(line(false, []) == "Hyper is off. Caps Lock does what macOS says; plain combos still run.")
-        #expect(line(true, [Self.tiler], nil) == "Hyper is on. Pilot's tiler is not running, so nothing tiles.")
-        #expect(line(false, [Self.tiler], nil) == "Hyper is off. Pilot's tiler is not running, so nothing tiles.")
+        #expect(line(true, []) == "Hyper is on. Caps Lock is your Hyper key. Pilot's tiler is tiling workspace 1.")
+        #expect(line(false, []) == "Hyper is off. Caps Lock is a normal key again. Binds without Hyper still run.")
+        #expect(line(true, [Self.tiler], nil) == "Hyper is on. Pilot's tiler is not running, so your windows are not tiled.")
+        #expect(line(false, [Self.tiler], nil) == "Hyper is off. Pilot's tiler is not running, so your windows are not tiled.")
         #expect(line(true, [Self.error]) == "Hyper is on. Could not install the keyboard tap.")
         #expect(line(true, [Self.tiler, Self.access], nil) == "Hyper is on. 2 things need you.")
         func field(_ works: Bool) -> [HomeProblems.Problem] {

@@ -17,16 +17,16 @@ struct FocusedWindowBlock: View {
 
     /// What each row does, the ⓘ's words.
     enum Info {
-        static let border = "A line around the window in front. Soft is 2 pt and Strong 4 pt, both in the theme's accent. Custom is any other width or colour, set below."
-        static let dim = "The other windows blur and darken so the one in front stands out. Soft blurs lightly and darkens 18%, Strong blurs most and darkens 40%. Custom is any other mix, set below."
-        static let key = "A key dims the other windows too, with the shake on or off. Press it again to bring them back."
+        static let border = "Draws a line around the window in front. Soft is 2 pt thick and Strong is 4 pt, both in your theme's accent colour. Custom is any other thickness or colour, and you set it below."
+        static let dim = "Blurs and darkens your other windows, so the one in front stands out. Soft blurs a little and darkens by 18%. Strong blurs the most and darkens by 40%. Custom is any other mix, and you set it below."
+        static let key = "This key dims your other windows too, even when the shake is off. Press it again to bring them back."
         static let borderWidth = "How thick the line around the window in front is, in points."
-        static let borderColour = "The line's colour: Theme follows the theme's accent, Custom keeps the one you pick."
-        static let blur = "How strongly the other windows blur: Off, or 1 light to 5 heavy."
-        static let darken = "How dark the other windows go, from Off to 80% black, with the blur or without it."
-        static let swings = "How many quick side-to-side swings count as a shake."
-        static let within = "How fast those swings must come, in seconds."
-        static let contrast = "How well Pilot's dimmest text reads over the brightest spot behind its glass. Amber means Pilot raised the surface to keep it readable."
+        static let borderColour = "The colour of the line. Theme uses your theme's accent colour, and Custom uses the one you pick."
+        static let blur = "How much your other windows blur. Pick Off, or a step from 1 (light) to 5 (heavy)."
+        static let darken = "How dark your other windows get, from Off to 80% black. This works with or without the blur."
+        static let swings = "How many quick swings from side to side count as a shake."
+        static let within = "How much time you have to make those swings, in seconds."
+        static let contrast = "How easy it is to read Pilot's faintest text over the brightest spot behind its glass. Amber means Pilot made its background more solid to keep the text readable."
     }
 
     static let dimTitle = "Dim other windows"

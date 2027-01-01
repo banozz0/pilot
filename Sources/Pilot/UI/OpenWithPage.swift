@@ -25,7 +25,7 @@ struct OpenWithPage: View {
         self.editor = editor
     }
 
-    static let intro = "The app each kind of file and link opens in."
+    static let intro = "Pick the app that opens each kind of file and link."
     static let introInfo = "Pilot changes nothing until you pick."
     /// Browser, text and Markdown: the kinds with a card of their own after the editor, with each card's tile and ⓘ.
     private static let mainCards: [(kind: FileKind, symbol: String, colour: TileColour, info: String)] = [
@@ -48,7 +48,7 @@ struct OpenWithPage: View {
     private var front: some View {
         KitPage(intro: Self.intro, info: Self.introInfo) {
             DefaultsSection(title: "Opens with",
-                            note: "Your editor, browser and text apps first; every other kind under All kinds.") {
+                            note: "Your editor, browser and text apps come first. Every other kind is under All kinds.") {
                 AccentLink(title: allKinds ? "Fewer kinds" : "All kinds", chevron: allKinds ? "chevron.up" : "chevron.down") {
                     withAnimation(Kit.change) { allKinds.toggle() }
                 }
@@ -57,7 +57,7 @@ struct OpenWithPage: View {
                     editorCard
                     ForEach(Self.mainCards, id: \.kind.id) { KindCard(kind: $0.kind, symbol: $0.symbol, colour: $0.colour, info: $0.info, model: kinds) }
                 }
-                FinePrint(text: "Web links: macOS asks you once to confirm a new browser.").padding(.top, 8)
+                FinePrint(text: "When you pick a new browser, macOS asks you once to confirm it.").padding(.top, 8)
                 if allKinds { others.padding(.top, 10) }
             }
             // Story 160's Apps for keys: the app or site each role key opens (Q462, Q463).
@@ -81,7 +81,7 @@ struct OpenWithPage: View {
         @Bindable var editor = editor
         let app = editor.app, automatic = editor.automatic
         return KindCardFrame(title: "Editor", detail: editor.pick == nil ? "automatic" : "your pick", symbol: "pencil", colour: .accent,
-                             info: "The app the editor key opens.") {
+                             info: "The app that the editor key opens.") {
             BindKey(action: "apps.editor")
         } picker: {
             AppPickerField(bundle: app, name: AppsModule.appName(app) ?? app, label: "Editor") {
@@ -91,7 +91,7 @@ struct OpenWithPage: View {
                 }
                 .pickerStyle(.inline).labelsHidden()
             }
-            .help("Automatic is the Mac's default app for text files, then for source code, when it is an editor (Xcode and TextEdit claim them as they install, so they do not count); else VS Code, Cursor, Zed or Sublime Text when installed; else TextEdit.")
+            .help("Automatic uses your Mac's default app for text files, or else the one for source code, if that app is an editor. Xcode and TextEdit don't count, because they make themselves the default when they are installed. Otherwise it picks VS Code, Cursor, Zed or Sublime Text if you have one, or else TextEdit.")
         }
     }
 

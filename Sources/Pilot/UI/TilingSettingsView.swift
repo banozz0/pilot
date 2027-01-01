@@ -50,10 +50,10 @@ struct TilingBody: View {
     }
 
     /// What Tiling's switch does, its ⓘ's words.
-    static let tilingInfo = "On, Pilot's tiler lays out every window: layouts, workspaces and the window binds. Off, no window is tiled, moved or resized."
+    static let tilingInfo = "Places your windows next to each other for you. You also get workspaces and the keys that move windows. When this is off, Pilot doesn't tile, move or resize any window."
 
     /// What Focus follows mouse does, its ⓘ's words.
-    static let focusFollowsMouseInfo = "Rest the pointer on a window and it takes focus, as a click would, and the border moves to it. Not while a button is held or a menu is open, nor over the menu bar, a bar, the Dock or the desktop."
+    static let focusFollowsMouseInfo = "Rest the pointer on a window and it becomes the active one, as if you clicked it. The border moves to it too. This doesn't happen while you hold a mouse button or have a menu open, or when you point at the menu bar, a bar, the Dock or the desktop."
 
     /// The one switch for the whole tiler (Sven, 2026-11-18): off for a new install.
     private var tilingSwitch: some View {
@@ -75,7 +75,7 @@ struct TilingBody: View {
     /// back; the block's scrolling keys still decode.
     private var scrolling: some View {
         KitBlock(title: "Scrolling", symbol: "rectangle.split.3x1.fill") {
-            InfoMark(text: "A workspace in the Scrolling layout lays its windows out as columns on a strip, and Hyper+← → scrolls it.")
+            InfoMark(text: "In the Scrolling layout, the windows of a workspace are columns in one long row. Press Hyper+← or → to scroll through them.")
         } content: {
             ScrollingEditor(block: block)
         }
@@ -93,7 +93,7 @@ struct TilingBody: View {
             }
             BlockRow {
                 Toggle("Animate windows", isOn: block.binding(\.glide))
-                    .toggleStyle(.pilotSwitchRow(info: "Tiled windows slide to their new place in under a fifth of a second. Reduce Motion and Low Power Mode always jump."))
+                    .toggleStyle(.pilotSwitchRow(info: "Tiled windows slide to their new place in less than a fifth of a second. With Reduce Motion or Low Power Mode on, they jump there."))
             }
         }
     }
@@ -155,11 +155,11 @@ private struct GapsEditor: View {
                 .frame(width: 220, height: 124).frame(maxWidth: .infinity).padding(.bottom, 6)
             BlockRow {
                 Toggle("Gaps on", isOn: block.binding(\.gapsOn))
-                    .toggleStyle(.pilotSwitchRow(info: "Room between tiled windows and at the screen's edges. Off keeps both sizes for when it is back on."))
+                    .toggleStyle(.pilotSwitchRow(info: "Adds space between tiled windows and around the edges of the screen. Your sizes are kept while it's off, so they come back when you turn it on again."))
             }
-            BlockRow { DraftSlider(title: "Between windows", info: "The room between tiled windows, in points.", label: "Gap between windows", value: shown.inner,
+            BlockRow { DraftSlider(title: "Between windows", info: "The space between tiled windows, in points.", label: "Gap between windows", value: shown.inner,
                                    draft: $inner, range: 0...100) }
-            BlockRow { DraftSlider(title: "At screen edges", info: "The room between tiled windows and the screen's edges, in points.", label: "Gap at screen edges",
+            BlockRow { DraftSlider(title: "At screen edges", info: "The space between tiled windows and the edges of the screen, in points.", label: "Gap at screen edges",
                                    value: shown.outer, draft: $outer, range: 0...100) }
         }
         .task(id: inner) { await block.settleDraft(inner, \.gaps.inner) { inner = nil } }
@@ -224,7 +224,7 @@ private struct ScrollingEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             BlockRow(first: true) {
                 Text("Widths")
-                InfoMark(text: "Hyper+R steps the focused column to the next of these, Hyper+Shift+R back, as shares of the screen.")
+                InfoMark(text: "The widths a column can have, as shares of the screen. Hyper+R gives the active column the next width, and Hyper+Shift+R the one before.")
                 Spacer()
                 HStack(spacing: 4) {
                     ForEach(Self.widths, id: \.value) { width in
@@ -237,17 +237,17 @@ private struct ScrollingEditor: View {
             }
             BlockRow {
                 Text("New window")
-                InfoMark(text: "A new window opens as a column this wide, right of the focused one; no other column changes. A lone window fills the screen.")
+                InfoMark(text: "How wide a new window opens. It becomes a column to the right of the active one, and the other columns keep their width. If it's the only window, it fills the screen.")
                 Spacer()
                 Segments(selection: block.binding(\.scrolling.newWidth), options: Self.widths, label: "New window's width")
             }
             BlockRow {
-                DraftSlider(title: "Sliver", info: "How much of a column past the screen's open edge stays showing, so you see more is there. Toward another display a column hides instead: nothing ever shows on the other screen.",
+                DraftSlider(title: "Sliver", info: "How much you still see of a column that is off the edge of the screen, so you know there is more. If there is another display on that side, the column hides completely, so nothing shows on the other screen.",
                             label: "Sliver", value: shown, draft: $sliver, range: PilotBlock.Scrolling.sliverRange, unit: " pt")
             }
             BlockRow {
                 Text("Scroll speed")
-                InfoMark(text: "Smooth glides 350 ms, Fast 150 ms, Instant jumps. Reduce Motion always jumps.")
+                InfoMark(text: "Smooth takes 350 ms and Fast takes 150 ms. Instant jumps right away. With Reduce Motion on, it always jumps.")
                 Spacer()
                 Segments(selection: block.binding(\.scrolling.speed), options: Self.speeds, label: "Scroll speed")
             }
@@ -271,17 +271,17 @@ private struct ScrollingEditor: View {
 enum MouseDragSection {
     static let label = "Drag windows holding"
     static let swipeLabel = "Swipe three fingers between workspaces"
-    static let dragTip = "Hold it and drag anywhere in a window to move it, right-drag to resize. Drop a tiled window on another to swap them."
-    static let swipeTip = "Three fingers left or right on a trackpad for the next or previous workspace. If macOS's own swipe between Spaces moves too, set it to four fingers in System Settings › Trackpad."
+    static let dragTip = "Hold this key and drag anywhere in a window to move it, or right-drag to resize it. Drop a tiled window on another one to swap them."
+    static let swipeTip = "Swipe left or right with three fingers on a trackpad to go to the next or previous workspace. If macOS switches between Spaces at the same time, set its swipe to four fingers in System Settings › Trackpad."
     static let options = rows(DragModifier.allCases)
     /// The zoom box's: the same but Hyper (ZoomBoxKey.choices).
     static let zoomOptions = rows(ZoomBoxKey.choices)
     static func rows(_ keys: [DragModifier]) -> [(value: DragModifier, title: String)] { keys.map { (value: $0, title: $0.label) } }
     static let zoomLabel = "Zoom box holding"
-    static let zoomTip = "Hold it and drag a box: the box fills its screen, live, for a presentation. Space freezes it to draw on; Escape or a click zooms out."
+    static let zoomTip = "Hold this key and drag a box. What is in the box fills the whole screen, live, which is handy in a presentation. Press Space to freeze it and draw on it. Press Escape or click to zoom out."
     static let tips: [DragModifier: String] = [
-        .fn: "Only keyboards that send Fn, like Apple's.",
-        .hyper: "Pilot's layer key, the one you hold for binds. A drag with it runs no bind.",
+        .fn: "Only works on keyboards that send Fn, like Apple's.",
+        .hyper: "The key you hold for your binds. While you drag with it, no bind runs.",
     ]
 
     /// A key held with a drag, drag-to-move's (Tiling) or the zoom box's (Captures): the other row's key greyed, with the

@@ -138,7 +138,7 @@ final class FolderDesignsModel {
             added = await Task.detached(priority: .userInitiated) { store.add(urls) }.value
         }
         await loadYours()
-        said = added.isEmpty ? "No new pictures to add: each was there already or could not be read." : "Added \(ExtensionsPageView.plural(added.count, "design"))."
+        said = added.isEmpty ? "Nothing was added. Each picture was already there or could not be read." : "Added \(ExtensionsPageView.plural(added.count, "design"))."
         if let first = added.first { choice = .yours(first.design, first.file) }
     }
 
@@ -151,7 +151,7 @@ final class FolderDesignsModel {
         if choice.design == design { choice = .design(FolderDesign.all[0]) }
         FolderStars.shared.forget(design.id)
         await loadYours()
-        said = "Removed \(design.title). Folders dressed in it keep their icon and still Reset."
+        said = "\(design.title) is removed. Folders that use it keep their icon, and you can still reset them."
     }
 
     /// The rows of the folders an apply or reset touched, done or left (a Reset that found the icon replaced dropped Pilot's stamp).
@@ -228,7 +228,7 @@ struct FolderDesignsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             KitBlock(title: "Dress", symbol: "folder") {
                 if model.rows.isEmpty {
-                    Text(targeted ? "Drop to add these folders" : "Add folders, or drop them here from Finder. In Finder, select folders and type folder in Hyper+Space.")
+                    Text(targeted ? "Drop to add these folders" : "Add folders, or drop them here from Finder. You can also select folders in Finder and type folder in Hyper+Space.")
                         .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
                 Flow(spacing: 6, lineSpacing: 6) {
@@ -301,9 +301,9 @@ struct FolderDesignsView: View {
     static func warnings(_ row: FolderDesignsModel.Row) -> [String] {
         var lines: [String] = []
         if row.git {
-            lines.append("A git repository, so it is left out until ticked: a custom icon adds a hidden file named Icon to the folder, which git shows as untracked. Pilot never edits .gitignore.")
+            lines.append("This is a Git repository, so it is left out until you tick it. A custom icon adds a hidden file named Icon to the folder, and Git shows that file as untracked. Pilot never changes your .gitignore.")
         }
-        if row.synced { lines.append("Some cloud sync services drop custom icons; it may lose its look on another Mac.") }
+        if row.synced { lines.append("Some cloud services drop custom icons, so this folder can lose its look on another Mac.") }
         return lines
     }
 
@@ -311,8 +311,8 @@ struct FolderDesignsView: View {
     static func tag(_ row: FolderDesignsModel.Row, yours: [FolderDesign]) -> String? {
         switch row.look {
         case .pilot(let id): "\(FolderDesign.wearing(id, yours: yours)) · by Pilot"
-        case .custom: "Custom icon · kept until applied"
-        case .plain where row.finderLook: "Finder look · kept until applied"
+        case .custom: "Custom icon · stays until you apply"
+        case .plain where row.finderLook: "Finder look · stays until you apply"
         case .plain: nil
         }
     }
@@ -336,7 +336,7 @@ struct FolderDesignsView: View {
             if model.working { ProgressView().controlSize(.small) }
             Button("Reset \(model.toReset.count)") { Task { await model.resetNow() } }
                 .buttonStyle(.pilot).disabled(model.toReset.isEmpty || model.working)
-                .help("Takes back the icon Pilot set on the ticked folders; what was there before comes back")
+                .help("Removes the icon Pilot put on the ticked folders and brings back what they had before")
             Button("Apply to \(ExtensionsPageView.plural(model.toDress.count, "folder"))") { Task { await model.applyNow() } }
                 .buttonStyle(.pilotPrimary).disabled(model.toDress.isEmpty || model.working)
         }
@@ -345,12 +345,12 @@ struct FolderDesignsView: View {
     /// Which ticked folders become the design, and which already are.
     private var summary: String {
         let names = model.toDress.map(\.url.lastPathComponent), already = model.ticked.count - model.toDress.count
-        guard !names.isEmpty else { return model.rows.isEmpty ? "Add a folder to dress it." : "Tick the folders to dress." }
+        guard !names.isEmpty else { return model.rows.isEmpty ? "Add a folder to give it a design." : "Tick the folders that should get the design." }
         let list = names.count <= 3 ? ListFormatter.localizedString(byJoining: names) : "\(names.count) folders"
         let one = names.count == 1, themed = FolderDesign.themeBase(model.choice.design.id) != nil
         let title = model.choice.design.title + (themed ? " in the theme's colours" : "")
         let follows = themed ? " \(one ? "It changes" : "They change") colour with each theme you apply." : ""
-        return "\(list) \(one ? "becomes" : "become") \(title)" + (already > 0 ? "; \(already) already \(already == 1 ? "is" : "are")." : ".") + follows
+        return "\(list) \(one ? "becomes" : "become") \(title)" + (already > 0 ? ". \(already) already \(already == 1 ? "is" : "are")." : ".") + follows
     }
 
     // MARK: Tabs and search
@@ -383,7 +383,7 @@ struct FolderDesignsView: View {
                     Group {
                         if let shown = photo.shown { picture(shown) } else { Image(systemName: "photo").font(ink.ui(28)).foregroundStyle(ink.muted) }
                     }
-                    .accessibilityLabel(photo.shown == nil ? "No photo yet" : "Photo with its subject lifted")
+                    .accessibilityLabel(photo.shown == nil ? "No photo yet" : "Your photo with the background removed")
                     .frame(width: 150, height: 150)
                     if photo.working { ProgressView().controlSize(.small) }
                     Button(photo.lifted == nil ? "Choose a photo…" : "Another photo…") { choosePhoto(photo) }
@@ -395,7 +395,7 @@ struct FolderDesignsView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 4)], spacing: 4) {
                             ForEach(FolderPhoto.backgrounds) { behindTile($0, photo) }
                         }
-                        Text("Photo keeps your picture, and the subject stands out over the top of the folder. With a colour or a design, the subject peeks out from behind the folder's front.")
+                        Text("With Photo you see your whole picture, and the pet or person stands out over the top of the folder. With a colour or a design, they peek out from behind the front of the folder.")
                             .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -406,7 +406,7 @@ struct FolderDesignsView: View {
                     }
                     .frame(width: 170)
                 } else {
-                    Text(photo.said ?? "Choose a photo of a pet or a person. Pilot lifts the subject off the background on this Mac. Nothing is uploaded.")
+                    Text(photo.said ?? "Choose a photo of a pet or a person. Pilot cuts them out of the background on this Mac, and nothing is uploaded.")
                         .font(ink.ui(12)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 20)
                 }
@@ -445,7 +445,7 @@ struct FolderDesignsView: View {
 
     /// Panels begin rather than run modal, so the tap keeps going while one is open.
     private func choosePhoto(_ photo: FolderPhotoModel) {
-        FolderDesigns.chooseOwn(types: [.image], message: "A photo of a pet or a person. Pilot lifts the subject on this Mac.",
+        FolderDesigns.chooseOwn(types: [.image], message: "Pick a photo of a pet or a person. Pilot cuts them out of the background on this Mac.",
                                 prompt: "Use photo") { url in Task { await photo.load(url) } }
     }
 
@@ -471,8 +471,8 @@ struct FolderDesignsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 if shelves.isEmpty {
-                    if search.isEmpty { EmptyState(title: "No designs for these folders", line: "No ticked folder is of a kind Pilot draws for; Pilot and Every kind hold the rest.") }
-                    else { EmptyState(title: "Nothing matches “\(search)”", line: "Search looks through every design's name and its kind's.") }
+                    if search.isEmpty { EmptyState(title: "No designs for these folders", line: "Pilot has no special designs for the folders you ticked. You can find the others under Pilot and Every kind.") }
+                    else { EmptyState(title: "Nothing matches “\(search)”", line: "Search looks at the names of the designs and of their kinds.") }
                 }
                 ForEach(shelves) { shelf in
                     HStack(alignment: .top, spacing: 8) {
@@ -523,7 +523,7 @@ struct FolderDesignsView: View {
         .overlay(alignment: .topLeading) {
             if on, let remove {
                 Button(action: remove) { Image(systemName: "xmark.circle.fill").font(ink.ui(14)).foregroundStyle(ink.muted) }
-                    .buttonStyle(.plain).padding(4).help("Remove from Your designs; folders dressed in it keep their icon")
+                    .buttonStyle(.plain).padding(4).help("Remove from Your designs. Folders that use it keep their icon")
                     .accessibilityLabel("Remove \(title)")
             }
         }
@@ -543,7 +543,7 @@ struct FolderDesignsView: View {
                 Image(systemName: starred ? "star.fill" : "star").font(ink.ui(13)).foregroundStyle(starred ? ink.accent : ink.muted)
             }
             .buttonStyle(.plain).padding(6)
-            .help(starred ? "Unstar: it leaves Starred" : "Star: it lists first here and in Hyper+Space")
+            .help(starred ? "Take the star away. It also leaves Starred" : "Add a star to see it first here and in Hyper+Space")
             .accessibilityLabel(starred ? "Unstar \(item.title)" : "Star \(item.title)")
         }
     }
