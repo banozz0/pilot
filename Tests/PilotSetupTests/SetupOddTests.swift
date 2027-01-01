@@ -73,7 +73,8 @@ import PilotCore
 
     /// The same in a list.
     @Test func aListWithSuchANumberIsNotTaken() throws {
-        for (path, old, new) in [("support/widgets.json", #""x":1,"#, #""x":1e19,"#), ("support/workspace-presets.json", #""openWidths":[]"#, #""openWidths":[9e18]"#), ("support/binds.json", #""key":"j""#, #""key":"key-5""#), ("support/rings.json", #""holdAfter":200"#, #""holdAfter":9e18"#)] {
+        for (path, old, new) in [("support/widgets.json", #""x":1,"#, #""x":1e19,"#), ("support/workspace-presets.json", #""openWidths":[]"#, #""openWidths":[9e18]"#), ("support/binds.json", #""key":"j""#, #""key":"key-5""#), ("support/rings.json", #""holdAfter":200"#, #""holdAfter":9e18"#),
+                                 ("support/ExtensionData/github/preferences.json", #""team":"anna""#, #""team":1e300"#)] {
             let from = anna.twin(), to = bert.twin(), held = try #require(from.text(path)), mine = to.text(path)
             try #require(held.contains(old))
             from.write(path, held.replacingOccurrences(of: old, with: new))

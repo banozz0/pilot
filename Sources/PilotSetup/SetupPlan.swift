@@ -266,6 +266,8 @@ struct SetupImport {
             guard case .field(let root, let path, let name) = item.place, root == .support, let value = try? SetupJSON.read(item.value.data()) else { continue }
             let id = path.split(separator: "/")[1]
             guard valid(String(id)), !store.marks.isSignIn(path, name) else { continue }
+            // Past this a number loses its last digits on the way, and what reads it may count on with it.
+            guard store.marks.fits(value, inside: "", most: 1e15) else { plan.left.append("\(id): a setting with a number Pilot does not take"); continue }
             guard let manifest = store.manifest(for: path) else { waiting[path, default: ([:], item.kind)].fields[name] = value; continue }
             guard manifest.plain.contains(name) else { continue }
             set(item.place, item.value, item.kind)
