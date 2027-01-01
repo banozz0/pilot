@@ -132,7 +132,7 @@ enum PermissionDragPanel {
     static func relaunch() { relaunch(for: "Screen Recording") }
 
     static func relaunch(for reason: String) {
-        if SettingsRole.isOn { return SettingsRole.quit(relaunchingFor: reason) }
+        if SettingsRole.isOn { return SettingsRole.quit(["relaunch", reason]) }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = relaunchArguments(waitingOn: ProcessInfo.processInfo.processIdentifier, bundle: Bundle.main.bundlePath)

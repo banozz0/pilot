@@ -10,6 +10,8 @@ public struct SetupOff: Codable, Equatable, Sendable {
     public var name: String
     /// Nil for an action: Pilot knows what it is called.
     public var title: String?
+    /// One of this Mac's own has that name, and turning this on takes its place.
+    public var replaces: Bool?
 }
 
 extension Setup {
@@ -53,17 +55,23 @@ extension SetupStore {
         let base = setups.appending(path: "Off", directoryHint: .isDirectory)
         for folder in ["Scripts", "Extensions", "Widgets"] {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: base.appending(path: folder).path(percentEncoded: false))) ?? []
-            units.formUnion(names.filter { !$0.hasPrefix(".") }.map { "\(folder)/\($0)" })
+            units.formUnion(names.filter { !$0.hasPrefix(".") }.compactMap { name in
+                // A folder among the scripts keeps its name: only its files have the ending.
+                folder != "Scripts" || isFolder(.support, Self.offFolder + "Scripts/\(name)") ? name : SetupStore.woken(name)?.path
+            }.map { "\(folder)/\($0)" })
         }
         let links = (try? Data(contentsOf: url(.support, "quicklinks.json"))).flatMap { try? SetupJSON.read($0) }?.items ?? []
         func title(_ unit: String) -> String {
             let name = String(unit.split(separator: "/")[1])
-            let file = base.appending(path: unit).appending(path: unit.hasPrefix("Widgets/") ? "widget.json" : "extension.json")
-            return (try? Data(contentsOf: file)).flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
+            let file = unit + (unit.hasPrefix("Widgets/") ? "/widget.json" : "/extension.json")
+            return [false, true].lazy.compactMap { runs in try? Data(contentsOf: self.url(.support, Self.waiting(file, runs: runs))) }.first.flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
         }
         let ids = (settings.value(SetupMarks.offKey) as? [String] ?? []).filter { id in !units.contains { Self.unit($0, runs: id) } }
-        return units.sorted().map { .init(name: $0, title: title($0)) } + ids.sorted().map { id in
-            .init(name: id, title: links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string)
+        func replaces(_ unit: String) -> Bool? { exists(url(.support, unit)) ? true : nil }
+        // What he reads before he turns them on is short lines, whatever they were called on the other Mac.
+        return units.sorted().map { .init(name: $0, title: SetupPlace.line(title($0)), replaces: replaces($0)) } + ids.sorted().map { id in
+            let link = links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string
+            return .init(name: id, title: link.map { SetupPlace.line($0) } ?? (SetupPlace.line(id) == id ? nil : SetupPlace.line(id)))
         }
     }
 

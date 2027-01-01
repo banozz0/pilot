@@ -5,7 +5,7 @@ import PilotCore
 enum SetupMerge {
     typealias Value = JSONValue
 
-    struct Counts: Equatable { var added = 0, replaced = 0, twice = 0 }
+    struct Counts: Equatable { var added = 0, replaced = 0 }
 
     struct List: Sendable {
         /// The list with the other Mac's taken in, and what that did.
@@ -54,7 +54,7 @@ enum SetupMerge {
     static func withoutRooms(_ block: Data) throws -> Data {
         guard case .object(var fields) = try SetupJSON.read(block) else { throw SetupError("the tiling's settings do not read") }
         for room in rooms { fields[room] = nil }
-        return try SetupJSON.line(.object(fields))
+        return try SetupJSON.line(Value.object(fields))
     }
 
     /// The file's tiling over this Mac's: its rule for an app both have, both Macs' apps and titles that float, its gaps and
@@ -73,9 +73,86 @@ enum SetupMerge {
             merged["scrolling"] = .object(scrolling)
         }
         for (name, value) in mine where merged[name] == nil { merged[name] = value }
-        let data = try SetupJSON.line(.object(merged))
-        guard (try? decoder.decode(PilotBlock.self, from: data)) != nil else { throw SetupError("does not read in this Pilot") }
-        return data
+        return try SetupJSON.line(Value.object(merged))
+    }
+
+    private struct RootPlaces: Decodable { var order: [String], hidden: [String] }
+
+    /// What each setting kept as JSON must read as, or Pilot would show none of it: this Mac's own looks are in the same list.
+    static let settings: [String: @Sendable (Data) throws -> Void] = [
+        "capture.backdropPresets": { _ = try JSONDecoder().decode([BackdropPreset].self, from: $0) },
+        "capture.videoPresets": { _ = try JSONDecoder().decode([VideoPreset].self, from: $0) },
+        captures: { _ = try JSONDecoder().decode(CaptureSettings.self, from: $0) },
+        WorkspaceLayout.key: { _ = try JSONDecoder().decode([String: WorkspaceLayout].self, from: $0) },
+        "bar.items": { _ = try JSONDecoder().decode(BarSettings.self, from: $0) },
+        "pill.layout": { _ = try JSONDecoder().decode(Pill.Layout.self, from: $0) },
+        "menu.rootPlaces": { _ = try JSONDecoder().decode(RootPlaces.self, from: $0) },
+        "notifications.bellPlaces": { _ = try JSONDecoder().decode([String: NotificationBellPlaces.Place].self, from: $0) },
+        dock: { _ = try JSONDecoder().decode(DockSettings.self, from: $0) },
+        tiling: { _ = try decoder.decode(PilotBlock.self, from: $0) },
+    ]
+
+    /// The looks both Macs saved, told apart by id.
+    static func saved(_ here: Data?, _ file: Data) throws -> Data {
+        try SetupJSON.line(rows(here.flatMap { try? SetupJSON.read($0) }.flatMap { $0.isList ? $0 : nil }, SetupJSON.read(file), by: "id").0)
+    }
+
+    static let captures = "capture.settings"
+
+    /// The file's capture settings, with this Mac's own folders where the file's are outside the home folder: a drive's, or a
+    /// place nobody here picked. How many those were.
+    static func captures(_ here: Data?, _ file: Data, home: String) throws -> (Data, kept: Int) {
+        guard case .object(var merged) = try SetupJSON.read(file) else { throw SetupError("is not what Pilot saves") }
+        let mine = here.flatMap { try? SetupJSON.read($0) }?.fields ?? [:]
+        var kept = 0
+        for name in ["capturesFolder", "recordingsFolder"] {
+            guard let folder = merged[name]?.string, !folder.hasPrefix(home + "/") || folder.split(separator: "/").contains("..") else { continue }
+            merged[name] = mine[name]
+            kept += 1
+        }
+        return (try SetupJSON.line(Value.object(merged)), kept)
+    }
+
+    static let dock = "dock.settings"
+    /// Where apps are, by name: "/System/" alone would take in the whole disk, which is at /System/Volumes/Data as well.
+    private static let apps = ["/Applications/", "/System/Applications/", "/System/Library/CoreServices/", "/System/Cryptexes/App/System/Applications/"]
+
+    /// The file's Dock with the docks only this Mac has, without the icons that start a program from anywhere but where apps
+    /// are, and how many those were: an icon whose app is not here opens by its place.
+    static func dock(_ here: Data?, _ file: Data, home: String) throws -> (Data, dropped: Int) {
+        guard case .object(var merged) = try SetupJSON.read(file) else { throw SetupError("is not what Pilot saves") }
+        var dropped = 0
+        func plain(_ pins: Value?) -> Value? {
+            pins.map { .array($0.items.filter { pin in
+                guard let url = pin.fields["url"]?.string.flatMap(URL.init(string:)) else { return true }
+                let path = url.path(percentEncoded: false), isApp = (apps + [home + "/Applications/"]).contains(where: path.hasPrefix)
+                if url.isFileURL, (url.host() ?? "").isEmpty, isApp, !path.split(separator: "/").contains("..") { return true }
+                dropped += 1
+                return false
+            }) }
+        }
+        merged["kept"] = plain(merged["kept"])
+        let sets = merged["sets"]?.items.map { set -> Value in
+            var fields = set.fields
+            fields["pins"] = plain(fields["pins"])
+            return .object(fields)
+        }
+        let mine = here.flatMap { try? SetupJSON.read($0) }?.fields["sets"]
+        if sets != nil || mine != nil { merged["sets"] = try rows(mine, .array(sets ?? []), by: "id").0 }
+        return (try SetupJSON.line(Value.object(merged)), dropped)
+    }
+
+    static let widgets = "widgets.json"
+
+    /// The file's placements where this Mac has put them: one that is here keeps its screen, its spot, its size and its workspace.
+    static func placed(_ file: Value, over here: Value?) -> Value {
+        let mine = Dictionary((here?.items ?? []).compactMap { row in row.fields["id"]?.string.map { ($0.lowercased(), row.fields) } }) { a, _ in a }
+        return .array(file.items.map { row in
+            guard let old = row.fields["id"]?.string.flatMap({ mine[$0.lowercased()] }) else { return row }
+            var fields = row.fields
+            for name in ["screen", "screenIdentity", "x", "y", "width", "height", "sized", "workspace", "home"] { fields[name] = old[name] }
+            return .object(fields)
+        })
     }
 
     static func withoutScreens(_ data: Data) throws -> Data {
@@ -94,7 +171,9 @@ enum SetupMerge {
     private static func rows(_ here: Value?, _ file: Value, by key: String) throws -> (Value, Counts) {
         guard case .array(let coming) = file else { throw SetupError("is not a list") }
         guard here == nil || here?.isList == true else { throw SetupError("does not read on this Mac") }
-        var rows = here?.items ?? [], counts = Counts()
+        var rows = here?.items ?? [], counts = Counts(), seen: Set<String> = []
+        // What was judged must be what is written: of two with one id nobody knows which is meant.
+        if key == "id", coming.contains(where: { !seen.insert($0.fields[key]?.string?.lowercased() ?? "").inserted }) { throw SetupError("names one thing twice") }
         for row in coming {
             guard let id = row.fields[key]?.string else { throw SetupError("has an item without a name") }
             if let i = rows.firstIndex(where: { $0.fields[key]?.string?.lowercased() == id.lowercased() }) {
@@ -220,18 +299,18 @@ enum SetupMerge {
         binds.fields["presets"]?.items.first { $0.fields["id"] == binds.fields["preset"] }?.fields["binds"]?.items ?? []
     }
 
-    /// The actions a keys file names, in every preset, app, mouse button and hold; `on` leaves out those switched off.
-    static func actions(_ binds: Value?, on: Bool) -> Set<String> {
-        guard let binds else { return [] }
+    /// The actions a keys file names, in every preset, app, mouse button and hold, and those of them it has switched off.
+    static func actions(_ binds: Value) -> (all: Set<String>, off: Set<String>) {
         let rows = (binds.fields["presets"]?.items ?? []).flatMap { $0.fields["binds"]?.items ?? [] } + ["apps", "mouse", "holds"].flatMap { binds.fields[$0]?.items ?? [] }
-        return Set(rows.filter { !on || $0.fields["disabled"] != .bool(true) }.compactMap { $0.fields["action"]?.string })
+        func names(_ rows: [Value]) -> Set<String> { Set(rows.compactMap { $0.fields["action"]?.string }) }
+        return (names(rows), names(rows.filter { $0.fields["disabled"] == .bool(true) }))
     }
 
-    /// The keys file with the switched-off keys of `ids` on.
+    /// The keys file with the switched-off keys on that `ids` held off.
     static func turnedOn(_ binds: Value, _ ids: Set<String>) -> Value {
         func on(_ rows: Value?) -> Value? {
             rows.map { .array($0.items.map { row in
-                guard case .object(var fields) = row, let action = fields["action"]?.string, ids.contains(action) else { return row }
+                guard case .object(var fields) = row, let action = fields["action"]?.string, ArrivedOff.holds(action, in: ids) else { return row }
                 fields["disabled"] = nil
                 return .object(fields)
             }) }
@@ -246,18 +325,15 @@ enum SetupMerge {
         return .object(merged)
     }
 
-    /// `file` with each of its keys that runs a command switched off, but one this Mac already has on.
-    static func commandsOff(_ file: Value, here: Value?) -> (Value, off: [String]) {
-        let on = actions(here, on: true)
-        var off: [String] = []
+    /// `file` with each of its keys switched off whose action arrives `off`.
+    static func commandsOff(_ file: Value, _ off: (String) -> Bool) -> Value {
         func switched(_ row: Value) -> Value {
-            guard let action = row.fields["action"]?.string, BindStore.arrivesOff(action), !on.contains(action) else { return row }
-            off.append(action)
+            guard let action = row.fields["action"]?.string, off(action) else { return row }
             var fields = row.fields
             fields["disabled"] = .bool(true)
             return .object(fields)
         }
-        guard case .object(var merged) = file else { return (file, []) }
+        guard case .object(var merged) = file else { return file }
         merged["presets"] = merged["presets"].map { .array($0.items.map { preset in
             var fields = preset.fields
             fields["binds"] = fields["binds"].map { .array($0.items.map(switched)) }
@@ -265,7 +341,7 @@ enum SetupMerge {
         }) }
         merged["apps"] = merged["apps"].map { .array($0.items.map(switched)) }
         merged["binds"] = merged["binds"].map { .array($0.items.map { $0.fields["custom"] == .bool(true) ? switched($0) : $0 }) }
-        return (.object(merged), Array(Set(off)).sorted())
+        return .object(merged)
     }
 }
 

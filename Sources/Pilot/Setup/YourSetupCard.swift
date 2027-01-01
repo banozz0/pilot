@@ -2,9 +2,10 @@ import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Pilot › Your setup: everything set up on this Mac, in one file.
+/// Pilot › Your setup: everything set up on this Mac, in one file, and the way in and back.
 struct YourSetupCard: View {
     @State private var saving = false
+    @State private var opening = false
     var body: some View {
         KitBlock(title: "Your setup", symbol: "macbook.and.iphone") {
             BlockRow(first: true) {
@@ -12,7 +13,13 @@ struct YourSetupCard: View {
                 Spacer()
                 Button("Save…") { saving = true }.buttonStyle(.pilot).accessibilityLabel("Save your setup to a file")
             }
+            BlockRow {
+                SetupLine(symbol: "folder", title: "Open a setup", detail: "From another Mac, or from before a change")
+                Spacer()
+                Button("Open…") { opening = true }.buttonStyle(.pilot).accessibilityLabel("Open a setup")
+            }
         }
+        .opensPopup($opening, place: .openSetup) { OpenSetupSheet() }
         .sheet(isPresented: $saving) { SaveSetupSheet().pilotSheet() }
     }
 }
@@ -116,6 +123,13 @@ struct SaveSetupSheet: View {
 
     private func list(_ title: String, _ symbol: String, _ rows: [(title: String, detail: String)]) -> some View {
         KitBlock(title: title, symbol: symbol) { ForEach(rows, id: \.title) { row in SetupRow(first: row.title == rows[0].title, title: row.title, detail: row.detail) } }
+    }
+
+    /// A file's own count of what stayed on the Mac it is from: it holds no names.
+    static func reasons(_ left: [JSONValue]) -> String {
+        var counts: [String: Int] = [:]
+        for one in left { counts[one.fields["why"]?.string ?? "", default: 0] += SetupWords.count(one.fields["count"]) }
+        return stays.compactMap { why, title in counts[why].map { "\(title): \($0)" } }.joined(separator: ", ")
     }
 
     private var left: [(title: String, detail: String)] { Self.staying(look?.fields["leftOut"]?.items ?? []) { id in ExtensionCatalogueModel.shared.index?.entries.first { $0.id == id }?.title } }

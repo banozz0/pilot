@@ -14,8 +14,8 @@ enum SetupJSON {
         return try encoder.encode(value)
     }
 
-    /// One field's value, the same bytes for the same value.
-    static func line(_ value: Value) throws -> Data {
+    /// The same bytes for the same value.
+    static func line(_ value: some Encodable) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(value)

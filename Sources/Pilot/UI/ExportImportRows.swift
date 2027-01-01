@@ -21,7 +21,7 @@ struct ExportImportRows: View {
                 Button("Export…") { Self.export(engine) }.buttonStyle(.pilot)
             }
             BlockRow {
-                TitledText(title: "Import binds", detail: "From a file; a pilot://import link opens here too").padding(.vertical, 4)
+                TitledText(title: "Import binds", detail: "From a binds file or a saved setup; a pilot://import link opens here too").padding(.vertical, 4)
                 InfoMark(text: "Reads an exported file and shows what it changes first; nothing changes until you press Apply.")
                 Spacer()
                 Button("Import…") { Self.pick() }.buttonStyle(.pilot)
@@ -56,7 +56,8 @@ struct ExportImportRows: View {
             }
             if let problem = model.problem { BlockRow { FinePrint(text: problem, color: ink.red) } }
         }
-        let off = engine.binds.store.switchedOff
+        // What came in a setup is turned on with the rest of it, in Your setup.
+        let off = engine.binds.store.switchedOff.filter { !YourSetup.isOff($0) }
         if !off.isEmpty {
             KitBlock(title: "Switched off", symbol: "pause.circle") {
                 ForEach(Array(off.enumerated()), id: \.element) { i, id in
@@ -99,11 +100,7 @@ struct ExportImportRows: View {
     }
 
     static func pick() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            BindImport.shared.read(file: url)
-        }
+        let model = BindImport.shared
+        OpenSetupSheet.choose(binds: model.read(file:)) { model.setup = $0 } failed: { model.problem = $0 }
     }
 }

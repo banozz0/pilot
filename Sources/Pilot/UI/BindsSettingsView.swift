@@ -145,9 +145,17 @@ private struct BindsDialogs: ViewModifier {
     @Binding var switchingTo: BindStore.Preset?
     @Binding var confirmingResetAll: Bool
     @Binding var refusal: String?
+    @Bindable private var imports = BindImport.shared
+
+    init(editing: Binding<BindEditing?>, switchingTo: Binding<BindStore.Preset?>, confirmingResetAll: Binding<Bool>, refusal: Binding<String?>) {
+        (_editing, _switchingTo, _confirmingResetAll, _refusal) = (editing, switchingTo, confirmingResetAll, refusal)
+    }
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding { imports.setup != nil } set: { if !$0 { imports.setup = nil } }) {
+                if let setup = imports.setup { SetupPreview(choice: setup, kinds: ["keys"]) { imports.setup = nil } }
+            }
             .sheet(item: $editing) {
                 // The window behind the sheet stays main while the sheet is key: its height caps the sheet's.
                 BindEditor(action: $0.action, actions: engine.bindActions(including: $0.action), startKey: $0.startKey,

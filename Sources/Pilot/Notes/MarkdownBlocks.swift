@@ -324,7 +324,8 @@ enum MarkdownBlocks {
             let start: Int
             if item.parent != nil { start = 1 } else if let known = starts[firstOfRun] { start = known } else {
                 let sign = s.substring(with: items[firstOfRun].sign)
-                start = Int(sign.dropLast()) ?? 1
+                // A longer number is text: counting on from it would overflow.
+                start = Int(sign.dropLast()).flatMap { $0 < 1_000_000_000 ? $0 : nil } ?? 1
                 starts[firstOfRun] = start
             }
             let sign = s.substring(with: item.sign)

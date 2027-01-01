@@ -180,7 +180,8 @@ public enum Placeholders {
     private static func offset(_ s: String) -> DateComponents? {
         guard let sign = s.first, sign == "+" || sign == "-" else { return nil }
         let body = s.dropFirst(), digits = body.prefix(while: \.isNumber), unit = body.dropFirst(digits.count)
-        guard let n = Int(digits) else { return nil }
+        // A snippet may come from anywhere, and a number that overflows ends Pilot.
+        guard let n = Int(digits), n < 1_000_000 else { return nil }
         let v = sign == "-" ? -n : n
         var c = DateComponents()
         switch unit {

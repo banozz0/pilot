@@ -50,7 +50,7 @@ extension ControlVerbs {
                 answer["action"] = .string(id)
                 answer["label"] = .string(engine.action(id)?.label ?? id)
                 answer["from"] = .string(store.isCustom(id) ? "set by hand" : "\(store.preset.title)'s default")
-                if store.isDisabled(id) { answer["off"] = .bool(true) }
+                if store.isDisabled(id) || YourSetup.isOff(id) { answer["off"] = .bool(true) }
             }
             answer["free"] = .bool(answer["action"] == nil)
             if !key.hyper { answer["clash"] = (Self.macOSClashes([key], conflicts())[key] ?? PlainComboShadow.warning(for: key)).map(JSONValue.string) }

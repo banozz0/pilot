@@ -48,6 +48,14 @@ struct SnippetsTests {
         #expect(Self.fill("a{cursor}b{cursor}c") == SnippetText(text: "abc", caretBack: 2))
     }
 
+    @Test("A day further off than anyone means stays as typed, and never overflows", arguments: ["y", "mo", "w", "d", "h", "m"])
+    func farDates(_ unit: String) {
+        for sign in ["+", "-"] {
+            #expect(!Self.fill("{date \(sign)999999\(unit)}").text.contains("{"))
+            #expect(Self.fill("{date \(sign)\(Int.max)\(unit)}").text == "{date \(sign)\(Int.max)\(unit)}")
+        }
+    }
+
     @Test("An unknown brace stays as typed")
     func unknown() {
         #expect(Self.fill("{name} {}").text == "{name} {}")

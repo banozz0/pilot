@@ -5,7 +5,9 @@ import PilotCore
 /// Settings in memory, as typed property-list values. What was not flushed is lost in a crash, as macOS may lose it.
 final class MemorySettings: SetupSettings {
     var held: [String: Any] = [:] { didSet { if !isSetting { saved = held } } }
-    private var saved: [String: Any] = [:], isSetting = false
+    /// What a crash leaves.
+    private(set) var saved: [String: Any] = [:]
+    private var isSetting = false
     var failsToSave = false
     func keys() -> [String] { held.keys.sorted() }
     func value(_ key: String) -> Any? { held[key] }
@@ -35,18 +37,28 @@ final class MadeUpMac {
     /// A test's settings through macOS, in place of those in memory.
     var through: (any SetupSettings)?
     var support: URL { root.appending(path: "support", directoryHint: .isDirectory) }
-    var notes: URL { root.appending(path: "notes", directoryHint: .isDirectory) }
+    /// Where the person moved the notes folder to.
+    var moved: URL?
+    var notes: URL { moved ?? root.appending(path: "notes", directoryHint: .isDirectory) }
     var canvases: URL { root.appending(path: "canvases", directoryHint: .isDirectory) }
     var trash: URL { root.appending(path: "trash", directoryHint: .isDirectory) }
     var home: String { "/Users/\(name)" }
     var clock = Date(timeIntervalSince1970: 1_798_800_000)
 
-    lazy var store = SetupStore(settings: through ?? settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
-                                now: { [unowned self] in clock },
-                                trash: { [trash] url in
-                                    try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-                                    try FileManager.default.moveItem(at: url, to: trash.appending(path: url.lastPathComponent))
-                                })
+    /// The roots the person picked.
+    var picked: Set<SetupRoot> = []
+    /// A link that stands where Pilot looks for the notes folder.
+    lazy var store = opened()
+    /// The store as a start of Pilot finds it.
+    func opened() -> SetupStore {
+        SetupStore(settings: through ?? settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
+                   picked: picked,
+                   now: { [unowned self] in clock },
+                   trash: { [trash] url in
+                       try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+                       try FileManager.default.moveItem(at: url, to: trash.appending(path: url.lastPathComponent))
+                   })
+    }
     lazy var apply = SetupApply(store, hasApp: { $0 == "com.apple.Safari" })
 
     init(_ name: String, filled: Bool = true) {
@@ -101,24 +113,43 @@ final class MadeUpMac {
 
     /// A setting of the right shape for its name, with this Mac's name in it.
     func value(for key: String) -> Any {
-        if Self.marks.keepsMore[key] != nil { return key == "clipboard.expireSecrets" ? false as Any : 700 }
+        if Self.marks.keepsMore[key] != nil { return key == "clipboard.expireSecrets" ? false as Any : Int(Self.marks.ranges[key]![1]) / 2 }
         if Self.marks.isUnion(key) { return ["\(name)-only", "both"] }
         switch key {
-        case "ai.fallback": return true
-        case "look.windowBorderWidth": return 2.5
         case "capture.settings": return Data(#"{"capturesFolder":"\#(home)/Pictures/Shots","format":"\#(name)"}"#.utf8)
         case "files.imageTextFolders": return ["\(home)/Scans"]
         case "ai.baseURL.one": return "http://\(name).example/v1"
-        case "capture.backdropPresets": return Data(#"[{"name":"\#(name)","fill":{"image":{"_0":"\#(home)/Pictures/back.jpg"}}}]"#.utf8)
+        case "apps.pick.one", "editor.pick": return "com.example.\(name)"
+        case "capture.backdropPresets": return try! JSONEncoder().encode([BackdropPreset(id: UUID(uuidString: looks)!, name: name, backdrop: Backdrop(fill: .image("\(home)/Pictures/back.jpg")))])
+        case "capture.videoPresets": return try! JSONEncoder().encode([VideoPreset(id: UUID(uuidString: looks)!, name: name, backdrop: nil)])
+        case "workspaces.layouts": return Data(#"{"\#(name == "anna" ? 1 : 2)":{"auto":true}}"#.utf8)
         case "pilotBlock":
             return Data(#"""
             {"rules":[{"appId":"both","workspace":"\#(name)"},{"appId":"\#(name)","workspace":"1"}],"floatAppIds":["both","\#(name)"],"floatApps":[],"floatTitles":["\#(name)"],
              "gaps":{"inner":\#(name == "anna" ? 7 : 3),"outer":4},"gapsOn":true,"glide":\#(name == "anna"),"topBar":[{"monitor":"\#(name) screen","height":33}],"dock":[{"monitor":"\#(name) screen","height":44}]}
             """#.utf8)
+        case "bar.items":
+            var bar = BarSettings.defaults
+            bar.clockZone = name
+            return try! JSONEncoder().encode(bar)
+        case "menu.rootPlaces": return Data(#"{"order":["\#(name)"],"hidden":[]}"#.utf8)
+        case "notifications.bellPlaces": return Data(#"{"\#(name)":{"x":1,"y":2,"side":40}}"#.utf8)
         case "menu.fallbacks": return ["apps.web:https://example.com/{query}", "scripts.run:\(name).sh"]
-        default: return "\(key) of \(name)"
+        default: break
+        }
+        switch Self.marks.shapes(of: key).first {
+        case .switch: return name == "anna"
+        case .whole: return Int(Self.marks.ranges[key]![0]) + (name == "anna" ? 4 : 2)
+        case .number: let range = Self.marks.ranges[key]!; return range[0] + (range[1] - range[0]) * (name == "anna" ? 0.75 : 0.25)
+        case .texts: return ["\(key) of \(name)"]
+        case .numbers: return name == "anna" ? [1.5, 2, 3, 4] : [5.5, 6, 7, 8]
+        case .json: return Data(#"{"by":"\#(name)"}"#.utf8)
+        case .text, nil: return "\(key) of \(name)"
         }
     }
+
+    /// The id of its saved looks.
+    var looks: String { name == "anna" ? "AAAAAAAA-1111-4111-8111-111111111111" : "BBBBBBBB-2222-4222-8222-222222222222" }
 
     static var settingNames: [String] { marks.settings.values.flatMap(\.self).map { $0.replacingOccurrences(of: "*", with: "one") }.sorted() }
 
@@ -171,7 +202,7 @@ final class MadeUpMac {
         write("support/ExtensionData/github/preferences.json", #"{"team":"\#(name)","login":"\#(Self.canary) \#(name)","older":"\#(Self.canary)"}"#)
     }
 
-    private func key(_ name: String) -> String { #"{"hyper":true,"key":"\#(name)","modifiers":[]}"# }
+    func key(_ name: String) -> String { #"{"hyper":true,"key":"\#(name)","modifiers":[]}"# }
 
     /// Both Macs have hyper+b, for different actions; each has keys of its own, one of them a script.
     private func binds() -> String {
@@ -204,8 +235,42 @@ final class MadeUpMac {
         return state
     }
 
+    /// Every command that would run now when it is pressed somewhere, with `settings` or those a crash leaves: read from what
+    /// is saved, by nothing of the planner's.
+    func live(_ held: [String: Any]? = nil) -> Set<String> {
+        let held = held ?? settings.held, off = Set(held[SetupMarks.offKey] as? [String] ?? [])
+        var found: Set<String> = []
+        func look(_ value: Any) {
+            switch value {
+            case let text as String:
+                let id = text.hasPrefix("action:") ? String(text.dropFirst(7)) : text
+                // A link is judged below, where it leads: one that is not here opens nothing.
+                if Quicklink.parse(id) == nil, BindStore.arrivesOff(id), !ArrivedOff.holds(id, in: off) { found.insert(id) }
+            case let list as [Any]: list.forEach(look)
+            case let fields as [String: Any]: if fields["disabled"] as? Bool != true { fields.values.forEach(look) }
+            case let data as Data: if let json = try? JSONSerialization.jsonObject(with: data) { look(json) }
+            default: break
+            }
+        }
+        for (key, value) in held where key != SetupMarks.offKey { look(value) }
+        for name in ["binds", "rings", "workspace-presets", "favourites", "aliases"] {
+            if let data = try? Data(contentsOf: support.appending(path: "\(name).json")) { look(data) }
+        }
+        let links = (try? Data(contentsOf: support.appending(path: "quicklinks.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]] ?? []
+        for link in links where (link["url"] as? String)?.hasPrefix("http") == false {
+            let id = "links.open:\((link["id"] as? String ?? "").uppercased())"
+            if !ArrivedOff.holds(id, in: off) { found.insert(id) }
+        }
+        return Set(found.map { $0.uppercased() })
+    }
+
     /// What differs between two states, by name.
     static func differs(_ a: [String: String], _ b: [String: String]) -> [String] { Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }.sorted() }
+
+    /// What a way back did not bring back: notes and canvases that came stay.
+    static func lost(_ before: [String: String], _ now: [String: String]) -> [String] {
+        differs(before, now).filter { before[$0] != nil || !$0.hasPrefix("notes/") && !$0.hasPrefix("canvases/") }
+    }
 
     /// A copy of this Mac to try something on.
     func twin() -> MadeUpMac {
@@ -222,7 +287,21 @@ final class MadeUpMac {
         let login = "anna:\(Self.canary)"
         let facts = SetupFacts(pilot: "1.2", theme: .init(id: "void", title: "Void"), webApps: [
             .init(name: "Mail", url: "https://\(login)@mail.example.com/in?box=1#top", externalBrowser: "com.apple.Safari", account: "Work", sameSiteHosts: ["example.org"],
-                  settings: .object(["windowSize": .string("phone")]))])
+                  settings: .object(["windowSize": .string("phone"), "js": .string("alert(1)"), "extensions": .array([.string("dark")])]))])
         try SetupFile.write(store.outgoing(facts), to: url)
     }
+}
+
+extension SetupApply {
+    /// The press, and Pilot closing for it.
+    @discardableResult func ready(_ file: URL, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(file, kinds: kinds, pilot: pilot)) }
+    @discardableResult func ready(back name: String, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(back: name, kinds: kinds, pilot: pilot)) }
+    @discardableResult func ready(on names: [String], pilot: String) throws -> SetupWaiting { try arm(prepare(on: names, pilot: pilot)) }
+    /// A start of Pilot: the change, then the notes, once it runs.
+    func start() throws -> SetupResult? {
+        var result = run()
+        if let came = try addNotes() { result?.left += came.left }
+        return result
+    }
+    private func arm(_ waiting: SetupWaiting) throws -> SetupWaiting { try WaitingSetup(in: store.setups).letGo(); return waiting }
 }

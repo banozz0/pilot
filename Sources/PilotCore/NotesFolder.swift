@@ -130,22 +130,33 @@ public enum NotesFolder {
     /// `name`, or "name 2.ext", "name 3.ext" (with `separator` between) when `taken`, which holds lower-case names: the
     /// Mac's disk does not tell "Inbox.md" from "inbox.md".
     static func freeName(_ name: String, taken: Set<String>, separator: String = " ") -> String {
+        names(name, separator: separator).first { !taken.contains($0.lowercased()) }!
+    }
+
+    /// "a.md", "a 2.md", "a 3.md" and so on.
+    public static func names(_ name: String, separator: String = " ") -> some Sequence<String> {
         let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         return (1...).lazy.map { n in n == 1 ? name : "\(stem)\(separator)\(n)" + (ext.isEmpty ? "" : ".\(ext)") }
-            .first { !taken.contains($0.lowercased()) }!
     }
 
     /// Points a moved note's picture links at the names their pictures took.
     private static func relink(_ note: URL, _ renamed: [String: String]) throws {
         let text = try String(contentsOf: note, encoding: .utf8)
+        let linked = relinked(text, renamed)
+        if linked != text { try Data(linked.utf8).write(to: note, options: .atomic) }
+    }
+
+    /// A note's text with its picture links at the names their pictures took.
+    public static func relinked(_ text: String, _ renamed: [String: String]) -> String {
+        guard text.contains("](\(NoteAttachments.folder)/") else { return text }
         var linked = text
-        for (old, new) in renamed {
+        for (old, new) in renamed.sorted(by: { $0.key < $1.key }) {
             let encoded = { (name: String) in name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name }
             for form in Set([old, encoded(old)]) {
                 linked = linked.replacingOccurrences(of: "](\(NoteAttachments.folder)/\(form))", with: "](\(NoteAttachments.folder)/\(encoded(new)))")
             }
         }
-        if linked != text { try Data(linked.utf8).write(to: note, options: .atomic) }
+        return linked
     }
 
     /// Whether two paths name one folder, however they are written.
