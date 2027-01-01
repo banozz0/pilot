@@ -15,6 +15,8 @@ enum WatchFeeds {
     private static var ticker: Task<Void, Never>?
     /// The bar's stats held while `reading` is watched, so the main app's sampler reads them as a shown bar would.
     private static var heldStats: Set<BarKind> = []
+    /// The extensions' items held while they are watched: listed though none is on a bar, and only the placed ones asked.
+    private static var heldItems: Set<BarKind> = []
     private static var previewing: Task<Void, Never>?
     private static var facing: Task<Void, Never>?
     /// A wallpaper notice's send waits for the main thread's next turn (update).
@@ -22,12 +24,13 @@ enum WatchFeeds {
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
-        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat, .progress] where watched.contains(kind) && following.insert(kind).inserted {
+        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat, .progress, .extensions] where watched.contains(kind) && following.insert(kind).inserted {
             last[kind] = nil
             turn[kind, default: 0] += 1
             track(kind, turn: turn[kind]!, sends: false)
         }
         following.formIntersection(watched)
+        Engine.shared?.barSources.readings.hold(watched.contains(.extensions) ? [.extensions] : [], replacing: &heldItems)
         // A wallpaper Pilot sets (an apply, a step, a pick) is no observable change: its notice sends the feed. An apply
         // sets the shared folders and each screen in turn, a notice each: the feed reads them once, after the run's last
         // (speed spec T4: a press on two screens read every screen three times and sent three events).
@@ -120,6 +123,7 @@ enum WatchFeeds {
     private static func read(_ kind: ControlWatch.Kind) -> JSONValue {
         if kind == .wallpaper { return wallpaper() }
         if kind == .chat { return .object(AIChatPanel.shared.model.feed) }
+        if kind == .extensions { return .object(ExtensionBar.shared.fields) }
         // A theme Get's "n of m" as the main app's tile says it, a change a file, so the window's tile says it too (speed
         // spec T12). Engine-free, so a sandbox host sends it.
         if kind == .progress { return .object(["themes": .object(ThemeCatalogueModel.shared.busy.mapValues(JSONValue.string))]) }

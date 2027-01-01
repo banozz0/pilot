@@ -231,6 +231,19 @@ struct MenuBarPageModelTests {
         #expect(!landed222)
     }
 
+    @Test("A page that knows of no extension keeps each one's place: switches, drags and Clear all leave them on and in their order (2027-01-01)")
+    func unseenExtensionsStay() throws {
+        var s = BarSettings.defaults
+        for id in ["weather", "stocks", "git"] { _ = s.drop(.extension(id), on: .top(.right, index: 1), placement: .topBar) }
+        let order = s.entries.compactMap(\.extensionID), placed = s.extensionItems
+        s.toggle(.battery, in: .topBar)
+        _ = s.drop(.kind(.clock), on: .top(.right, index: 0), placement: .topBar)
+        _ = s.takeOff(.kind(.volume), placement: .topBar)
+        s.clearAll(in: .topBar, extensions: [])
+        let saved = try JSONDecoder().decode(BarSettings.self, from: JSONEncoder().encode(s))
+        #expect(order.count == 3 && saved.entries.compactMap(\.extensionID) == order && saved.extensionItems == placed)
+    }
+
     @Test("A drag's payload reads back as the item it carries; anything else is nothing")
     func payload() {
         for item in [BarTrayItem.kind(.heat), .kind(.group), .extension("com.example.weather")] { #expect(BarTrayItem(rawValue: item.rawValue) == item) }
