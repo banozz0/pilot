@@ -20,9 +20,13 @@ extension SharedLook {
             /// Other groups, until the page has heard of them (DrawnReads says it in a Task) and the card has moved.
             func stands(_ groups: [String]) async throws {
                 let was = try card()
-                home.groups = Dictionary(uniqueKeysWithValues: groups.map { ($0, []) })
+                let own = Dictionary(uniqueKeysWithValues: groups.map { ($0, [MenuEntry]()) })
+                home.groups = own
                 for _ in 0..<200 where try card() == was {
                     try await Task.sleep(for: .milliseconds(10))
+                    // Another suite's window may have read its own look and groups into the shared ones meanwhile.
+                    if look.launcherLook != .hub { look.launcherLook = .hub }
+                    if home.groups != own { home.groups = own }
                     view.layoutSubtreeIfNeeded()
                 }
                 try #require(try card() != was)
