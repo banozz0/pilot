@@ -59,6 +59,35 @@ struct ExtensionSurfaceTests {
         #expect(asked.withLock { $0.count } == 14)
     }
 
+    @Test("The settings window's own process shows the main app's extension items, with what each says (2027-01-01: Menu bar listed none)")
+    func itemsReachTheSettingsProcess() async throws {
+        let dir = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exts = dir.appending(path: "Extensions")
+        for (id, title) in [("a", "Alpha"), ("b", "Bravo")] { try Self.write(id, title: title, in: exts) }
+        let gauge = Extension.Gauge(label: "C", meters: [34, 25], tone: .warn, icon: .claude)
+        let source = ExtensionBar(folder: exts, storage: Self.storage(dir), run: { surface, _ in
+            surface.command.id.extension == "b" ? .error("did not answer in 2 s") : .bar(Extension.BarAnswer(text: "52%", tone: .warn, gauges: [gauge]))
+        })
+        await source.round()
+        // One store stands for both processes here. No engine while the watch starts, so no installed extension is asked.
+        let bar = ExtensionBar.shared, before = bar.fields, engine = Engine.shared
+        bar.adopt(["items": .string("[]")])
+        let sent = Mutex<[JSONValue]>([])
+        Engine.shared = nil
+        let watcher = ControlWatch.shared.add([.extensions]) { event in sent.withLock { $0.append(event) } }
+        Engine.shared = engine
+        defer { ControlWatch.shared.remove(watcher); bar.adopt(before) }
+
+        bar.adopt(source.fields)
+        for _ in 0..<200 where sent.withLock({ $0.last?.fields["items"] }) != source.fields["items"] { try await Task.sleep(for: .milliseconds(5)) }
+        let event = try #require(sent.withLock { $0.last })
+        bar.adopt(["items": .string("[]")])
+        SettingsMirror.shared.apply(event)
+
+        #expect(bar.items.map(\.title) == ["Alpha", "Bravo"] && bar.items == source.items)
+    }
+
     @Test("An item turned off is no longer asked and keeps what it last said; the rest, lazygit past GitHub too, still are (Sven, build 21: Git renamed lazygit sorted past GitHub)")
     func barRoom() async throws {
         let dir = try Self.folder()

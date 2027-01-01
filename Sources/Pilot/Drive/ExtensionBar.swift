@@ -31,6 +31,32 @@ final class ExtensionBar {
     /// A round has read the folder: an extension missing from `items` since is not installed (the dock's Set up).
     private(set) var listed = false
 
+    /// An item as the `extensions` event sends it to the settings process, which runs no extension of its own: what the
+    /// Menu bar page draws, never its dropdown's blocks.
+    private struct Sent: Codable {
+        let id: String, title: String, icon: String?, hasPage: Bool
+        let text: String?, tone: Extension.Tone?, gauges: [Extension.Gauge]?, problem: String?
+    }
+
+    var fields: [String: JSONValue] {
+        let sent = items.map {
+            Sent(id: $0.id, title: $0.title, icon: $0.icon, hasPage: $0.hasPage, text: $0.answer?.text, tone: $0.answer?.tone, gauges: $0.answer?.gauges,
+                 problem: $0.problem)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return ["items": .string((try? encoder.encode(sent)).map { String(decoding: $0, as: UTF8.self) } ?? "[]")]
+    }
+
+    func adopt(_ fields: [String: JSONValue]) {
+        guard let sent = fields["items"]?.string.flatMap({ try? JSONDecoder().decode([Sent].self, from: Data($0.utf8)) }) else { return }
+        let now = sent.map { item in
+            Item(id: item.id, title: item.title, icon: item.icon, hasPage: item.hasPage,
+                 answer: item.text.map { Extension.BarAnswer(text: $0, tone: item.tone, gauges: item.gauges ?? []) }, problem: item.problem)
+        }
+        if now != items { items = now }
+    }
+
     /// What `place` draws: the items placed there with something to show.
     func faces(in place: BarPlace) -> [ExtensionBarFace] { items.filter { shows($0.id, place) }.compactMap(\.face) }
 

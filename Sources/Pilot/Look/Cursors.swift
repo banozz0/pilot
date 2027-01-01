@@ -858,7 +858,7 @@ final class CursorSets {
 @MainActor
 final class CursorSamples {
     /// What the preview draws.
-    static let shown = ["arrow", "ibeam", "pointing-hand", "busy"]
+    nonisolated static let shown = ["arrow", "ibeam", "pointing-hand", "busy"]
 
     private let folder: URL?
     private lazy var catalogue = folder.flatMap(CursorCatalogue.load)
@@ -901,32 +901,47 @@ final class CursorSamples {
         return .init(image: image, hotspot: CGPoint(x: c.hotspot[0], y: c.hotspot[1]), size: CGSize(width: points, height: points))
     }
 
-    /// The preview's last picture and what it was drawn from: a body that changed nothing it shows draws nothing.
-    private var drawn: (key: String, image: CGImage?)?
-    func preview(_ key: String, draw: () -> CGImage?) -> CGImage? {
-        if let drawn, drawn.key == key { return drawn.image }
-        let image = draw()
-        drawn = (key, image)
-        return image
+    /// `cursor` as a page shows it, `scale` times its size, from the atlas a `side` px picture wants; Classic keeps its pixels.
+    func art(_ set: CursorSetID, _ cursor: String, palette: [String: String], scale: CGFloat, side: Int) -> NSImage? {
+        guard let picture = picture(set, cursor, palette: palette, side: side) else { return nil }
+        let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale), px = Int(size.width * 2)
+        guard set == .classic, picture.image.width != px,
+              let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return NSImage(cgImage: picture.image, size: size) }
+        ctx.interpolationQuality = .none
+        ctx.draw(picture.image, in: CGRect(x: 0, y: 0, width: px, height: px))
+        return ctx.makeImage().map { NSImage(cgImage: $0, size: size) }
+    }
+
+    /// `set`'s `scale`x atlas read off the main thread, then `done`; Classic needs no bigger one.
+    func read(_ set: CursorSetID, scale: Int, done: @escaping @MainActor () -> Void) {
+        guard set != .classic, let folder, let catalogue, rows["\(set.rawValue) \(scale)"] == nil else { return done() }
+        Task {
+            if let made = await Task.detached(priority: .userInitiated, operation: { Self.cut(folder, catalogue, set, scale) }).value { rows["\(set.rawValue) \(scale)"] = made }
+            done()
+        }
     }
 
     /// The shown cursors' first frames of `set`, copied out of its `scale`x atlas on first use.
     private func rows(_ set: CursorSetID, _ scale: Int) -> (sheet: CursorArt.Sheet, row: [String: Int])? {
         let key = "\(set.rawValue) \(scale)"
         if let kept = rows[key] { return kept }
-        guard let folder, let catalogue, let art = catalogue.sets[set.rawValue],
-              let full = CursorArt.sheet(folder, set: set.rawValue, scale: scale) else { return nil }
+        guard let folder, let catalogue, let made = Self.cut(folder, catalogue, set, scale) else { return nil }
+        rows[key] = made
+        return made
+    }
+
+    private nonisolated static func cut(_ folder: URL, _ catalogue: CursorCatalogue, _ set: CursorSetID, _ scale: Int) -> (sheet: CursorArt.Sheet, row: [String: Int])? {
+        guard let art = catalogue.sets[set.rawValue], let full = CursorArt.sheet(folder, set: set.rawValue, scale: scale) else { return nil }
         let px = catalogue.canvasPoints * scale
         var grey = [UInt8](), row = [String: Int]()
-        for name in Self.shown {
+        for name in shown {
             guard let c = art.cursors[name] else { continue }
             let start = c.row * px * full.bytesPerRow, end = start + px * full.bytesPerRow
             guard end <= full.grey.count else { continue }
             row[name] = row.count
             grey += full.grey[start..<end]
         }
-        let made = (CursorArt.Sheet(grey: grey, width: full.width, height: px * row.count, bytesPerRow: full.bytesPerRow), row)
-        rows[key] = made
-        return made
+        return (CursorArt.Sheet(grey: grey, width: full.width, height: px * row.count, bytesPerRow: full.bytesPerRow), row)
     }
 }

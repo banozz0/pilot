@@ -405,7 +405,7 @@ extension Extension {
     /// One gauge of a bar item's icon (Surfaces v2, CodexBar's style): a provider's glyph, a label of at most five
     /// characters (a ticker: Markets' SPY), one or two thin meters stacked, each 0 to 100 (AI usage: the session over the
     /// week), and a short text ("66%"), the meters and text in its tone. At most three per item.
-    public struct Gauge: Equatable, Sendable {
+    public struct Gauge: Equatable, Sendable, Codable {
         public static let most = 3, mostMeters = 2, longestLabel = 5, longestText = 6
 
         /// Pilot's own provider glyphs, drawn by Pilot (no logo files).

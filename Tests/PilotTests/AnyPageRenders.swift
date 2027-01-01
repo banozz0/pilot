@@ -73,8 +73,9 @@ struct AnyPageRenders {
         let apps = await AppsModule.pickableAppsOffMain()
         let pilot = PilotPageState()
         pilot.read(engine)
-        for _ in 0..<200 where pilot.tools == nil { try await Task.sleep(for: .milliseconds(10)) }
-        await pilot.readUse()
+        let reading = Task { await pilot.readUse() }
+        defer { reading.cancel() }
+        for _ in 0..<300 where pilot.tools == nil || pilot.use == nil { try await Task.sleep(for: .milliseconds(10)) }
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
             LookRenders.mirror(look, spot: nil)
