@@ -63,7 +63,7 @@ struct ThemePackEditor: View {
                 }
                 VStack(alignment: .leading, spacing: 18) { palette; assets }
             }
-            Divider()
+            EdgeRule()
             HStack {
                 Text("Save keeps your theme. Your look only changes when you apply it.").foregroundStyle(ink.text2)
                 Spacer()

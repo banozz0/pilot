@@ -845,7 +845,7 @@ private struct AICommandEditor: View {
                     .accessibilityLabel(title.map { "Save \($0)" } ?? "Add AI command")
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            ink.line.frame(height: 1)
+            EdgeRule()
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     field("Title", prompt: "Friendlier", info: "Its name in Hyper+Space, Binds and the selection pill.", text: $draft.title)

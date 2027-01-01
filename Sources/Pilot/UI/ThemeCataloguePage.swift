@@ -127,7 +127,7 @@ struct ThemeCatalogueGallery: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            ink.line.frame(height: 1)
+            EdgeRule()
             if !tiles.isEmpty {
                 if let readAt {
                     Text("Pilot can't reach the catalogue right now. You see it as it was on \(readAt.formatted(date: .abbreviated, time: .shortened)).")
@@ -196,6 +196,7 @@ struct ThemeCatalogueGallery: View {
             }
             .padding(Self.inset)
         }
+        .fadesAtEdges(.top)
         .onGeometryChange(for: Int.self) {
             PageFlow.columns($0.size.width - Self.inset * 2, column: Self.tileWidth, gap: Self.spacing)
         } action: { if rows != nil { columns = $0 } }

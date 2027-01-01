@@ -425,7 +425,7 @@ final class DrawnCursorView: DrawnPageView {
                 Piece.ends(kit.text(halo.name, \.strong, colors.text, width: third - 30), kit.toggle(halo.name, on: halo.on, tip: halo.tip, flip: halo.flip), width: third, height: 22)
                     .put(sheet, CGPoint(x: box.minX, y: box.maxY + 6))
             }
-            sheet.rule(0, rows, width)
+            sheet.edge(0, rows, width)
             landed("look.cursorEffectColour", CGRect(x: Self.side, y: rows + 6, width: room, height: tall - 12))
             colour.put(sheet, CGPoint(x: Self.side, y: rows + 1))
             sheet.rule(0, rows + tall, width)

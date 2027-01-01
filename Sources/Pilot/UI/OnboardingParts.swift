@@ -354,7 +354,7 @@ struct KeysPresetCards: View {
             }
             .padding(.top, 14)
             Spacer(minLength: 14)
-            InstrumentRule()
+            EdgeRule()
             Text(card.foot).styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }

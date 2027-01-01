@@ -230,7 +230,7 @@ final class DrawnPilotView: DrawnPageView {
             turned.closeSubpath()
             sheet.fill(turned, Paint(colors.onInverse.rgb, colors.onInverse.alpha * 0.25))
             kit.mark(25 * k, colors.onInverse, colors.accentLine).put(sheet, CGPoint(x: paper.midX - 12.5 * k, y: paper.minY + 38 * k))
-            sheet.rule(0, scene.maxY, size.width)
+            sheet.edge(0, scene.maxY, size.width)
             self?.rows(list, sheet, in: CGRect(x: 0, y: scene.maxY + 1, width: size.width, height: size.height - scene.maxY - 1))
         }
     }

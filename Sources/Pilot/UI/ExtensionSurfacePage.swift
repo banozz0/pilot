@@ -232,7 +232,7 @@ struct ExtensionSurfacePage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ink.line.frame(height: 1)
+            EdgeRule()
             KitPage {
                 VStack(alignment: .leading, spacing: 14) {
                     if settingsOpen, let row, !row.fields.isEmpty {
