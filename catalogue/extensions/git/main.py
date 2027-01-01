@@ -559,7 +559,7 @@ def clean(run, started):
 def list_repos(run, started):
     view = View(run, started)
     if not view.exists:
-        send({"type": "error", "text": "has no folder %s: set Repos in Pilot's Defaults › Folders" % tilde(view.root)})
+        send({"type": "error", "text": "has no folder %s. Set Repos in Pilot's Defaults › Folders" % tilde(view.root)})
         return
     items = [view.row(r) for r in view.repos]
     if not items:
@@ -595,7 +595,7 @@ def checked(repo):
     if state is None:
         send({"type": "error", "text": "git did not answer in %s" % name})
     elif not state["upstream"] or state["gone"]:
-        send({"type": "error", "text": "%s has no upstream branch: set it in lazygit" % name})
+        send({"type": "error", "text": "%s has no upstream branch. Set one in lazygit" % name})
     elif state["ahead"] and state["behind"]:
         send({"type": "error", "text": "Diverged: open lazygit"})
     else:
@@ -608,7 +608,7 @@ def sync(repo, arguments):
     try:
         done = git(repo, arguments, SYNC_TIMEOUT)
     except subprocess.TimeoutExpired:
-        send({"type": "error", "text": "git %s took over %d s: try lazygit" % (arguments[0], SYNC_TIMEOUT)})
+        send({"type": "error", "text": "git %s took more than %d s. Try lazygit" % (arguments[0], SYNC_TIMEOUT)})
         return None
     except OSError as e:
         send({"type": "error", "text": str(e)[:200]})
@@ -700,7 +700,7 @@ def open_terminal(run):
 def lazygit(run):
     binary = shutil.which("lazygit")
     if not binary:
-        send({"type": "error", "text": "lazygit is not installed: brew install lazygit"})
+        send({"type": "error", "text": "lazygit is not installed. Run brew install lazygit in a terminal"})
         return
     opened = launch(run, binary)
     if opened:

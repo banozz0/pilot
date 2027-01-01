@@ -436,7 +436,7 @@ class NewsTests(ExtensionTestCase):
         first = self.answer(again, input="{}")
         self.assertEqual(len(self.opened(first)), 1)
         twin = self.answer(ai, input="{}")
-        self.assertEqual((self.said(twin), twin.actions), ("That news summary is made already", []))
+        self.assertEqual((self.said(twin), twin.actions), ("That news summary is already made", []))
         self.assertEqual(len(list((self.box.root / "out").iterdir())), 1, "one paper a press")
         self.assertEqual(self.page()[0]["blocks"][0]["actions"][0]["type"], "run", "done: the button presses anew")
 

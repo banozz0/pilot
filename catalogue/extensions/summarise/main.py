@@ -239,14 +239,14 @@ def video(vid):
     page = page.decode(charset, "replace")
     key = re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', page)
     if not key:
-        raise Problem("YouTube's page did not read")
+        raise Problem("Pilot can't read YouTube's page")
     body = json.dumps({"context": {"client": ANDROID}, "videoId": vid}).encode()
     answer, _, _ = get("https://www.youtube.com/youtubei/v1/player?key=" + key.group(1),
                        dict(YOUTUBE_HEADERS, **{"Content-Type": "application/json"}), data=body)
     try:
         player = json.loads(answer)
     except ValueError:
-        raise Problem("YouTube's player did not read")
+        raise Problem("Pilot can't read YouTube's answer about this video")
     details = player.get("videoDetails") or {}
     tracks = ((player.get("captions") or {}).get("playerCaptionsTracklistRenderer") or {}).get("captionTracks") or []
     if not tracks:
@@ -380,7 +380,7 @@ def pdf_text(path, data=None):
         done = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", PDF_SCRIPT, path], capture_output=True,
                               timeout=20)
     except (OSError, subprocess.TimeoutExpired):
-        raise Problem("The PDF's text did not read in time")
+        raise Problem("Reading the PDF took too long")
     finally:
         if temp:
             os.remove(temp)
@@ -398,7 +398,7 @@ def document(path):
         try:
             done = subprocess.run(["/usr/bin/textutil", "-convert", "txt", "-stdout", path], capture_output=True, timeout=20)
         except (OSError, subprocess.TimeoutExpired):
-            raise Problem("textutil did not read %s" % os.path.basename(path))
+            raise Problem("Pilot can't read %s" % os.path.basename(path))
         text = done.stdout.decode("utf-8", "replace")
     else:
         with open(path, "rb") as f:

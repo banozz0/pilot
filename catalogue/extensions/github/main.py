@@ -156,7 +156,7 @@ def call(arguments, timeout):
     process group, so a timeout stops everything it started and nothing is left holding the pipe."""
     binary = shutil.which("gh")
     if not binary:
-        raise Failure("gh is not installed: brew install gh, then gh auth login")
+        raise Failure("gh is not installed. Run brew install gh in a terminal, then gh auth login")
     if timeout <= 0:
         raise Failure("GitHub did not answer in time")
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_PAGER="", NO_COLOR="1", GH_NO_UPDATE_NOTIFIER="1")
@@ -173,7 +173,7 @@ def call(arguments, timeout):
         raise Failure("GitHub did not answer in time")
     err = err.decode("utf-8", "replace")
     if proc.returncode == 4 or "gh auth login" in err:
-        raise Failure("gh is not signed in: run gh auth login in a terminal")
+        raise Failure("gh is not signed in. Run gh auth login in a terminal")
     if proc.returncode != 0:
         raise Failure("gh failed: %s" % (first_line(err) or "exit %d" % proc.returncode))
     return out
@@ -185,7 +185,7 @@ def gh(arguments, deadline):
     try:
         return json.loads(out.decode("utf-8", "replace"))
     except ValueError:
-        raise Failure("gh answered something that is not JSON")
+        raise Failure("gh gave an answer Pilot can't read")
 
 
 def nodes(value):
@@ -426,7 +426,7 @@ def page(run):
     cache, wanted, running, now = current(run)
     if not cache.get("fetched"):
         text = ("Could not reach GitHub: %s" % cache["error"]) if cache.get("error") and not running else \
-            "Fetching from GitHub… this page asks again on its own."
+            "Getting the newest from GitHub… This page updates by itself."
         answer = {"type": "blocks", "blocks": [{"type": "markdown", "text": text}, {"type": "buttons", "actions": [REFRESH]}]}
         if running:
             answer["refresh"] = PAGE_REFRESHING
@@ -499,7 +499,7 @@ def only_preference(run):
 
 def refresh(run):
     if start_refresh(cache_dir(run), only_preference(run)):
-        send({"type": "hud", "text": "Refreshing from GitHub; its page shows the newest in a few seconds"})
+        send({"type": "hud", "text": "Refreshing from GitHub. Its page shows the newest in a few seconds"})
     else:
         send({"type": "error", "text": "could not start a refresh"})
 

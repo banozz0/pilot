@@ -163,7 +163,7 @@ class NowPlayingTests(ExtensionTestCase):
         self.scene(now={"error": "no MRNowPlayingRequest"})
         answer = self.bar()
         self.assertEqual((answer["text"], answer["tone"]), ("♫", "warn"))
-        self.assertIn("doesn't share what's playing", answer["blocks"][0]["text"])
+        self.assertIn("doesn't tell Pilot what's playing", answer["blocks"][0]["text"])
         self.scene(fails=True)
         self.assertEqual(self.bar()["tone"], "warn")
 
@@ -262,7 +262,7 @@ class NowPlayingTests(ExtensionTestCase):
 
     def test_favourite_failures_say_why(self):
         self.scene(now=playing(), favouriteFails=True)
-        self.assertIn("add it to your library", self.run_ext("favourite").of_type("hud")[0]["text"])
+        self.assertIn("Add it to your library", self.run_ext("favourite").of_type("hud")[0]["text"])
         self.scene(now=playing(), deny=True)
         self.assertIn("Automation", self.run_ext("favourite").of_type("error")[0]["text"])
 

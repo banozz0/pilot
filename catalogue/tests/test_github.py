@@ -175,7 +175,7 @@ class GithubTests(ExtensionTestCase):
 
     def test_page_counts_and_lists_what_needs_you_from_the_cache(self):
         before = self.page()
-        self.assertEqual(before[0], {"type": "markdown", "text": "Fetching from GitHub… this page asks again on its own."})
+        self.assertEqual(before[0], {"type": "markdown", "text": "Getting the newest from GitHub… This page updates by itself."})
         self.wait_refresh()
         blocks = self.page()
         self.assertEqual(blocks[0]["items"], [
@@ -279,7 +279,7 @@ class GithubTests(ExtensionTestCase):
         self.wait_refresh()
         items = self.items("pull-requests")
         self.assertEqual(items, [{"title": "Could not reach GitHub",
-                                  "subtitle": "gh is not signed in: run gh auth login in a terminal", "icon": "⚠️",
+                                  "subtitle": "gh is not signed in. Run gh auth login in a terminal", "icon": "⚠️",
                                   "actions": [{"type": "run", "command": "refresh", "title": "Try again"}]}])
 
     def test_gh_failing_keeps_the_old_rows_and_says_why_without_tokens(self):
@@ -304,7 +304,7 @@ class GithubTests(ExtensionTestCase):
         self.wait_refresh()
         items = self.items("issues")
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["subtitle"], "gh is not installed: brew install gh, then gh auth login")
+        self.assertEqual(items[0]["subtitle"], "gh is not installed. Run brew install gh in a terminal, then gh auth login")
 
     def test_a_hung_gh_never_holds_the_list_and_the_refresh_stops_at_its_timeout(self):
         self.fake_gh(graphql='sleep 3; cat "%s/graphql.json"' % self.fixtures)

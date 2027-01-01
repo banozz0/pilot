@@ -220,7 +220,7 @@ def read_link(url):
     try:
         info = json.loads(done.stdout)
     except ValueError:
-        return {"error": "yt-dlp's answer did not read"}
+        return {"error": "Pilot can't read yt-dlp's answer"}
     return {"title": info.get("title") or "", "sizes": sizes(info)}
 
 
@@ -523,7 +523,7 @@ def start(run, paths):
         return send({"type": "error", "text": "needs a YouTube, X or Twitch link" if not site(url or "")
                      else "has no format %s" % chosen})
     if not tool("yt-dlp"):
-        return send({"type": "error", "text": "needs yt-dlp: open Video downloader to install it"})
+        return send({"type": "error", "text": "needs yt-dlp. Open Video downloader to install it"})
     job = read_json(paths.job)
     if alive(job):
         return send({"type": "hud", "text": "Already downloading %s" % (job.get("title") or short(job["url"]))})

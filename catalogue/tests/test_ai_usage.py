@@ -559,7 +559,7 @@ class AIUsageTests(ExtensionTestCase):
         detached()
         fallen = popover(True)
         self.assertEqual(json.loads(cache.read_text())["state"], "signed_out")
-        self.assertIn({"type": "markdown", "text": "Sign in to Claude Code again: Anthropic turned its sign-in away."},
+        self.assertIn({"type": "markdown", "text": "Anthropic didn't accept Claude Code's sign-in. Sign in to Claude Code again."},
                       fallen["blocks"])
         self.assertEqual([m["label"] for m in fallen["blocks"] if m["type"] == "meter"], ["Weekly", "Fable weekly"],
                          "the last good read stays, its age on the card")
@@ -1290,7 +1290,7 @@ class AIUsageTests(ExtensionTestCase):
         account.mkdir(parents=True)
         quiet = cards(self.popover(home=self.box.home), "Codex")[1]
         self.assertEqual((quiet["subtitle"], quiet["blocks"][0]["text"]),
-                         ("Not signed in", "Not signed in yet: sign in with the account to add."))
+                         ("Not signed in", "You're not signed in yet. Sign in with the account you want to add."))
         self.assertEqual([a["title"] for a in quiet["blocks"][1]["actions"]], ["Sign in…", "Remove"])
         self.assertEqual(quiet["blocks"][1]["actions"][0]["context"], {"home": str(account)})
         self.write(account / "auth.json", '{"stand_in": "signed in"}')

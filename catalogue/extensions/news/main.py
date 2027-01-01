@@ -473,11 +473,11 @@ def summarised(run):
     seconds = max(0.0, time.time() - asked)
     state = load(data, SUMMARY)
     if state.get("job") == job and state.get("status") == "done":  # Ask again's twin answer: one paper a press
-        return hud("That news summary is made already")
+        return hud("That news summary is already made")
     saved = load(os.path.join(data, "jobs"), job + ".json") if job.isalnum() else {}
     items = [i for i in saved.get("items") or [] if isinstance(i, dict)]
     if not items:
-        return hud("That news summary's headlines are gone; press Summarise again")
+        return hud("That news summary's headlines are gone. Press Summarise again")
     if context.get("error"):
         if state.get("job") == job:
             save(data, SUMMARY, dict(state, status="failed", error=str(context["error"])[:200], at=time.time()))
