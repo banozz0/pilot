@@ -179,7 +179,7 @@ public enum UpdateList {
     /// The tip when a check ends with Update not on screen; nil while it shows, since its rows (or its failure) say it.
     public static func tip(_ rows: [UpdateRow]?, includeSelfUpdating: Bool, showing: Bool) -> String? {
         guard !showing else { return nil }
-        guard let rows else { return "Homebrew's outdated list could not be read; open Update to try again" }
+        guard let rows else { return "Homebrew's list of updates could not be read. Open Update to try again" }
         let count = visible(rows, includeSelfUpdating: includeSelfUpdating).count
         return count == 0 ? "Everything is up to date" : "\(count) update\(count == 1 ? "" : "s") ready in Pilot's menu"
     }
@@ -267,7 +267,7 @@ public enum UpdateList {
         let shown = visible(rows, includeSelfUpdating: includeSelfUpdating)
         let run = MenuEntry(title: "Update all", target: .update(.all), home: .update,
                             detail: all(shown, includeSelfUpdating: includeSelfUpdating)
-                                ?? (shown.isEmpty ? "everything is up to date" : "only macOS updates or pinned formulae left, pick each one"), inSearch: false,
+                                ?? (shown.isEmpty ? "everything is up to date" : "only macOS updates and formulae you pinned are left, so pick those one by one"), inSearch: false,
                             icon: .glyph("arrow.down.circle", .accent), short: summary(shown, includeSelfUpdating: includeSelfUpdating))
         let branches = Category.allCases.compactMap { c -> MenuEntry? in
             let mine = shown.filter { $0.category == c }
@@ -278,7 +278,7 @@ public enum UpdateList {
         let listed = shown.map { r in
             let restart = if case .macOS(_, _, true) = r.item { "restarts the Mac" } else { nil as String? }
             let versions = r.from.isEmpty ? "→ \(r.to)" : "\(r.from) → \(r.to)"
-            let detail = ([versions, r.item.kindLabel(home: home), r.pinned ? "pinned by you · Return unpins" : nil, r.selfUpdating ? "updates itself" : nil, restart] as [String?])
+            let detail = ([versions, r.item.kindLabel(home: home), r.pinned ? "pinned by you · press Return to unpin" : nil, r.selfUpdating ? "updates itself" : nil, restart] as [String?])
                 .compactMap(\.self).joined(separator: " · ")
             return MenuEntry(title: r.item.name, target: .update(unpin(r) == nil ? .row(r.item.key) : .unpin(r.item.key)),
                              home: r.category.branch, detail: detail, inSearch: false,

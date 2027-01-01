@@ -87,7 +87,7 @@ struct CollectionsMenuTests {
         await roundTrip("quicklinks", add: ["name": "Linear", "keyword": "lin", "url": "https://linear.app/search?q={query}"], remove: "lin",
                         row: ("keyword", "lin"), live: { stores.quicklinks.links.contains { $0.keyword == "lin" } })
         #expect(await answer("add", ["quicklinks", "--name", "X", "--keyword", "g", "--url", "https://x.com"]).error
-            == ControlError(.badValue, "--keyword: g is taken by Google; pick another keyword."))
+            == ControlError(.badValue, "--keyword: g is already the keyword of Google. Pick another."))
         #expect(await answer("add", ["quicklinks", "--name", "X", "--keyword", "xx", "--url", "nope"]).error?.message.hasPrefix("--url:") == true)
     }
 

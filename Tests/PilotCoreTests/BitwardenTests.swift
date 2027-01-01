@@ -44,7 +44,7 @@ struct BitwardenTests {
             else { onBoard = board.string(forType: .string) }
         })
         await generator.run()
-        #expect(said == ["Password copied; it clears in 0 s"])   // the wait here is 50 ms; Pilot's is 90 s
+        #expect(said == ["The password is copied. It leaves your clipboard in 0 seconds"])   // the wait here is 50 ms; Pilot's is 90 s
         #expect(onBoard == "fake-Pa55word!")
         await generator.clearing?.value
         #expect(board.string(forType: .string) == nil)
@@ -77,7 +77,7 @@ struct BitwardenTests {
         struct NoBW: Error {}
         await Bitwarden.Generator(generate: { throw NoBW() }, pasteboard: board, clearAfter: .seconds(90), say: { said.append($0) }).run()
         await Bitwarden.Generator(generate: { " \n" }, pasteboard: board, clearAfter: .seconds(90), say: { said.append($0) }).run()
-        #expect(said == ["Bitwarden's bw could not make a password", "Bitwarden's bw could not make a password"])
+        #expect(said == ["Bitwarden's command line tool could not make a password", "Bitwarden's command line tool could not make a password"])
         #expect(board.string(forType: .string) == "before")
     }
 }

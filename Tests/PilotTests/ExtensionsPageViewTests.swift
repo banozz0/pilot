@@ -115,7 +115,7 @@ struct ExtensionsPageViewTests {
         #expect(github.ext.description.hasPrefix("Your pull requests") && github.ext.examples.count == 2)
 
         let line = await settings.uninstall(github)
-        #expect(line == "GitHub moved to the Trash. Its settings are kept.")
+        #expect(line == "GitHub moved to the Trash. Pilot keeps its settings.")
         #expect(settings.rows.map(\.id) == ["notes", "dice"] && catalogue.installed["github"] == nil)
         #expect(FileManager.default.fileExists(atPath: bin.appending(path: "github/extension.json").path))
         #expect(!FileManager.default.fileExists(atPath: exts.appending(path: "github").path))

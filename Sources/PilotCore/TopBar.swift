@@ -58,8 +58,8 @@ public enum TopBarError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .autohide(let e): "The menu bar's hiding was not changed (System Events: \(e)); allow Pilot under Privacy & Security › Automation"
-        case .block(let e): "The tiler's room for the bar was not set: \(e)"
+        case .autohide(let e): "Pilot could not hide or show the menu bar (System Events: \(e)). Allow Pilot in Privacy & Security › Automation"
+        case .block(let e): "Pilot could not make space for the top bar: \(e)"
         }
     }
 }

@@ -181,20 +181,20 @@ public enum ExtensionCatalogue {
         public var reason: String {
             switch self {
             case .unreachable(let why): "Pilot's catalogue could not be reached: \(why)."
-            case .tooBig(let path, let limit): "\(path) is larger than \(ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)), so Pilot did not take it."
-            case .unreadable(let why): "The catalogue does not read: \(why)."
-            case .newerSchema(let n): "The catalogue is in format \(n), newer than this Pilot reads; update Pilot."
-            case .mismatch(let path): "\(path) did not match the catalogue's checksum, so nothing was installed."
-            case .notAnExtension(let why): "What arrived is not an extension (\(why)), so nothing was installed."
-            case .wrongID(let found, let expected): "What arrived is extension \"\(found)\", not \"\(expected)\", so nothing was installed."
-            case .folderTaken(let id, let why): "Extensions already has a folder named \(id) that \(why); move it away first."
-            case .notInstalled(let id): "No extension \(id) is installed."
-            case .notListed(let id): "The catalogue has no extension \(id)."
+            case .tooBig(let path, let limit): "\(path) is larger than \(ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)), so Pilot didn't download it."
+            case .unreadable(let why): "Pilot can't read the catalogue: \(why)."
+            case .newerSchema(let n): "The catalogue needs a newer Pilot (format \(n)). Update Pilot first."
+            case .mismatch(let path): "\(path) is not the file the catalogue lists, so nothing was installed."
+            case .notAnExtension(let why): "The download is not an extension (\(why)), so nothing was installed."
+            case .wrongID(let found, let expected): "The download is the extension \"\(found)\", not \"\(expected)\", so nothing was installed."
+            case .folderTaken(let id, let why): "Extensions already has a folder named \(id) that \(why). Move it away first."
+            case .notInstalled(let id): "You have no extension named \(id)."
+            case .notListed(let id): "The catalogue has no extension named \(id)."
             case .failed(let why): why
-            case .notATheme(let why): "What arrived is not a theme pack Pilot takes (\(why)), so nothing was installed."
+            case .notATheme(let why): "The download is not a theme that Pilot can use (\(why)), so nothing was installed."
             case .themeTaken(let id, let why): "Pilot already has a theme pack \(id) \(why), so nothing was installed."
-            case .themeNotListed(let id): "The catalogue has no theme \(id)."
-            case .widgetNotListed(let id): "The catalogue has no widget \(id)."
+            case .themeNotListed(let id): "The catalogue has no theme named \(id)."
+            case .widgetNotListed(let id): "The catalogue has no widget named \(id)."
             }
         }
 
@@ -481,15 +481,15 @@ public enum ExtensionCatalogue {
     /// The HUD after Update all: how many updated, and which did not (each one's detail says why).
     public static func updatedAllLine(updated: Int, failed: [String]) -> String {
         if failed.isEmpty { return "Updated \(updated) extension\(updated == 1 ? "" : "s")." }
-        return "Updated \(updated) of \(updated + failed.count). \(spokenList(failed)) did not update; open \(failed.count == 1 ? "it" : "each") for why."
+        return "Updated \(updated) of \(updated + failed.count). \(spokenList(failed)) could not be updated. Open \(failed.count == 1 ? "it" : "each") to see why."
     }
 
     /// The HUD after a remove.
-    public static func removedLine(_ title: String) -> String { "\(title) moved to the Trash. Its settings are kept." }
+    public static func removedLine(_ title: String) -> String { "\(title) moved to the Trash. Pilot keeps its settings." }
 
     /// Uninstall's confirm (story 158): its question and what it says happens.
     public static func uninstallQuestion(_ title: String) -> String { "Uninstall \(title)?" }
-    public static let uninstallNote = "Its folder goes to the Trash. Its settings and data are kept, so installing it again picks up where you left off."
+    public static let uninstallNote = "Its folder goes to the Trash. Pilot keeps its settings and data, so you can install it again later and go on where you left off."
 
     /// The entries whose title, id, description, an example or a command's title holds `query`, else, when none, those a
     /// typo of it finds (FuzzyRanker.Filter); all for a blank one.

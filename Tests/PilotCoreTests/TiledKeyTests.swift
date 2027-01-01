@@ -25,7 +25,7 @@ struct TiledKeyTests {
         let w = Self.window("floating")
         #expect(TiledKey.swap(.up).route(running: true, window: w, tiler: "Pilot's tiler") == .pilot)
         #expect(TiledKey.resize(.width, by: 60).route(running: true, window: w, tiler: "Pilot's tiler") == .pilot)
-        #expect(TiledKey.flipSplit.route(running: true, window: w, tiler: "Pilot's tiler") == .unavailable("A floating window has no split"))
+        #expect(TiledKey.flipSplit.route(running: true, window: w, tiler: "Pilot's tiler") == .unavailable("A floating window has no split to change"))
         #expect(TiledKey.focus(.left).route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.focus(.left)))
         #expect(TiledKey.toggleScrolling.route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.toggleScrolling(workspace: "3")))
         #expect(TiledKey.sendToMonitor(.right).route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.moveToMonitor(id: 7, .right)))
@@ -55,7 +55,7 @@ struct TiledKeyTests {
         // Hyper+→ on a strip is the plain focus key: the tiler scrolls the strip (check 3).
         #expect(TiledKey.focus(.right).route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.focus(.right)))
         for key in [TiledKey.cycleColumnWidth(forward: true), .cycleColumnWidth(forward: false), .centreColumn, .maximiseColumn, .leaveStack] {
-            #expect(key.route(running: true, window: Self.window("floating"), tiler: "Pilot's tiler") == .unavailable("A floating window has no column"))
+            #expect(key.route(running: true, window: Self.window("floating"), tiler: "Pilot's tiler") == .unavailable("A floating window is not in a column"))
             #expect(key.route(running: false, window: nil, tiler: "Pilot's tiler") == .unavailable("Pilot's tiler is not running"))
         }
     }
@@ -65,7 +65,7 @@ struct TiledKeyTests {
         #expect(TiledKey.focus(.left).route(running: true, window: nil, tiler: "Pilot's tiler") == .tiler(.focus(.left)))
         #expect(TiledKey.focusMonitor(.right).route(running: true, window: nil, tiler: "Pilot's tiler") == .tiler(.focusMonitor(.right)))
         for key in [TiledKey.swap(.left), .resize(.width, by: 60), .flipSplit, .toggleScrolling, .cycleColumnWidth(forward: true), .centreColumn, .sendToMonitor(.left)] {
-            #expect(key.route(running: true, window: nil, tiler: "Pilot's tiler") == .unavailable("No window to act on"))
+            #expect(key.route(running: true, window: nil, tiler: "Pilot's tiler") == .unavailable("There is no window to use this on"))
         }
     }
 
@@ -87,7 +87,7 @@ struct TiledKeyTests {
         #expect(TiledKey.balance.route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.balanceSizes(workspace: "3")))
         #expect(TiledKey.resetLayout.route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.flatten(workspace: "3")))
         #expect(TiledKey.closeOthers.route(running: true, window: w, tiler: "Pilot's tiler") == .tiler(.closeAllButCurrent))
-        #expect(TiledKey.join(.up).route(running: true, window: Self.window("floating"), tiler: "Pilot's tiler") == .unavailable("A floating window joins no group"))
+        #expect(TiledKey.join(.up).route(running: true, window: Self.window("floating"), tiler: "Pilot's tiler") == .unavailable("A floating window can't join a group"))
         #expect(TiledKey.balance.route(running: false, window: nil, tiler: "Pilot's tiler") == .unavailable("Pilot's tiler is not running"))
     }
 }

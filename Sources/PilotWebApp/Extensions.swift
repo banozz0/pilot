@@ -92,7 +92,7 @@ import WebApps
         let source = headless ? env["PILOT_EXTENSION_SOURCE"].flatMap(URL.init(string:)) ?? entry.url : entry.url
         let data = try await download(source, maxBytes: WebExtensionCatalogue.maxBytes)
         guard await Task.detached(operation: { WebExtensionCatalogue.matches(data, entry) }).value else {
-            throw PowerError("\(entry.name) was refused: its download is not the file Pilot pinned")
+            throw PowerError("\(entry.name) was not added, because its download is not the file Pilot expected")
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let zip = folder.appending(path: ".\(entry.id).zip")
@@ -107,14 +107,14 @@ import WebApps
             ditto.terminationHandler = { _ in done.resume() }  // set before run, so a quick exit is never missed
             do { try ditto.run() } catch { ditto.terminationHandler = nil; done.resume(throwing: error) }
         }
-        guard ditto.terminationStatus == 0 else { throw PowerError("\(entry.name) did not unpack") }
+        guard ditto.terminationStatus == 0 else { throw PowerError("\(entry.name) could not be unpacked") }
         // An older version goes; the new one takes its place.
         for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where old.lastPathComponent.hasPrefix("\(entry.id)-") && old.lastPathComponent.dropFirst(entry.id.count + 1).first?.isNumber == true {
             try? FileManager.default.removeItem(at: old)
         }
         try FileManager.default.moveItem(at: staging, to: target)
-        guard let manifest = Self.manifestFolder(in: target) else { throw PowerError("\(entry.name) has no manifest.json") }
+        guard let manifest = Self.manifestFolder(in: target) else { throw PowerError("\(entry.name) is missing its manifest.json") }
         return manifest
     }
 

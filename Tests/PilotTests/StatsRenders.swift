@@ -77,7 +77,7 @@ struct StatsRenders {
             StatsOverview.Finding(id: "grow.Zen", app: "Zen", title: "Zen is using more and more memory",
                                   line: "Up 640 MB in the last 9 minutes, now 2.1 GB.", value: "Now 2.1 GB", tag: .memory, since: minute(4)),
             StatsOverview.Finding(id: "mac.disk", app: nil, title: "The disk is nearly full",
-                                  line: "7.4 GB free of 245 GB; a macOS update wants about 20 GB.", value: "7.4 GB free", tag: .disk, since: minute(12)),
+                                  line: "7.4 GB free of 245 GB. A macOS update needs about 20 GB.", value: "7.4 GB free", tag: .disk, since: minute(12)),
         ]
         sampler.seed(history: history, latest: raw, rows: rows,
                      apps: (apps.sorted { $0.cpu > $1.cpu }, apps.sorted { $0.memory > $1.memory }, 612), findings: findings, busiest: [

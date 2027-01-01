@@ -69,7 +69,7 @@ public enum WebAppRebuild {
 
     public struct StillRunning: Error, Equatable {
         public let name: String
-        public var message: String { "\(name) is still running; quit it and press Rebuild again." }
+        public var message: String { "\(name) is still running. Quit it and press Rebuild again." }
     }
 
     /// Asks a running app to quit and waits up to `wait` for it, then builds; one that stays running is not touched.
@@ -197,7 +197,7 @@ public enum WebAppEdit {
                             running: any RunningWebApps = WorkspaceRunningApps(), template: URL = WebAppStamper.bundledTemplate,
                             identity: @Sendable () -> String = SigningIdentity.resolve, wait: Duration = .seconds(5)) async throws -> InstalledWebApp {
         // Refused before the app is asked to quit.
-        guard spec.bundleID == app.bundleID else { throw Refused("\(spec.url.host ?? "") is another site; a web app keeps its site, so its logins stay") }
+        guard spec.bundleID == app.bundleID else { throw Refused("\(spec.url.host ?? "") is another site. A web app keeps its own site, so your logins stay") }
         if let problem = check(spec.settings) { throw Refused(problem) }
         let iconData: Data?
         switch icon {
@@ -206,7 +206,7 @@ public enum WebAppEdit {
         case .image(let data): iconData = data
         case .site:
             guard let fetched = await SiteIcon.fetchICNS(for: spec.url) else {
-                throw Refused("\(spec.url.host ?? "The site") gave no icon, so the app keeps its own")
+                throw Refused("\(spec.url.host ?? "The site") gave no icon, so the app keeps the one it has")
             }
             iconData = fetched
         }
@@ -220,7 +220,7 @@ public enum WebAppEdit {
         } catch let still as WebAppRebuild.StillRunning {
             throw Refused(still.message)
         }
-        guard let stamped, let back = WebAppDirectory.read(stamped) else { throw Refused("\(spec.name) was stamped but does not read back") }
+        guard let stamped, let back = WebAppDirectory.read(stamped) else { throw Refused("\(spec.name) was made, but Pilot can't read it back") }
         return back
     }
 }

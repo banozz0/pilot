@@ -182,7 +182,7 @@ public struct WorkspacePresetDraft: Equatable, Sendable {
     /// a ready layout.
     public var sizesProblem: String? {
         let sum = total + openWidths.reduce(0, +)
-        return apps.isEmpty && openWidths.isEmpty || layout != nil || sum == 100 ? nil : "Sizes add up to \(sum) %, not 100 %"
+        return apps.isEmpty && openWidths.isEmpty || layout != nil || sum == 100 ? nil : "The sizes add up to \(sum) %, and they need to add up to 100 %"
     }
 
     public var preset: WorkspacePreset? {

@@ -26,8 +26,8 @@ struct QuicklinksTests {
         }
         #expect(refusal("", "x")?.field == .name)
         #expect(refusal("X", "")?.field == .keyword)
-        for keyword in ["GH", "g h", "café", "a-b"] { #expect(refusal("X", keyword)?.line == "A keyword is lowercase letters and digits, with no spaces.") }
-        #expect(refusal("X", "gh")?.line == "gh is taken by GitHub; pick another keyword.")
+        for keyword in ["GH", "g h", "café", "a-b"] { #expect(refusal("X", keyword)?.line == "A keyword can only have lowercase letters and digits, with no spaces.") }
+        #expect(refusal("X", "gh")?.line == "gh is already the keyword of GitHub. Pick another.")
         #expect(refusal("X", "x", "x.com/search?q={query}")?.field == .url)
         #expect(refusal("X", "x2", "https://x.com/search?q={query}") == nil)
         #expect(gh.refusal(among: links) == nil, "a link keeps its own keyword")

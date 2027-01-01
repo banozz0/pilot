@@ -250,7 +250,7 @@ public enum Notes {
         let words = query.split(separator: " ")
         guard words.count >= 2, words[0].lowercased() == "note" else { return [] }
         let text = words.dropFirst().joined(separator: " ")
-        return [MenuEntry(title: "New note", target: .note(.append(text)), detail: "Return saves the line as a note", isAnswer: true, subtitle: text)]
+        return [MenuEntry(title: "New note", target: .note(.append(text)), detail: "Press Return to save this line as a note", isAnswer: true, subtitle: text)]
     }
 
     /// What a note row does on Return: open that note in the panel, or add a line to Scratch.

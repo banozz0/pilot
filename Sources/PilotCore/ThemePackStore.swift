@@ -43,7 +43,7 @@ public struct ThemePackStore: Sendable {
     public static func folderPictures(_ paths: [String]) throws -> (images: [String], portraits: Set<String>) {
         let images = WallpaperCycle.images(in: paths.map { URL(fileURLWithPath: $0) })
         guard !images.isEmpty else {
-            throw ThemeFailure("No images in \(paths.joined(separator: ", ")), or it is gone. Pick another folder on Desktop › Wallpapers, or The theme's.")
+            throw ThemeFailure("There are no pictures in \(paths.joined(separator: ", ")), or the folder is gone. Pick another folder in Desktop › Wallpapers, or pick The theme's.")
         }
         return (images.map(\.path), Set(images.filter { ImageShapes.read($0) == .portrait }.map(\.path)))
     }

@@ -160,7 +160,7 @@ struct FillPagesTests {
         nav.provide(.package, home: .homebrew, MenuEntries.searching(q, waiting: [.homebrew, .appStore, .github, .tools]))
         let model = MenuModel(nav: nav)
         let scan = try #require(model.scan)
-        #expect(scan.line == "Searching Homebrew, App Store, GitHub, Package tools… Return searches the web meanwhile.")
+        #expect(scan.line == "Searching Homebrew, App Store, GitHub, Package tools… Press Return to search the web instead.")
         #expect(Set(scan.kinds.map(\.icon.symbol)).count == scan.kinds.count)
         #expect(model.nav.selected.map(MenuEntries.isSearching) == true, "Return still searches the web while it scans")
         #expect(model.footerCommands.contains { $0.key == "↵" && $0.label == "Search the web" }, "the foot says what Return does")

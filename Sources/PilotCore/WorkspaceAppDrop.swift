@@ -37,7 +37,7 @@ public struct WorkspaceAppDrop: Equatable, Sendable {
         }
 
         guard let onto else {
-            guard to != from else { throw Refused("\(moved.name) is on workspace \(from) already") }
+            guard to != from else { throw Refused("\(moved.name) is already on workspace \(from)") }
             var target = draft(to)
             source.remove(at: i)
             // Already there: it only leaves the workspace it came from.
@@ -48,7 +48,7 @@ public struct WorkspaceAppDrop: Equatable, Sendable {
             return WorkspaceAppDrop(kind: .move, drafts: [from: source, to: target], rules: ruled(app, from: from, to: to),
                                     commands: carried(app, on: from).map { .moveWindow(id: $0.id, toWorkspace: to) })
         }
-        guard onto != app else { throw Refused("\(moved.name) dropped on itself") }
+        guard onto != app else { throw Refused("You dropped \(moved.name) on itself") }
 
         // Within one workspace: the two trade spots, and a tiled window of each trades places.
         if to == from {
@@ -83,7 +83,7 @@ public struct WorkspaceAppDrop: Equatable, Sendable {
     /// A row of Always lands here dropped on another workspace: its rule sends the app there now, and its windows on the
     /// workspace it left go along.
     public static func rule(app: String, from: String, to: String, windows: [AeroWindow]) throws(Refused) -> WorkspaceAppDrop {
-        guard to != from else { throw Refused("\(app) always lands on workspace \(from) already") }
+        guard to != from else { throw Refused("\(app) already lands on workspace \(from) every time") }
         return WorkspaceAppDrop(kind: .move, drafts: [:], rules: [.init(appId: app, workspace: to)],
                                 commands: carried(app, on: from, windows).map { .moveWindow(id: $0.id, toWorkspace: to) })
     }

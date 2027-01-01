@@ -40,7 +40,7 @@ public enum DiskEject {
         guard let first = stuck.first else { return done ?? "Nothing to eject" }
         let holders = first.holders.prefix(2).joined(separator: " and ")
         var busy = holders.isEmpty ? "“\(first.name)” is in use" : "“\(first.name)” is in use by \(holders)"
-        if stuck.count > 1 { busy += ", and \(stuck.count - 1) more stayed" }
+        if stuck.count > 1 { busy += ", and \(stuck.count - 1) more could not be ejected" }
         return [done, busy].compactMap(\.self).joined(separator: ". ")
     }
 }

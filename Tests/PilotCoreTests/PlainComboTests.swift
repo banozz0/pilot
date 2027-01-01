@@ -85,7 +85,7 @@ struct PlainComboTests {
         let rows = BindsPage.rows(store: store, actions: actions, tab: .plain)
         #expect(rows.map(\.id) == ["system.missionControl", "windows.focusLeft"])
         #expect(rows.map(\.key) == ["Ctrl+↑", "Left Alt+H"])
-        #expect(rows.map(\.warning) == ["Shadows macOS's Mission Control.", "Left Alt+H no longer types a character; Right Alt+H still does."])
+        #expect(rows.map(\.warning) == ["Shadows macOS's Mission Control.", "Left Alt+H no longer types a character, but Right Alt+H still does."])
         #expect(BindsPage.rows(store: store, actions: actions, tab: .layer(.hyper)).map(\.warning) == [nil])
     }
 
@@ -94,10 +94,10 @@ struct PlainComboTests {
         func plain(_ name: String, _ m: Modifiers) -> Key { Key(keyCode: Key(name).keyCode, modifiers: m, hyper: false) }
         #expect(PlainComboShadow.warning(for: plain("up", .leftCtrl)) == "Shadows macOS's Mission Control.")
         #expect(PlainComboShadow.warning(for: plain("space", .cmd)) == "Shadows macOS's Spotlight.")
-        #expect(PlainComboShadow.warning(for: plain("e", .alt)) == "Alt+E types the ´ accent; this takes it from both Alt keys.")
+        #expect(PlainComboShadow.warning(for: plain("e", .alt)) == "Alt+E types the ´ accent. With this bind, neither Alt key types it any more.")
         #expect(PlainComboShadow.warning(for: plain("e", .rightAlt)) == "Right Alt+E no longer types the ´ accent.")
-        #expect(PlainComboShadow.warning(for: plain("e", [.leftAlt, .shift])) == "Shift+Left Alt+E no longer types the ´ accent; Shift+Right Alt+E still does.")
-        #expect(PlainComboShadow.warning(for: plain("w", .cmd)) == "Cmd+W is a menu shortcut in most apps; this takes it everywhere.")
+        #expect(PlainComboShadow.warning(for: plain("e", [.leftAlt, .shift])) == "Shift+Left Alt+E no longer types the ´ accent, but Shift+Right Alt+E still does.")
+        #expect(PlainComboShadow.warning(for: plain("w", .cmd)) == "Cmd+W is a menu shortcut in most apps. This bind takes it from all of them.")
         #expect(PlainComboShadow.warning(for: plain("x", [.cmd, .ctrl])) == nil)
         #expect(PlainComboShadow.warning(for: Key("w")) == nil)
     }

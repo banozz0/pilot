@@ -859,9 +859,9 @@ public enum DockSetError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .empty: "a dock needs a name"
-        case .all: "All is the dock of every pin: it keeps its name and stays"
-        case .everywhere: "All is on all workspaces: put another dock on them first, then give All its own"
-        case .taken(let name): "there is a dock named \(name) already"
+        case .all: "All is the dock with every pin, so you can't rename or delete it"
+        case .everywhere: "All is the dock on every workspace. Put another dock on all of them first, then pick workspaces for All"
+        case .taken(let name): "there is already a dock named \(name)"
         case .missing(let name, let docks): "no dock \(name): " + docks.joined(separator: ", ")
         }
     }
@@ -919,9 +919,9 @@ public enum DockError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .autohide(let e): "The macOS Dock's hiding was not changed (System Events: \(e)); allow Pilot under Privacy & Security › Automation"
-        case .delay(let e): "The macOS Dock's reveal delay was not changed: \(e)"
-        case .room(let e): "The tiler's room for the dock was not set: \(e)"
+        case .autohide(let e): "Pilot could not hide or show the macOS Dock (System Events: \(e)). Allow Pilot in Privacy & Security › Automation"
+        case .delay(let e): "Pilot could not change how fast the macOS Dock appears: \(e)"
+        case .room(let e): "Pilot could not make space for the dock: \(e)"
         }
     }
 }

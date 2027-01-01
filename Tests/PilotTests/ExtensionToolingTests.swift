@@ -637,7 +637,7 @@ struct ExtensionToolingTests {
         try rig.offer(version: "1.0.0")
         rig.shelf.files.withLock { $0["extensions/cat/extension.json"] = Data("{}".utf8) }
         let swapped = await rig.ask("ext", "get", "cat")
-        #expect(swapped.error?.code == .badValue && swapped.error?.message.contains("checksum") == true, "\(swapped)")
+        #expect(swapped.error?.code == .badValue && swapped.error?.message.contains("not the file the catalogue lists") == true, "\(swapped)")
         #expect(rig.asked.isEmpty && rig.installedIDs().isEmpty)
     }
 

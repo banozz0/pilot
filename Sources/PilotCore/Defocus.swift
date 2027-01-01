@@ -43,12 +43,12 @@ public enum Defocus {
         case (true, true): "Blurs and dims every other window."
         case (true, false): "Blurs every other window."
         case (false, true): "Dims every other window."
-        case (false, false): "Blur and Dim are both off, so Defocus has nothing to do."
+        case (false, false): "Blur and Dim are both off, so Defocus does nothing."
         }
     }
 
     /// The tip windows.defocus or a shake gives while Blur and Darken are both off.
-    public static let nothingToDo = "There is nothing to dim: Blur and Darken are both off in Extras › Shake to dim."
+    public static let nothingToDo = "Nothing is dimmed, because Blur and Darken are both off in Extras › Shake to dim."
 
     /// What sets it off, as Look says it: the shake while its switch is on, and windows.defocus's key as bound now, or a
     /// nudge to bind one.

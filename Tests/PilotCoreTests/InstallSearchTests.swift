@@ -169,15 +169,15 @@ struct InstallSearchTests {
     func trouble() async {
         let offline = await InstallSearch.search(Q("rectangle")!, tools: [.npm], brew: nil) { _ in .trouble(.offline) }
         #expect(offline.filter { $0.source != .web }.allSatisfy { $0.trouble == .offline && $0.results.isEmpty })
-        #expect(offline.last?.results.first?.detail == "Offline: only Homebrew and this Mac were searched")
+        #expect(offline.last?.results.first?.detail == "You're offline, so only Homebrew and this Mac were searched")
         let reset = Date(timeIntervalSince1970: 1_791_575_997)
         let limited = await InstallSearch.search(Q("rectangle")!, tools: [], brew: nil) { url in
             url.host() == "api.github.com" ? .trouble(.limited(until: reset)) : .missing
         }
         let github = limited.first { $0.source == .github }
         #expect(github?.trouble == .limited(until: reset))
-        #expect(github?.trouble?.line(.github, now: reset.addingTimeInterval(-60)).hasPrefix("GitHub's limit without an account is used up until") == true)
-        #expect(InstallSearch.Trouble.limited(until: nil).line(.github) == "GitHub is busy; try again in a minute")
+        #expect(github?.trouble?.line(.github, now: reset.addingTimeInterval(-60)).hasPrefix("You've searched GitHub as often as it allows without an account. Try again after") == true)
+        #expect(InstallSearch.Trouble.limited(until: nil).line(.github) == "GitHub is busy. Try again in a minute")
     }
 
     @Test("GitHub's answers read as a limit: remaining 0 until its reset, Retry-After from now; a 404 is nothing there")

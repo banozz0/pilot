@@ -33,8 +33,8 @@ public enum BindAI {
         """
 
     /// Why an answer is refused, as the row's "No bind found" line.
-    static let unknownAction = "The AI named an action Pilot does not have", unknownApp = "The AI named an app that is not on this Mac"
-    static let notHTTPS = "The AI gave no https page"
+    static let unknownAction = "The AI picked an action that Pilot doesn't have", unknownApp = "The AI picked an app that isn't on this Mac"
+    static let notHTTPS = "The AI didn't give an https address"
 
     /// What a pick comes back as.
     public enum Suggestion: Equatable, Sendable {
@@ -129,10 +129,10 @@ public enum BindAI {
     /// app on this Mac (a browser for one page) and an https page; an App URL needs an app that opens it; a menu item,
     /// a keystroke or a shell command goes to its form, unless the shell command only opens an app or a page.
     public static func check(_ answer: String, in sources: BindSearch.Sources, handles: (String) -> Bool) -> Suggestion {
-        guard let object = object(in: answer) else { return .none("The AI did not answer with an action") }
+        guard let object = object(in: answer) else { return .none("The AI's answer was not an action") }
         let reason = String(((object["reason"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         guard let id = (object["id"] as? String)?.trimmingCharacters(in: .whitespaces), !id.isEmpty else {
-            return .none(reason.isEmpty ? "The AI found nothing a key can do here" : reason)
+            return .none(reason.isEmpty ? "The AI found nothing that a key can do for this" : reason)
         }
         if let row = actions(sources).first(where: { $0.id == id }) { return .row(row) }
         if let link = AppLink(id: id) { return app(link, sources) }
@@ -165,7 +165,7 @@ public enum BindAI {
             return .row(BindSearch.site(page, shown: shown(page)))
         case .url(let bundle, let url):
             guard let browser = s.browsers.first(where: { $0.bundle == bundle }) else {
-                return .none("The AI named a browser that is not on this Mac")
+                return .none("The AI picked a browser that isn't on this Mac")
             }
             guard let page = https(url) else { return .none(notHTTPS) }
             return .row(BindSearch.site(page, shown: shown(page), in: browser))

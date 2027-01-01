@@ -82,7 +82,7 @@ final class CollectionsInstallTests {
                          "command": .string(InstallSearch.downloadCommand(URL(string: "https://github.com/rxhanson/Rectangle/releases/download/v1/Rectangle.dmg")!)!)]),
             ])]),
             .object(["source": .string("github"), "title": .string("GitHub"), "results": .array([]),
-                     "trouble": .string("Offline, so GitHub was not searched")]),
+                     "trouble": .string("You're offline, so GitHub was not searched")]),
         ]))
 
         #expect(await answer("install", ["search", "o"]).error?.code == .badValue)

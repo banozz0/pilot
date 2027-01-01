@@ -300,13 +300,13 @@ public struct Widget: Equatable, Sendable {
     /// The Trust question's line for an actions setting's buttons, which Sven picks, with the ones it starts with (its
     /// default, live once trusted until Edit widget changes them): counted in the question's room as the buttons line is.
     public static func picksLine(_ defaults: [String]) -> String {
-        "Buttons you pick in Edit widget, each a Pilot action of a button's shape"
-            + (defaults.isEmpty ? "" : "; it starts with: " + defaults.joined(separator: ", "))
+        "Buttons you pick in Edit widget. Each one runs a Pilot action that a button can have"
+            + (defaults.isEmpty ? "" : ". It starts with: " + defaults.joined(separator: ", "))
     }
 
     /// The Trust question's line for buttons, each title → action.
     public static func buttonsLine(_ buttons: [Button]) -> String {
-        "Buttons, each its title → the Pilot action it runs: " + buttons.map(\.line).joined(separator: ", ")
+        "Buttons, and the Pilot action each one runs: " + buttons.map(\.line).joined(separator: ", ")
     }
 
     /// What the Trust question shows of its source past Pilot's own words: a command's words, an extension and command.

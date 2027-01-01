@@ -80,19 +80,19 @@ public enum StatsOverview {
             if mac.thermal == .serious || mac.thermal == .critical || (mac.heat ?? 0) >= 95 {
                 let heat = mac.heat.map { "CPU at \(Int($0.rounded())) °C" } ?? "macOS reports \(mac.thermal.rawValue.lowercased()) heat"
                 found.append(Finding(id: "mac.heat", app: nil, title: "This Mac is running hot",
-                                     line: "\(heat); macOS slows it down to cool it.", value: mac.heat.map { "\(Int($0.rounded())) °C" } ?? mac.thermal.rawValue,
+                                     line: "\(heat). macOS slows your Mac down to cool it.", value: mac.heat.map { "\(Int($0.rounded())) °C" } ?? mac.thermal.rawValue,
                                      tag: .heat, since: .distantPast))
             }
             if mac.pressure != .normal {
                 found.append(Finding(id: "mac.pressure", app: nil, title: "Memory is under pressure",
-                                     line: mac.pressure == .critical ? "macOS is out of room and swapping; quit a heavy app."
-                                         : "macOS is squeezing memory to make room; a heavy app may be the cause.",
+                                     line: mac.pressure == .critical ? "macOS has run out of memory and uses the disk instead. Quit a heavy app."
+                                         : "macOS is squeezing memory to make space. A heavy app may be the cause.",
                                      value: mac.swapUsed > 0 ? "Swap \(SystemStats.memorySize(mac.swapUsed))" : mac.pressure.rawValue.capitalized,
                                      tag: .memory, since: .distantPast))
             }
             if let disk = mac.disk, disk.total > 0, disk.available < lowDisk {
                 found.append(Finding(id: "mac.disk", app: nil, title: "The disk is nearly full",
-                                     line: "\(SystemStats.decimal(Double(disk.available))) free of \(SystemStats.decimal(Double(disk.total))); a macOS update wants about 20 GB.",
+                                     line: "\(SystemStats.decimal(Double(disk.available))) free of \(SystemStats.decimal(Double(disk.total))). A macOS update needs about 20 GB.",
                                      value: "\(SystemStats.decimal(Double(disk.available))) free", tag: .disk, since: .distantPast))
             }
             if let battery = mac.battery, battery.percent < 20, !battery.pluggedIn, !battery.charging {
@@ -133,7 +133,7 @@ public enum StatsOverview {
                 } else if physicalMemory > 0, !named.contains(app.id),
                           Activity.heat(memory: now, physicalMemory: physicalMemory) == .hog {
                     let share = Int((Double(now) / Double(physicalMemory) * 100).rounded())
-                    found.append(Finding(id: "big.\(app.id)", app: app.name, title: "\(app.name) holds a lot of memory",
+                    found.append(Finding(id: "big.\(app.id)", app: app.name, title: "\(app.name) uses a lot of memory",
                                          line: "\(share) % of this Mac's \(SystemStats.memorySize(physicalMemory))\(Self.across(app)).",
                                          value: SystemStats.memorySize(now), tag: .memory, since: .distantPast))
                 }

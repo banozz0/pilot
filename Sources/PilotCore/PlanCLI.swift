@@ -163,7 +163,7 @@ public struct PlanCLI: Sendable {
         defer { pictures.forEach { try? FileManager.default.removeItem(at: $0) } }
         for image in request.images {
             let file = AICommand.folder.appending(path: "pilot-ask-\(UUID().uuidString).\(image.fileExtension)")
-            do { try image.data.write(to: file, options: .atomic) } catch { throw .api(provider, "Pilot could not hand the picture over: \(error.localizedDescription)") }
+            do { try image.data.write(to: file, options: .atomic) } catch { throw .api(provider, "Pilot could not pass your picture on: \(error.localizedDescription)") }
             pictures.append(file)
         }
         let got = try await stream(Self.chatArguments(provider, session: session, model: model, effort: effort, now: request.now, images: pictures.map(\.path)),
@@ -232,7 +232,7 @@ public struct PlanCLI: Sendable {
             if error is ChildProcess.TimedOut { throw .notConnected(provider) }
             if await signedIn() { return }
             let why = said.withLock { $0 } ?? (error as? ChildProcess.Failure).flatMap { ScriptCommand.lastLine($0.message) }
-            throw .api(provider, "Sign-in did not finish" + (why.map { ": \($0)" } ?? "."))
+            throw .api(provider, "The sign-in did not finish" + (why.map { ": \($0)" } ?? "."))
         }
         guard await signedIn() else { throw .notConnected(provider) }
     }

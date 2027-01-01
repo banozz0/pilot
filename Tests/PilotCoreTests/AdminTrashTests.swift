@@ -93,7 +93,7 @@ struct AdminTrashTests {
         await #expect(throws: AdminTrash.Cancelled(name: "WhatsApp.app")) { try await AdminTrash.move(app, into: trash, run: admin.run) }
         #expect(FileManager.default.fileExists(atPath: app.appending(path: "Contents").path))
         #expect(AdminTrash.Cancelled(name: "WhatsApp.app").localizedDescription
-                == "WhatsApp.app stays where it is: the administrator password was cancelled")
+                == "WhatsApp.app stays where it is, because you cancelled the password")
     }
 
     @Test("an mv that left the item where it was is a failure, not a Trash")

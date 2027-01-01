@@ -32,7 +32,7 @@ public enum NoteTrash {
     /// The records' file in the Trash folder.
     static let recordsFile = "trash.json"
     /// The help's words for the rule.
-    public static let rule = "Trashed notes are kept \(days) days, then deleted for good."
+    public static let rule = "Notes stay in the Trash for \(days) days. Then they are deleted for good."
     /// Each trashed file's record: the name it had, when it went, whether it was pinned. The folder is the truth: a file
     /// with no record still lists, dated by its last change, and still expires.
     struct Record: Codable, Equatable {

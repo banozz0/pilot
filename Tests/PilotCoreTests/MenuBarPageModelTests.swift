@@ -58,11 +58,11 @@ struct MenuBarPageModelTests {
     func onlyInTopBarLine() {
         #expect(BarSettings.onlyInTopBarLine([], topBarOn: false) == nil)
         #expect(BarSettings.onlyInTopBarLine([.clock], topBarOn: true) == nil)
-        #expect(BarSettings.onlyInTopBarLine([.clock], topBarOn: false) == "Clock is in the top bar only, which is off, so it shows nowhere.")
+        #expect(BarSettings.onlyInTopBarLine([.clock], topBarOn: false) == "Clock is only in the top bar, and that is off, so you don't see it.")
         #expect(BarSettings.onlyInTopBarLine([.heat, .volume, .clock], topBarOn: false)
-            == "Heat, Volume and Clock are in the top bar only, which is off, so they show nowhere.")
+            == "Heat, Volume and Clock are only in the top bar, and that is off, so you don't see them.")
         #expect(BarSettings.onlyInTopBarLine([.heat, .volume, .keyboardLayout, .clock, .timer], topBarOn: false)
-            == "Heat, Volume, Keyboard layout and 2 more are in the top bar only, which is off, so they show nowhere.")
+            == "Heat, Volume, Keyboard layout and 2 more are only in the top bar, and that is off, so you don't see them.")
     }
 
     @Test("The preview draws the bars' own slots: one bar for Menu bar or Top bar, both for Both, the menu bar then keeping Pilot and what is placed in it alone (Capture's menu, Q368)")

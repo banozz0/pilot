@@ -54,7 +54,7 @@ struct BindsPageTests {
     func clash() {
         let store = BindStore(defaults: Self.defaults)
         #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("t", .shift), for: "windows.minimise")
-                == "Hyper+Shift+T already runs Float or tile window. Replace leaves Float or tile window with no key.")
+                == "Hyper+Shift+T already runs Float or tile window. If you press Replace, Float or tile window has no key any more.")
         #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("x", .shift), for: "windows.minimise") == nil)
         #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("t", .shift), for: "windows.toggleFloat") == nil)
     }
@@ -62,7 +62,7 @@ struct BindsPageTests {
     @Test("Reset's refusal names the key and the action holding it")
     func refusal() {
         #expect(BindsPage.refusal(.triggerTaken(Key("t", .shift), by: "windows.toggleFloat"), actions: Self.actions)
-                == "Hyper+Shift+T is taken by Float or tile window; give that a new key first.")
+                == "Hyper+Shift+T already runs Float or tile window. Give that a new key first.")
         #expect(BindsPage.Sublayer(modifiers: [.shift, .ctrl]) == .shiftCtrl)
         #expect(BindsPage.Sublayer(modifiers: .cmd) == nil)
     }
@@ -94,7 +94,7 @@ struct BindsPageTests {
         let textEdit = "apps.open:com.apple.TextEdit"
         #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("w"), for: textEdit, from: "windows.close") == nil)
         #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("return"), for: textEdit, from: "windows.close")
-                == "Hyper+Return already runs Terminal. Replace leaves Terminal with no key.")
+                == "Hyper+Return already runs Terminal. If you press Replace, Terminal has no key any more.")
         #expect(store.replace(textEdit, with: Key("return"), from: "windows.close") == "apps.terminal")
         #expect(store.action(for: Key("return")) == textEdit)
         #expect(store.trigger(for: "windows.close") == nil)

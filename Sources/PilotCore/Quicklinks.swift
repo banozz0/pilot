@@ -52,7 +52,7 @@ public struct Quicklink: Codable, Equatable, Identifiable, Sendable {
         public let line: String
 
         /// The book's answer to any save while quicklinks.json does not decode.
-        public static let unreadable = Refusal(field: .name, line: "Pilot can not read quicklinks.json, so it saves nothing over it; fix or move that file.")
+        public static let unreadable = Refusal(field: .name, line: "Pilot can't read quicklinks.json, so it won't save over it. Fix or move that file first.")
     }
 
     /// The link as a save keeps it: spaces trimmed from each end of its name, keyword and URL.
@@ -68,12 +68,12 @@ public struct Quicklink: Codable, Equatable, Identifiable, Sendable {
         if link.name.isEmpty { return Refusal(field: .name, line: "Give the link a name.") }
         if keyword.isEmpty { return Refusal(field: .keyword, line: "Give the link a keyword to type in Hyper+Space.") }
         if !keyword.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber) }) {
-            return Refusal(field: .keyword, line: "A keyword is lowercase letters and digits, with no spaces.")
+            return Refusal(field: .keyword, line: "A keyword can only have lowercase letters and digits, with no spaces.")
         }
         if let other = links.first(where: { $0.id != id && $0.keyword.caseInsensitiveCompare(keyword) == .orderedSame }) {
-            return Refusal(field: .keyword, line: "\(keyword) is taken by \(other.name); pick another keyword.")
+            return Refusal(field: .keyword, line: "\(keyword) is already the keyword of \(other.name). Pick another.")
         }
-        if link.url(query: "x") == nil { return Refusal(field: .url, line: "Pilot can not open that URL; start it with https://.") }
+        if link.url(query: "x") == nil { return Refusal(field: .url, line: "Pilot can't open that URL. Start it with https://.") }
         return nil
     }
 

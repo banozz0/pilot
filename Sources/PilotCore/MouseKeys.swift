@@ -167,9 +167,9 @@ public enum MouseKeys {
     /// the button the catch waits for.
     public static func keyNote(_ key: String, from device: String?, isMouse: Bool?, press button: String? = nil) -> String {
         switch isMouse {
-        case true?: "This button sends \(key), not a mouse button: reset it in \(app(device)) or bind that key."
+        case true?: "This button sends \(key) instead of a mouse button. Reset it in \(app(device)), or bind that key."
         case false?: Catch.keyboard(press: button)
-        case nil: "That was \(key), a key, not a mouse button. If your mouse sent it, reset that button in the mouse's own app or bind that key."
+        case nil: "That was \(key), which is a key and not a mouse button. If your mouse sent it, reset that button in the mouse's own app, or bind that key."
         }
     }
 
@@ -184,8 +184,8 @@ public enum MouseKeys {
         /// P57: nothing bindable arrived, but the mouse sent reports on its own vendor channel (a HyperX DPI press may),
         /// `report` the last one as the log has it (`learn: vendor report`), "report 6: 06 01 02 00".
         public static func vendorWhy(_ report: String) -> String {
-            "Your mouse sent this on its own channel: \(report). Pilot can't bind it, and the mouse still changes its own "
-                + "setting, like DPI."
+            "Your mouse sent this in a way only its own app reads: \(report). Pilot can't bind it, and the mouse still changes its own "
+                + "setting, such as DPI."
         }
 
         public static func keyboard(press button: String?) -> String {
@@ -211,8 +211,8 @@ public enum MouseKeys {
         /// Q309: Other button… caught a button the drawing has. On Sven's Pulsefire Core the DPI button behind the wheel sends
         /// Button 3 as the wheel click does, from the same element of the same report: nothing tells the two apart.
         public static func shared(_ button: String, sends: String, device: String?) -> String {
-            "That sent \(sends), the same as \(button). If you pressed another button, two buttons send \(sends) and Pilot "
-                + "can't tell them apart: map one to another key in \(MouseKeys.app(device))."
+            "That sent \(sends), the same as \(button). If you pressed another button, both send \(sends) and Pilot "
+                + "can't tell them apart. Give one of them another key in \(MouseKeys.app(device))."
         }
 
     }

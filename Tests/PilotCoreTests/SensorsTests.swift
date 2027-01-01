@@ -45,7 +45,7 @@ struct SensorsTests {
         #expect(rows[4].value == "9.0 W")
         // An Intel Mac's CPU sensors (TC) and its Ts keys, which are not on a chip there: no SoC row.
         #expect(!SystemStats.sensorRows(.init(temperatures: ["TC0P": 55, "Ts0P": 30], fans: [], power: nil)).map(\.name).contains("SoC heat"))
-        for row in rows { #expect(row.explanation.contains("may stop after a macOS update"), "\(row.name)") }
+        for row in rows { #expect(row.explanation.contains("may stop working after a macOS update"), "\(row.name)") }
         let twoFans = SystemStats.Sensors(temperatures: [:], fans: [.init(actual: 1200, minimum: 1000, maximum: 5000),
                                                                     .init(actual: 1300, minimum: 1000, maximum: 5000)], power: nil)
         #expect(SystemStats.sensorRows(twoFans).map(\.name) == ["Fan 1", "Fan 2"])

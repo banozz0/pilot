@@ -50,8 +50,8 @@ public final class Diagnostics: Sendable {
 
         public var detail: String {
             switch kind {
-            case .stall: "Its main thread was busy, so keys, menus and windows waited"
-            case .memory: "Over the \(SystemStats.memorySize(UInt64(Diagnostics.memoryLimitMB) << 20)) line Pilot's checks watch"
+            case .stall: "Pilot was busy, so your keys, its menus and its windows had to wait"
+            case .memory: "Pilot notes it here when it uses more than \(SystemStats.memorySize(UInt64(Diagnostics.memoryLimitMB) << 20))"
             }
         }
     }

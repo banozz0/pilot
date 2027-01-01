@@ -247,7 +247,7 @@ public struct CanvasStore: Sendable {
 
     /// Writes `file` at `url` whole, atomically. A file from a newer Pilot is never written.
     public func save(_ file: CanvasFile, to url: URL) throws {
-        guard file.writable else { throw Problem("\(file.title) was made by a newer Pilot and opens read-only") }
+        guard file.writable else { throw Problem("\(file.title) was made by a newer Pilot, so this Pilot can only show it") }
         try write(file, to: url, replacing: true)
     }
 

@@ -168,11 +168,11 @@ public enum InstallSearch {
 
         public func line(_ source: Source, now: Date = .now) -> String {
             switch self {
-            case .offline: return "Offline, so \(source.title) was not searched"
-            case .failed: return "\(source.title) did not answer; try again in a moment"
+            case .offline: return "You're offline, so \(source.title) was not searched"
+            case .failed: return "\(source.title) did not answer. Try again in a moment"
             case .limited(let until):
-                guard let until, until > now else { return "\(source.title) is busy; try again in a minute" }
-                return "\(source.title)'s limit without an account is used up until \(until.formatted(date: .omitted, time: .shortened))"
+                guard let until, until > now else { return "\(source.title) is busy. Try again in a minute" }
+                return "You've searched \(source.title) as often as it allows without an account. Try again after \(until.formatted(date: .omitted, time: .shortened))"
             }
         }
 
@@ -637,7 +637,7 @@ public enum InstallSearch {
 
     /// Search the web for what was typed, always last; offline, it says what was not searched.
     static func web(_ query: Query, offline: Bool, nothing: Bool = false) -> Result {
-        let detail = offline ? "Offline: only Homebrew and this Mac were searched" : nothing ? nothingLine : ""
+        let detail = offline ? "You're offline, so only Homebrew and this Mac were searched" : nothing ? nothingLine : ""
         return Result(title: "Search the web for “\(query.text)”", via: "Google", detail: detail, source: .web, method: .page(webURL(query)))
     }
 
@@ -777,7 +777,7 @@ extension MenuEntries {
                           icon: .glyph("magnifyingglass", .neutral))]
     }
 
-    static let searchingDetail = "Return searches the web meanwhile"
+    static let searchingDetail = "Press Return to search the web instead"
 
     /// The Searching row, which only stands in until results land.
     public static func isSearching(_ row: MenuEntry) -> Bool { row.detail == searchingDetail }

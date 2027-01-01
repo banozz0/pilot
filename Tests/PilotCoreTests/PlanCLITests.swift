@@ -138,9 +138,9 @@ struct PlanCLITests {
             do throws(QuickAI.Failure) { try await cli.connect(); return nil } catch { return error }
         }
         #expect(await failure(Self.cli(.codex, status: 1)) == .notConnected(.codex))
-        #expect(await failure(Self.cli(.codex, exit: 1, status: 1)) == .api(.codex, "Sign-in did not finish: the last line"))
+        #expect(await failure(Self.cli(.codex, exit: 1, status: 1)) == .api(.codex, "The sign-in did not finish: the last line"))
         #expect(await failure(Self.cli(.codex, lines: [#"{"type":"turn.failed","error":{"message":"Authentication cancelled by user."}}"#],
-                                       exit: 1, status: 1)) == .api(.codex, "Sign-in did not finish: Authentication cancelled by user."))
+                                       exit: 1, status: 1)) == .api(.codex, "The sign-in did not finish: Authentication cancelled by user."))
         #expect(await failure(Self.cli(.codex, status: 1, thrown: CancellationError())) == .cancelled)
         #expect(await failure(Self.cli(.codex, status: 1, thrown: ChildProcess.TimedOut(tool: "codex"))) == .notConnected(.codex))
     }

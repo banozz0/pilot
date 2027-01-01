@@ -32,7 +32,7 @@ struct DropdownTests {
     func hyperSwitchedOff() {
         #expect(Dropdown.hyperLine(hyperOn: false, launcherOn: false, trusted: true, secureInput: false, held: false, layerKey: "Caps Lock", problems: 0) == "Hyper is off")
         #expect(Dropdown.hyperLine(hyperOn: false, launcherOn: false, trusted: false, secureInput: true, held: false, layerKey: "Caps Lock", problems: 2) == "Hyper is off")
-        #expect(Dropdown.hyperLine(hyperOn: false, trusted: true, secureInput: false, held: false, layerKey: "Caps Lock", problems: 0) == "Key binds are off: only Hyper+Space works")
+        #expect(Dropdown.hyperLine(hyperOn: false, trusted: true, secureInput: false, held: false, layerKey: "Caps Lock", problems: 0) == "Key binds are off, so only Hyper+Space works")
         #expect(Dropdown.hyperLine(hyperOn: false, trusted: false, secureInput: true, held: false, layerKey: "Caps Lock", problems: 2) == "Hyper is off until they are fixed")
     }
 

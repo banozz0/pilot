@@ -103,7 +103,7 @@ struct PowerTests {
                                                   "PILOT_EVAL": "document.title"])
             #expect(out.contains("PILOT_EXTENSION_FAILED dark-reader Dark Reader was refused"), "\(out)")
             #expect(out.contains("PILOT_BLOCK_FAILED cookies not an HTTPS address"), "\(out)")
-            #expect(WebExtensionCatalogue.status(in: fixture.power)["dark-reader"]?.contains("not the file Pilot pinned") == true)
+            #expect(WebExtensionCatalogue.status(in: fixture.power)["dark-reader"]?.contains("not the file Pilot expected") == true)
             let unpacked = (try? FileManager.default.contentsOfDirectory(atPath: WebExtensionCatalogue.folder(in: fixture.power).path)) ?? []
             #expect(unpacked == ["status.json"], "written: \(unpacked)")  // the refusal said, nothing unpacked
         }

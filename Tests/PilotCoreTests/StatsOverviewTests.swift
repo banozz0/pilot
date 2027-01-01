@@ -146,7 +146,7 @@ struct StatsOverviewTests {
         let found = StatsOverview.Watch.macFindings(mac)
         #expect(found.map(\.tag) == [.heat, .memory, .disk, .battery])
         #expect(found[1].value == "Swap 1.5 GB")
-        #expect(found[2].line == "7.4 GB free of 245 GB; a macOS update wants about 20 GB.")
+        #expect(found[2].line == "7.4 GB free of 245 GB. A macOS update needs about 20 GB.")
         #expect(found[3].line == "12 %, about 25 min left.")
         mac.battery?.pluggedIn = true
         #expect(!StatsOverview.Watch.macFindings(mac).contains { $0.tag == .battery }, "plugged in, a low battery is charging")
