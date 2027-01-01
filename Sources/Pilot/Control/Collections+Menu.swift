@@ -397,6 +397,8 @@ extension ControlVerbs {
 
     /// The row `remove`'s first word names, else bad-value listing the ones there are by `known`. A word two rows answer
     /// to is refused, naming each by `id` (else `known`), rather than taking the first.
+    /// Once for every kind of row (SharedForEach's way).
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     private static func pick<Row>(_ rows: [Row], _ args: ControlArguments, _ kind: String, known: KeyPath<Row, String>,
                                   id: KeyPath<Row, String>? = nil, _ matching: (String) -> (Row) -> Bool) throws(ControlError) -> Row {
         let word = try args.word(0, kind)

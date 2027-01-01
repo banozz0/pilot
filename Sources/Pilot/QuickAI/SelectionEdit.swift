@@ -189,6 +189,8 @@ final class SelectionEdit {
 
 extension SelectionEdit {
     /// `work` on a global queue, so Accessibility into a slow app holds that queue, never the main thread.
+    /// Once for every answer (SharedForEach's way): 61 copies were 10 KB.
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { done in DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: work()) } }
     }

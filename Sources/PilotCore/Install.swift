@@ -258,6 +258,8 @@ struct JSONFile<Value: Codable> {
 
     /// In the settings process (PilotFolder.readOnly) the bytes go to the main app, which writes its own file; a file in
     /// the person's own folder is written here, refused only inside Pilot's folder.
+    /// Once for every store (SharedForEach's way in the app): 16 copies were 8 KB.
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func save(_ value: Value) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
