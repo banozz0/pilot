@@ -291,10 +291,10 @@ struct SetupPage: View {
                 KitSlider(value: Binding(get: { level }, set: { brightness?.set(display.id, $0) }), label: "\(label) brightness", width: 150)
                     .help("Brightness")
             } else {
-                Text(screen == nil ? "Reading brightness…" : screen?.ddcRefused == true ? "This adapter blocks brightness" : "No brightness control")
+                Text(screen == nil ? "Reading brightness…" : screen?.ddcRefused == true ? "This adapter doesn't pass DDC" : "No brightness control")
                     .foregroundStyle(ink.muted)
                     .help(screen == nil ? "" : screen?.ddcRefused == true
-                        ? "The adapter between the Mac and this monitor blocks brightness control. Use the monitor's own menu, or another cable or adapter."
+                        ? "Pilot sets the brightness over DDC, and the adapter between the Mac and this monitor doesn't pass it on. Use the monitor's own menu, or another cable or adapter."
                         : "Check that DDC/CI is on in the monitor's own menu, and that its cable doesn't run through a hub.")
             }
         }
