@@ -163,7 +163,7 @@ struct DockView: View {
 }
 
 /// The icons of the docks a workspace switch can bring (DockSettings.pinsByWorkspace), read and tinted into the dock's own
-/// caches one at a time, so the switch itself draws none (2.7 ms each, DockTinter). Again when they, the theme or the size
+/// caches one at a time, so the switch itself draws none (DockTinter). Again when they, the theme or the size
 /// change; nothing while no workspace has a dock.
 struct DockIconsAhead: Equatable {
     let pins: [DockPin]

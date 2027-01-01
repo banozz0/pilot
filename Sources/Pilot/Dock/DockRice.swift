@@ -6,9 +6,8 @@ import PilotCore
 
 /// Recolours an icon from the theme: greyscale; a light tile turned dark so every tile reads one way, as the reference's;
 /// the tile's grey stretched to the end; then the tile to `tile` and the glyph to `glyph`, the icon's own alpha kept.
-/// In linear light, the sums Core Image's filters did (CIColorControls, CIColorInvert, CIColorMatrix, CIFalseColor),
-/// within 0.2 of 255 on average over macOS's 65 apps: done here so Core Image never loads for it, and made at the size
-/// the dock draws, not the icon's own 256 px (24 icons took 16 MB a theme and take 2; W18).
+/// In linear light, and at the size the dock draws: `cgImage(forProposedRect:)` hands back the icon's own 256 px whatever
+/// it is asked, half a megabyte each (W18). No Core Image, so the dock never loads it for this.
 /// One image per icon, colour pair and size, cached; a theme change makes new pairs, so the icons follow it.
 @MainActor
 enum DockTinter {
@@ -74,21 +73,23 @@ enum DockTinter {
     }
 
     /// The tile's luminance, 0 to 1: two patches inside its left and right edges, where most macOS tiles show their
-    /// ground. Read at the icon's own size, so an icon near the middle falls the same way at every dock size.
+    /// ground. Read at the icon's own size, so an icon near the middle falls the same way at every dock size; only the
+    /// patches' rows are drawn.
     static func luminance(_ icon: CGImage) -> Double {
-        let width = icon.width, height = icon.height
-        guard let context = bitmap(icon, width, height), let pixels = self.pixels(context) else { return 0 }
         func inside(_ from: Double, _ length: Double, of side: Int) -> Range<Int> {
             let low = Int((Double(side) * from).rounded(.up))
             return low..<max(low, Int(Double(side) * (from + length)))
         }
+        let width = icon.width, rows = inside(0.42, 0.16, of: icon.height)
+        guard !rows.isEmpty, let band = icon.cropping(to: CGRect(x: 0, y: rows.lowerBound, width: width, height: rows.count)),
+              let context = bitmap(band, width, rows.count), let pixels = self.pixels(context) else { return 0 }
         var sum = 0.0, seen = 0.0
         for left in [0.13, 0.82] {
-            let columns = inside(left, 0.05, of: width), rows = inside(0.42, 0.16, of: height)
+            let columns = inside(left, 0.05, of: width)
             var luminance: Float = 0, alpha: Float = 0
-            for row in rows {
+            for row in 0..<rows.count {
                 for column in columns {
-                    let pixel = light(pixels, ((height - 1 - row) * width + column) * 4)
+                    let pixel = light(pixels, (row * width + column) * 4)
                     luminance += pixel.luminance
                     alpha += pixel.alpha
                 }
@@ -105,15 +106,18 @@ enum DockTinter {
         var rect = CGRect(x: 0, y: 0, width: side, height: side)
         guard side > 0, let icon = image.cgImage(forProposedRect: &rect, context: nil, hints: nil),
               let context = bitmap(icon, min(side, icon.width), min(side, icon.height)), let pixels = self.pixels(context) else { return nil }
-        let luminance = self.luminance(icon), light = luminance > 0.5
-        let tile = Float(min(0.8, light ? 1 - luminance : luminance)), stretch = 1 / (1 - tile)
+        let luminance = self.luminance(icon), inverted = luminance > 0.5
+        let tile = Float(min(0.8, inverted ? 1 - luminance : luminance)), stretch = 1 / (1 - tile)
         let from = rgb(ends.tile).map { linear[Int($0)] }, to = rgb(ends.glyph).map { linear[Int($0)] }
+        // The colours from the tile's to the glyph's in 1,024 steps, so no pixel works out its own power.
+        let between = (0..<1024).flatMap { step in (0..<3).map { min(1, encoded(from[$0] + (to[$0] - from[$0]) * Float(step) / 1023)) * 255 } }
         for i in stride(from: 0, to: pixels.count, by: 4) {
-            let pixel = self.light(pixels, i)
+            let pixel = light(pixels, i)
             guard pixel.alpha > 0 else { continue }
             let contrasted = (pixel.luminance - 0.5) * 1.1 + 0.5
-            let share = max(0, min(1, ((light ? 1 - contrasted : contrasted) - tile) * stretch))
-            for k in 0..<3 { pixels[i + k] = UInt8((min(1, encoded(from[k] + (to[k] - from[k]) * share)) * pixel.alpha * 255).rounded()) }
+            let share = max(0, min(1, ((inverted ? 1 - contrasted : contrasted) - tile) * stretch))
+            let step = Int(share * 1023 + 0.5) * 3
+            for k in 0..<3 { pixels[i + k] = UInt8((between[step + k] * pixel.alpha).rounded()) }
         }
         return context.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: points, height: points)) }
     }
