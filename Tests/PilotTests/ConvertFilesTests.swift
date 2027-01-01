@@ -53,7 +53,7 @@ struct ConvertFilesTests {
         let record = Record()
         offer([URL(filePath: "/x/a.png"), URL(filePath: "/x/b.wav")], record)
         #expect(record.picked == nil)
-        #expect(record.tips == ["These files have no format in common to convert to"])
+        #expect(record.tips == ["There is no format that all these files can convert to"])
         offer([URL(filePath: "/x/a.zip")], record)
         #expect(record.tips.last == "Pilot cannot convert a.zip")
     }

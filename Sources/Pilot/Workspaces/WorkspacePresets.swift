@@ -148,9 +148,9 @@ final class WorkspacePresets {
     /// applied with what is missing opened, whatever its Open what is missing switch says. A workspace not in front is
     /// switched to first; its switch runs the apply.
     func openLayout(_ workspace: String? = nil) {
-        guard let name = workspace ?? tiler.focused else { return HUD.tip("No workspace in front") }
+        guard let name = workspace ?? tiler.focused else { return HUD.tip("There is no workspace in front") }
         guard let preset = contents.preset(for: name), !preset.apps.isEmpty else {
-            return HUD.tip("Workspace \(name) has no layout saved: add apps under Opens here")
+            return HUD.tip("Workspace \(name) has no saved layout. Add apps to it under Opens here")
         }
         guard name != tiler.focused else {
             showAllPutAway(on: name)
@@ -196,7 +196,7 @@ final class WorkspacePresets {
                 wslog.notice("preset \(preset.name, privacy: .public) on workspace \(workspace, privacy: .public): opened \(outcome.opened.joined(separator: ", "), privacy: .public), pulled \(outcome.pulled), missing \(outcome.missing.joined(separator: ", "), privacy: .public)")
                 if !outcome.missing.isEmpty {
                     let names = preset.apps.filter { outcome.missing.contains($0.bundleId) }.map(\.name)
-                    HUD.tip("\(preset.name): no window from \(names.joined(separator: ", "))")
+                    HUD.tip("\(preset.name) is open, but without a window from \(names.joined(separator: ", "))")
                 }
             }
         }

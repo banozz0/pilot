@@ -119,15 +119,15 @@ enum Uninstall {
         let giphy = inSupport(Giphy.cache)
         // The terminal pack (T76): libghostty, downloaded on the first Hyper+T; the one Pilot has mapped stays until it quits.
         let terminal = inSupport(TerminalPack.folder)
-        add(.terminal, "Terminal", "Ghostty for Hyper+T, downloaded again on its next press", [terminal])
-        add(.giphy, "GIF cache", "GIFs picked from GIPHY", [giphy])
+        add(.terminal, "Terminal", "The terminal behind Hyper+T. Pilot downloads it again the next time you press it", [terminal])
+        add(.giphy, "GIF cache", "The GIFs you picked from GIPHY", [giphy])
         add(.caches, "Caches", nil, [places.library.appending(path: "Caches/\(id)")])
 
         let clipboard = ["clipboard.sqlite", "image-text.sqlite"].flatMap { [$0, "\($0)-wal", "\($0)-shm"] }.map { support.appending(path: $0) }
         let index = support.appending(path: "files.cache")
         let extensions = [inSupport(Extension.folder), inSupport(ExtensionStorage.dataFolder)]
-        add(.clipboard, "Clipboard history", "Items and image text", clipboard)
-        add(.fileIndex, "File index", "Built again at the next file search", [index])
+        add(.clipboard, "Clipboard history", "What you copied, and the text Pilot found in pictures", clipboard)
+        add(.fileIndex, "File index", "Pilot builds it again the next time you search for a file", [index])
         add(.extensions, "Extensions and their data", nil, extensions)
         let webApps = WebAppDirectory.list(in: places.applications).map { places.applications.appending(path: $0.location.lastPathComponent) }
         add(.webApps, "Web apps", "\(webApps.count) \(webApps.count == 1 ? "app" : "apps") in ~/Applications", webApps)

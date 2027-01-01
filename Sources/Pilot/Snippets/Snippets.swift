@@ -186,7 +186,7 @@ final class SnippetLibrary {
             held = newValue
             syncKeywords()
             do { try store.save(newValue); problem = nil } catch {
-                problem = "Snippets not saved: \(error.localizedDescription)"
+                problem = "Your snippets could not be saved: \(error.localizedDescription)"
                 snippetLog.error("snippets not saved: \(String(describing: error), privacy: .public)")
             }
         }

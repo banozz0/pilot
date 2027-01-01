@@ -17,7 +17,7 @@ final class AliasBook {
     @ObservationIgnored private let store: AliasesStore
     @ObservationIgnored private let readable: Bool
 
-    static let unreadable = "Pilot can not read aliases.json, so it saves nothing over it; fix or move that file."
+    static let unreadable = "Pilot can't read aliases.json, so it won't save over it. Fix or move that file first."
 
     /// The file again, after the settings process's edit was written into it (StoreSync); one that does not read changes nothing.
     func reload() { if let read = try? store.load(starters: []) { aliases = read } }

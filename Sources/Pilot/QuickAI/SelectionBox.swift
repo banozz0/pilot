@@ -56,8 +56,8 @@ final class SelectionBox {
     static let width: CGFloat = 560
     static let nothingSelected = "No text selected"
     static var password: String { QuickFix.password }
-    static let replaced = "Replaced · original in clipboard history", copied = "Copied · ⌘V to paste"
-    static let undone = "Original back", notUndone = "Can't undo here · original in clipboard history"
+    static let replaced = "Replaced. The original is in your clipboard history", copied = "Copied. Press ⌘V to paste it"
+    static let undone = "The original is back", notUndone = "Pilot can't undo this here. The original is in your clipboard history"
 
     let model = SelectionBoxModel()
     /// A rewrite's notice, when the fallback answered it (AIFallback); one rewrite runs at a time.

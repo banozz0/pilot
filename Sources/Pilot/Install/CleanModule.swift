@@ -117,14 +117,14 @@ enum CleanModule {
         case .ticked:
             // Only the ticked paths of the kept list, through trash (Q310); Clean all stays Mole's own clean (Q311).
             let ids = previewer.ticked
-            guard let list = previewer.ready?.list, !ids.isEmpty else { return HUD.tip("Clean's list ran out; open Clean again") }
+            guard let list = previewer.ready?.list, !ids.isEmpty else { return HUD.tip("This list is out of date. Open Clean again") }
             InstallModule.confirm("Clean ticked", "\(ids.count) paths, \(RemoveList.size(CleanList.bytes(list.rows(ids)))), to the Trash") {
-                Task { HUD.tip(await trash(ids, store: .standard)?.summary ?? "Clean's list ran out; open Clean again") }
+                Task { HUD.tip(await trash(ids, store: .standard)?.summary ?? "This list is out of date. Open Clean again") }
             }
         case .note:
-            HUD.tip("Mole cleans these together; Clean asks first")
+            HUD.tip("Mole cleans these together. Clean asks you first")
         case .unlisted:
-            HUD.tip("Mole cleans these itself; only Clean all reaches them")
+            HUD.tip("You can't tick these one by one. Only Clean all cleans them")
         case .path:
             return  // a tick: the menu flips it in place (MenuPanel)
         case .reports:

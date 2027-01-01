@@ -167,7 +167,7 @@ final class DockExtras {
                 docklog.notice("dock: do not disturb shortcut ran")
             } catch {
                 docklog.error("dock: do not disturb shortcut: \(String(describing: error), privacy: .public)")
-                HUD.tip("No Shortcut named \(shortcut): set it in the Dock page's Quick toggles", seconds: 3)
+                HUD.tip("You have no Shortcut named \(shortcut). Pick one in Quick toggles on the Dock page", seconds: 3)
             }
             try? await Task.sleep(for: .seconds(1))
             readToggles()

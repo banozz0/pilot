@@ -116,7 +116,7 @@ struct StatusLightsTests {
         #expect(StatusDots.shown([]).isEmpty)
         #expect(StatusDots.groups(lights).map(\.family) == [.agent, .privacy, .job])
         #expect(StatusDots.groups(lights)[0].lights.map(\.id) == ["a3", "a1", "a4", "a2"])
-        #expect(StatusDots.summary([]) == "Status lights: nothing lit")
+        #expect(StatusDots.summary([]) == "No status lights are on")
         #expect(StatusDots.summary(lights) == "1 waiting on you, 1 failed, 1 in use, 4 working, 1 done")
     }
 

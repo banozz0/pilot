@@ -34,12 +34,12 @@ public enum AIProvider: String, CaseIterable, Sendable {
 
     public var detail: String {
         switch self {
-        case .claudeCode: "Your Claude plan, through the claude app's command line (Claude Code) signed in on this Mac."
-        case .codex: "Your ChatGPT plan, through OpenAI's codex command line, connected to your ChatGPT account on this Mac."
-        case .anthropicAPI: "Your own key from console.anthropic.com, kept in your Keychain and billed to your account."
-        case .openAI: "Your own key from platform.openai.com, kept in your Keychain and billed to your account."
-        case .ollama: "Models running on this Mac in Ollama: no key, and nothing leaves the Mac."
-        case .openAICompatible: "Any server that speaks OpenAI's chat API, such as OpenRouter or LM Studio, with its key if it needs one."
+        case .claudeCode: "Uses your Claude plan, through Claude Code signed in on this Mac."
+        case .codex: "Uses your ChatGPT plan, through Codex connected to your ChatGPT account on this Mac."
+        case .anthropicAPI: "Uses your own key from console.anthropic.com. The key stays in your Keychain, and Anthropic bills you for what you use."
+        case .openAI: "Uses your own key from platform.openai.com. The key stays in your Keychain, and OpenAI bills you for what you use."
+        case .ollama: "Uses models that run on this Mac in Ollama. You need no key, and nothing leaves your Mac."
+        case .openAICompatible: "Uses any server that works like the OpenAI API, such as OpenRouter or LM Studio. Add its key if it needs one."
         }
     }
 
@@ -242,8 +242,8 @@ public enum AIStream {
     static func check(status: Int, _ got: Read.Result, provider: AIProvider) throws(QuickAI.Failure) {
         guard status == 200 else { throw failure(status: status, body: got.body, provider: provider) }
         if let why = got.error { throw .api(provider, why) }
-        if got.stop == "refusal" || got.stop == "content_filter" { throw .api(provider, "The model declined this request.") }
-        guard got.stop != nil else { throw .api(provider, "the answer broke off") }
+        if got.stop == "refusal" || got.stop == "content_filter" { throw .api(provider, "The model refused to answer this.") }
+        guard got.stop != nil else { throw .api(provider, "the answer stopped halfway") }
     }
 
     /// A thrown network error as Quick AI's failure: nothing listening is the address's fault, so it says which.
@@ -255,7 +255,7 @@ public enum AIStream {
         case .timedOut?: return .timedOut
         case .cannotConnectToHost?, .cannotFindHost?, .networkConnectionLost?, .dnsLookupFailed?: return .unreachable(provider, address)
         case .appTransportSecurityRequiresSecureConnection?:
-            return .api(provider, "Pilot reaches \(address) only over https; use an https address, or one on this Mac.")
+            return .api(provider, "Pilot only connects to \(address) over https. Use an https address, or one on this Mac.")
         default: return .api(provider, error.localizedDescription)
         }
     }
@@ -267,7 +267,7 @@ public enum AIStream {
         switch status {
         case 401, 403: return .keyRejected(provider)
         case 400 where said?.localizedCaseInsensitiveContains("api key") == true: return .keyRejected(provider)
-        case 429: return .api(provider, said ?? "Rate limited; wait a moment and try again.")
+        case 429: return .api(provider, said ?? "You've asked too much in a short time. Wait a moment and try again.")
         default: return .api(provider, said.map { "\($0) (HTTP \(status))" } ?? "HTTP \(status)")
         }
     }
@@ -517,7 +517,7 @@ public enum AIModelList {
         }
         let text = body.withLock { $0 }
         guard status == 200 else { throw AIStream.failure(status: status, body: text, provider: provider) }
-        guard let ids = Self.ids(text, provider: provider) else { throw .api(provider, "The model list came back in a shape Pilot does not read.") }
+        guard let ids = Self.ids(text, provider: provider) else { throw .api(provider, "Pilot could not read the list of models it got back.") }
         return ids
     }
 }

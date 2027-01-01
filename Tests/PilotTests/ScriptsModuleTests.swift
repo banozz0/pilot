@@ -60,7 +60,7 @@ struct ScriptsModuleTests {
         let failed = ScriptRuns()
         failed.output = nil
         try await perform("scripts.run:mute.sh", in: dir, failed)
-        #expect(failed.hud == ["Mute failed; Pilot's log says why."])
+        #expect(failed.hud == ["Mute failed. Pilot's log says why."])
         let visible = ScriptRuns()
         try await perform("scripts.run:pr.sh", in: dir, visible)
         #expect(visible.shell.isEmpty)
@@ -111,7 +111,7 @@ struct ScriptsModuleTests {
         try await perform("scripts.run:p.sh", in: dir, password)
         try await perform(try #require(ScriptCommand.named("p.sh", in: dir)).actionID(arguments: ["hunter2"]), in: dir, password)
         #expect(password.shell.isEmpty && password.asked.isEmpty)
-        #expect(password.hud == Array(repeating: "Log in takes a password; Pilot does not ask for one yet.", count: 2))
+        #expect(password.hud == Array(repeating: "Log in asks for a password, and Pilot can't pass one on yet.", count: 2))
         #expect(ScriptsModule.dynamic(try #require(ScriptCommand.named("f.sh", in: dir)).actionID(arguments: ["a"]), folder: dir)?.label == "Flights")
     }
 

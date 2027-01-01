@@ -77,7 +77,7 @@ final class TerminalDrop {
             return made
         }()
         guard surface.start() else {
-            tip("The terminal did not start; Pilot's log says why", nil)
+            tip("The terminal did not start. Pilot's log says why", nil)
             return
         }
         drops.open(.terminal, face: face(surface))
@@ -157,7 +157,7 @@ final class TerminalDrop {
                 let why = (error as? TerminalPack.Failure)?.message ?? error.localizedDescription
                 tblog.error("terminal pack: \(why, privacy: .public)")
                 try? FileManager.default.removeItem(at: dylib.deletingLastPathComponent())
-                tip("\(why). Pilot deleted it", HUD.TipAction(title: "Download again") { self.downloadPack() })
+                tip("\(why). Pilot deleted it, so you can download it again", HUD.TipAction(title: "Download again") { self.downloadPack() })
             }
         }
     }

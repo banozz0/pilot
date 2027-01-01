@@ -213,17 +213,17 @@ enum SystemModule {
     static func pickProcess() {
         Task {
             let monitor = ActivityMonitor.shared
-            guard await monitor.refresh() else { return HUD.tip("The process list could not be read") }
+            guard await monitor.refresh() else { return HUD.tip("Pilot could not read the list of processes") }
             let entries = Activity.entries(monitor.snapshot)
-            guard !entries.isEmpty else { return HUD.tip("Nothing of yours to quit") }
+            guard !entries.isEmpty else { return HUD.tip("You have nothing running that you can quit") }
             PilotMenu.shared.pick(entries, title: "Kill a process") { picked in
                 guard case .action(let id) = picked.target, let row = monitor.snapshot.row(id) else {
                     return HUD.tip("\(picked.title) is gone")
                 }
                 let force = kills.signal(for: row.pid, now: .now) == SIGKILL && row.rights.canForce
-                guard monitor.quit(row, force: force) else { return HUD.tip("\(row.name) is gone or not yours to quit") }
-                HUD.tip(force ? "\(row.name) forced to quit"
-                        : row.rights.canForce ? "Asked \(row.name) to quit; pick it again to force it" : "Asked \(row.name) to quit")
+                guard monitor.quit(row, force: force) else { return HUD.tip("\(row.name) has already quit, or you aren't allowed to quit it") }
+                HUD.tip(force ? "\(row.name) was forced to quit"
+                        : row.rights.canForce ? "Pilot asked \(row.name) to quit. Pick it again to force it" : "Pilot asked \(row.name) to quit")
             }
         }
     }
@@ -279,7 +279,7 @@ enum SystemModule {
                 if proc.terminationStatus == 0 { slog.notice("\(what, privacy: .public) done") }
                 else {
                     slog.error("\(what, privacy: .public): \(msg, privacy: .public)")
-                    HUD.tip("\(what.capitalized) needs Pilot allowed under Privacy & Security → Automation → System Events.")
+                    HUD.tip("\(what.capitalized) only works when you allow System Events for Pilot in Privacy & Security › Automation.")
                 }
             }
         }
@@ -333,10 +333,10 @@ enum SystemModule {
 
     /// Why there is no switch: the private call is gone, Bluetooth is not allowed yet (Settings › Permissions asks), or no radio.
     private static func cannotSwitchBluetooth() {
-        guard bluetooth.canSetPower else { return HUD.tip("This macOS no longer lets Pilot switch Bluetooth; use Control Centre", seconds: 3) }
+        guard bluetooth.canSetPower else { return HUD.tip("Pilot can't switch Bluetooth on this version of macOS. Use Control Centre", seconds: 3) }
         guard bluetooth.authorization() == .allowed else {
             AppWindowController.shared.open(AppPlace(.permissions))
-            return HUD.tip("Allow Bluetooth first, in Permissions", seconds: 3)
+            return HUD.tip("Allow Bluetooth for Pilot first, in Permissions", seconds: 3)
         }
         HUD.tip("This Mac has no Bluetooth", seconds: 2)
     }

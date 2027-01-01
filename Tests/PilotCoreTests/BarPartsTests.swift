@@ -174,7 +174,7 @@ struct BarPartsTests {
         var i = BarInputs()
         let entry = BarSettings.defaults.entry(.modes)
         #expect(BarParts.parts(entry, i) == [.symbol(BarParts.statusSymbol)])
-        #expect(BarTooltip.text(.modes, i) == "Status lights: nothing lit")
+        #expect(BarTooltip.text(.modes, i) == "No status lights are on")
         i.statusLights = [StatusLight(id: "a", family: .agent, state: .waiting, title: "Coordinator", source: "Ghostex"),
                           StatusLight(id: "m", family: .privacy, state: .watching, title: "Zoom", source: "microphone")]
         #expect(BarTooltip.text(.modes, i) == "1 waiting on you, 1 in use")

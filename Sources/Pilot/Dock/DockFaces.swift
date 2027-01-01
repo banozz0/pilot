@@ -219,10 +219,10 @@ struct DockWidgetBodyView: View {
     static func setUpWords(_ why: DockSetUp) -> String {
         switch why {
         case .install(let id): "install the \(id) extension from the catalogue"
-        case .settings: "its extension needs a setting; click to open it"
+        case .settings: "its extension needs a setting. Click to open it"
         case .askCalendar: "click to let Pilot read Calendar"
-        case .calendarPrivacy: "Calendar access is off; turn it on in Privacy & Security › Calendars"
-        case .bluetooth: "no battery and no Bluetooth device reporting one"
+        case .calendarPrivacy: "Pilot can't read your calendar. Turn it on in Privacy & Security › Calendars"
+        case .bluetooth: "this Mac has no battery, and no Bluetooth device reports one"
         }
     }
 }

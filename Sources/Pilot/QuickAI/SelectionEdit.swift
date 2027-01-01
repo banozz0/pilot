@@ -99,7 +99,7 @@ final class SelectionEdit {
     /// Why the last capture found nothing, as a tip: no selection, or an app whose Copy Pilot cannot press.
     private(set) var miss = SelectionBox.nothingSelected
 
-    static func noCopy(_ app: String) -> String { "\(app) shares no selection here: its Edit › Copy is off" }
+    static func noCopy(_ app: String) -> String { "\(app) doesn't let Pilot read the selected text here, because its Edit › Copy is greyed out" }
 
     /// The selection in the app in front: Pilot's own read directly, else Accessibility's, else the app's Copy menu item
     /// (never a posted key, ADR 0001). Nil when there is none, or only whitespace.

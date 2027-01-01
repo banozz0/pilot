@@ -480,7 +480,7 @@ def checks(passed):
         assert tree() == before, 'Preview wrote'
         # Sven on build 2454: Vesktop was open, read its enabled themes before Apply, and never switched the theme on.
         f.controls(vesktop='open'); answer = f.apply(); f.controls()
-        assert answer['status'] == 'applied' and answer['vesktop'].startswith('open') and answer['next'][0].startswith('Vesktop is open, so it hasn'), answer
+        assert answer['status'] == 'applied' and answer['vesktop'].startswith('open') and answer['next'][0].startswith('Vesktop is open, so you don'), answer
         print(f"  Apply with Vesktop open: vesktop {answer['vesktop']!r}; next[0] {answer['next'][0]!r}", flush=True)
         palette = f.packs[0]['palette']
         assert f'set -g fish_color_command {palette["blue"][1:]}\n' in fish.read_text() and '#' not in fish.read_text().split('\n', 1)[1], fish.read_text()

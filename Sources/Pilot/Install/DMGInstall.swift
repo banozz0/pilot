@@ -254,7 +254,7 @@ enum DMGInstall {
                               overriding: Set<DMGPlan.Reason>) async throws -> (Reading, Done?) {
         let reading = try await read(volume, of: file)
         guard reading.decision.proceeds(overriding: overriding), let app = reading.app else { return (reading, nil) }
-        if let expected, expected != app { throw Failed(description: "\(app.name) changed since it was asked about, so nothing was installed") }
+        if let expected, expected != app { throw Failed(description: "\(app.name) has changed since Pilot asked you, so nothing was installed") }
         return (reading, try await put(volume.appending(path: "\(app.name).app", directoryHint: .isDirectory), app: app, quarantine: quarantine))
     }
 
@@ -268,7 +268,7 @@ enum DMGInstall {
         do {
             _ = try await ChildProcess.run("/usr/bin/ditto", [source.path(percentEncoded: false), staging.path(percentEncoded: false)], timeout: .seconds(600))
             guard setxattr(staging.path(percentEncoded: false), quarantineKey, quarantine, quarantine.utf8.count, 0, 0) == 0 else {
-                throw Failed(description: "the quarantine mark was not written on \(app.name), so it was not installed")
+                throw Failed(description: "Pilot could not mark \(app.name) as downloaded, which macOS needs to check it, so it was not installed")
             }
         } catch {
             if files.fileExists(atPath: staging.path(percentEncoded: false)) { _ = try? await FileOps.systemTrash(staging) }
@@ -284,7 +284,7 @@ enum DMGInstall {
         do { try files.moveItem(at: staging, to: target) } catch {
             if let replaced { try? files.moveItem(at: URL(filePath: replaced.to), to: target) }
             _ = try? await FileOps.systemTrash(staging)
-            throw Failed(description: "\(app.name) was not put in place (\(error.localizedDescription)); the copy that was there is back")
+            throw Failed(description: "\(app.name) could not be installed (\(error.localizedDescription)). The copy you had is back")
         }
         var info = stat()
         _ = lstat(target.path(percentEncoded: false), &info)
@@ -322,7 +322,7 @@ enum DMGInstall {
         guard let done = last else { throw Failed(description: "no install to undo") }
         var info = stat()
         guard lstat(done.app, &info) == 0, UInt64(info.st_ino) == done.inode else {
-            throw Failed(description: "\(done.name) at \(done.app) is not the copy Pilot installed, so nothing was undone")
+            throw Failed(description: "\(done.name) at \(done.app) is not the copy that Pilot installed, so nothing was undone")
         }
         if let replaced = done.replaced, !FileManager.default.fileExists(atPath: replaced.to) {
             throw Failed(description: "the replaced \(done.name) is no longer in the Trash, so nothing was undone")
@@ -558,7 +558,7 @@ final class DMGInstallSwitch {
         case .install:
             guard let done else { return }
             let app = URL(filePath: done.app)
-            Self.showTip("Installed \(done.name)" + (done.dmgLeft == nil ? "" : "; \(file) stays where it is"),
+            Self.showTip("Installed \(done.name)" + (done.dmgLeft == nil ? "" : ". \(file) stays where it is"),
                          HUD.TipAction(title: "Open") { NSWorkspace.shared.openShowing(app: app) }, 3)
         case .ask(let reason):
             asks.append(Waiting(file: reading.file, reason: reason, app: reading.app, volume: volume))
@@ -569,15 +569,15 @@ final class DMGInstallSwitch {
     static func words(_ reason: DMGPlan.Reason, file: String, app: DMGPlan.App?) -> String {
         let name = app?.name ?? file, version = spaced(app?.version)
         switch reason {
-        case .licence: return "\(file) has a licence agreement, so Pilot left it to you"
-        case .encrypted: return "\(file) needs its password, so Pilot left it to you"
-        case .pkg: return "\(file) holds an installer, so Pilot left it to you"
-        case .noApp: return "\(file) holds no app, so Pilot left it to you"
-        case .severalApps: return "\(file) holds several apps, so Pilot left it to you"
-        case .signature: return "\(file) failed its signature check, so Pilot did not install it"
-        case .cannotWrite: return "Pilot can't put \(name) in Applications without more rights"
+        case .licence: return "\(file) has a licence agreement, so you need to open it yourself"
+        case .encrypted: return "\(file) needs a password, so you need to open it yourself"
+        case .pkg: return "\(file) contains an installer, so you need to open it yourself"
+        case .noApp: return "\(file) has no app in it, so Pilot installed nothing"
+        case .severalApps: return "\(file) has several apps in it, so you need to pick one yourself"
+        case .signature: return "\(file) did not pass its signature check, so Pilot did not install it"
+        case .cannotWrite: return "Pilot isn't allowed to put \(name) in Applications"
         case .running: return "\(name) is open"
-        case .otherDeveloper: return "\(name)\(version) is from another developer than the installed one"
+        case .otherDeveloper: return "\(name)\(version) is from a different developer than the one you have"
         case .older: return "\(name)\(version) is older than the installed\(app?.installed?.version == nil ? " copy" : spaced(app?.installed?.version))"
         }
     }
@@ -602,7 +602,7 @@ final class DMGInstallSwitch {
         guard let app = reading.app else { return }
         // Another developer's copy may be older too: the confirm says so, as that ask comes first and hides the other.
         let older = app.version.flatMap { new in app.installed?.version.map { DMGPlan.isOlder(new, than: $0) } } == true
-        let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Trash; \(reading.file.lastPathComponent) installs"
+        let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Trash, and the one in \(reading.file.lastPathComponent) is installed"
             + (older && reason == .otherDeveloper ? ", an older version" : "")
         InstallModule.confirm("Replace \(app.name) with\(app.version == nil ? " this copy" : spaced(app.version))", detail) { [weak self] in
             Task { await self?.again(reading.file, volume: volume, expected: app, overriding: [reason]) }
@@ -613,7 +613,7 @@ final class DMGInstallSwitch {
     private func quitAndInstall(_ reading: DMGInstall.Reading, volume: URL?) {
         guard let app = reading.app else { return }
         let target = DMGInstall.applications.appending(path: "\(app.name).app")
-        InstallModule.confirm("Quit \(app.name) and install\(spaced(app.version))", "\(app.name) quits, \(reading.file.lastPathComponent) installs, then it opens again") { [weak self] in
+        InstallModule.confirm("Quit \(app.name) and install\(spaced(app.version))", "\(app.name) quits, the one in \(reading.file.lastPathComponent) is installed, and then it opens again") { [weak self] in
             Task { @MainActor in
                 let running = DMGInstall.runningCopies(of: target)
                 running.forEach { $0.terminate() }

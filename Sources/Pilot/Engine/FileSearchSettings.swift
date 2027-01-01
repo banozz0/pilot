@@ -50,7 +50,7 @@ final class FileSearchSettings {
     /// Adds a typed folder name or path; why not when it is refused, nil when it was added.
     func add(_ typed: String) -> String? {
         guard let entry = FileExclusions.entry(typed, home: home) else {
-            return "Type a folder name, like node_modules, or a folder in your home, like ~/Movies."
+            return "Type a folder name, like node_modules, or a folder in your home folder, like ~/Movies."
         }
         guard !excluded.contains(entry) else { return "\(entry) is already left out." }
         excluded.append(entry)

@@ -562,7 +562,7 @@ struct DictationBarItem: View {
         }
         .buttonStyle(.plain)
         .disabled(writing)
-        .help(overlay.work.map { "\($0) Esc: \(overlay.cancelLabel)" } ?? "Dictating: click to finish, Esc cancels")
+        .help(overlay.work.map { "\($0) Esc: \(overlay.cancelLabel)" } ?? "Pilot is listening. Click to finish, or press Esc to cancel.")
         .accessibilityLabel(overlay.work ?? "Finish dictation")
     }
 }
@@ -647,7 +647,7 @@ struct DictationRecoverToast: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).font(.system(size: 12))
-                Text("You can recover your cancelled transcript").font(ink.ui(13, .semibold)).foregroundStyle(.white)
+                Text("You can get your cancelled words back").font(ink.ui(13, .semibold)).foregroundStyle(.white)
                 Spacer(minLength: 12)
                 Button { overlay.closeToast() } label: {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.8))
@@ -655,7 +655,7 @@ struct DictationRecoverToast: View {
                 }
                 .accessibilityLabel("Close")
             }
-            Text("Undo types what you said where you are typing now.").font(ink.ui(12)).foregroundStyle(.white.opacity(0.6))
+            Text("Press Undo to type what you said where your cursor is now.").font(ink.ui(12)).foregroundStyle(.white.opacity(0.6))
             HStack {
                 Spacer()
                 Button { overlay.undo() } label: {

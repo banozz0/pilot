@@ -44,7 +44,7 @@ final class WindowRescue {
         let running = tiler.isRunning ? tiler.tilerName : tiler.otherTilerIsRunning ? OtherTiler.name : nil
         if let running {
             wslog.notice("rescue: \(running, privacy: .public) is running, no window is stranded")
-            return HUD.tip("\(running) is running: no window is stranded")
+            return HUD.tip("No window is lost, because \(running) is running")
         }
         bringBack()
     }
@@ -60,7 +60,7 @@ final class WindowRescue {
         let landing = Rescue.placements(stranded.map(\.frame), in: mac.landing())
         for (window, frame) in zip(stranded, landing) { window.move(frame) }
         wslog.notice("rescue: \(stranded.count, privacy: .public) windows brought back, \(Int((ContinuousClock.now - t0) / .milliseconds(1)), privacy: .public) ms")
-        if !quietly { HUD.tip(stranded.isEmpty ? "No window is stranded" : "\(stranded.count) windows brought back") }
+        if !quietly { HUD.tip(stranded.isEmpty ? "No window is lost off screen" : "\(stranded.count) windows brought back") }
     }
 }
 

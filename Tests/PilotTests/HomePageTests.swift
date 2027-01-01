@@ -56,8 +56,8 @@ struct HomePageTests {
         func field(_ works: Bool) -> [HomeProblems.Problem] {
             HomeProblems.list(accessibilityGranted: true, secureInput: .app("Vesktop"), tilerRunning: true, lastError: nil, hyperWorks: works)
         }
-        #expect(line(true, field(true)) == "Hyper is on. Vesktop has the keyboard (a password field).")
-        #expect(line(true, field(false)) == "Hyper is on. Vesktop has the keyboard (a password field), so Hyper waits.")
+        #expect(line(true, field(true)) == "Hyper is on. A password field in Vesktop is open.")
+        #expect(line(true, field(false)) == "Hyper is on. A password field in Vesktop is open, so Hyper waits.")
         // Pilot is the whole app: Home never says it is on or off.
         #expect([line(true, []), line(false, []), line(true, [Self.access])].allSatisfy { !$0.contains("Pilot is") })
     }

@@ -96,7 +96,7 @@ final class PilotUpdates {
     var checkHelp: String {
         switch route {
         case .sparkle: "Look for a new version of Pilot"
-        case .none: "This build has no update feed"
+        case .none: "This build can't update itself"
         #if DEBUG
         case .checkout: "Count the commits on main since this build"
         #endif

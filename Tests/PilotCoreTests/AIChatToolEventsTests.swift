@@ -268,7 +268,7 @@ struct AIChatToolEventsTests {
         await #expect(throws: QuickAI.Failure.api(.codex, "usage limit reached")) {
             try await Self.agent(.codex, lines: [Self.codexTurn[0], failed], prompt: prompt, spawned: Spawns()).turn(resumed) { _ in }
         }
-        await #expect(throws: QuickAI.Failure.api(.codex, "the answer broke off")) {
+        await #expect(throws: QuickAI.Failure.api(.codex, "the answer stopped halfway")) {
             try await Self.agent(.codex, lines: Array(Self.codexTurn.prefix(4)), prompt: prompt, spawned: Spawns()).turn(resumed) { _ in }
         }
         await #expect(throws: QuickAI.Failure.failed("Pilot's agent prompt is missing")) {

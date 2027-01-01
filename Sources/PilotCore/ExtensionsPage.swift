@@ -134,7 +134,7 @@ public enum ExtensionsPage {
     }
 
     /// The line under every extension's permissions.
-    public static let notEnforced = "Shown, not enforced: it runs as you."
+    public static let notEnforced = "This is what the extension says it uses. Pilot can't stop it from using more."
 
     /// The page's rows: `found`'s extensions by title with their values from `values`, a Pilot action named by `label`
     /// when it has one.
@@ -147,7 +147,7 @@ public enum ExtensionsPage {
         }
     }
 
-    /// `permissions` in plain words, a line per kind it declares; "Touches nothing it names" when none. `label` is the
+    /// `permissions` in plain words, a line per kind it declares; "Doesn't say that it uses anything" when none. `label` is the
     /// registry's: an action it names no label for is not on this Mac. The actions an extension row is never let run
     /// (ExtensionList.allowsPilot against that registry: one Pilot lacks, Wi-Fi, power, a shell, …) get a line of their
     /// own, so the page never says it runs one (T52 review).
@@ -161,8 +161,8 @@ public enum ExtensionsPage {
         }
         if !runs.isEmpty { lines.append(Permission(.actions, "Runs Pilot actions: \(spokenList(runs.map { label($0) ?? $0 }))")) }
         if !refused.isEmpty {
-            lines.append(Permission(.actions, "Asks for Pilot actions it may not run: \(spokenList(refused.map { label($0) ?? $0 }))"))
+            lines.append(Permission(.actions, "Asks for Pilot actions that Pilot won't let it run: \(spokenList(refused.map { label($0) ?? $0 }))"))
         }
-        return lines.isEmpty ? [Permission(.nothing, "Touches nothing it names")] : lines
+        return lines.isEmpty ? [Permission(.nothing, "Doesn't say that it uses anything")] : lines
     }
 }

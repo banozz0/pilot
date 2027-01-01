@@ -72,8 +72,8 @@ public enum QuickAI {
             case .timedOut: "No answer in time"
             case .cancelled: "Stopped"
             case .failed: "Claude Code failed"
-            case .noKey(let p): "No \(p.name) API key set"
-            case .keyRejected(let p): "\(p.name) API key rejected"
+            case .noKey(let p): "You haven't added a key for \(p.name)"
+            case .keyRejected(let p): "\(p.name) didn't accept your key"
             case .api(let p, _): "\(p.name) failed"
             case .unreachable(let p, _): "\(p.name) did not answer"
             case .notSetUp(let p, _): "\(p.name) is not set up"
@@ -88,17 +88,17 @@ public enum QuickAI {
         /// What to do about it, or the CLI's or provider's own words.
         public var hint: String? {
             switch self {
-            case .missing: "Pilot found no claude command on the PATH, in ~/.local/bin or in Homebrew's folders."
+            case .missing: "Pilot looked for the claude command on your PATH, in ~/.local/bin and in Homebrew's folders, and didn't find it."
             case .signedOut: "Run claude auth login in a terminal, then try again."
-            case .timedOut: "Pilot stopped it; try again, or ask something shorter."
+            case .timedOut: "Pilot stopped waiting. Try again, or ask something shorter."
             case .cancelled, .unsupported: nil
             case .failed(let why), .api(_, let why), .notSetUp(_, let why): why
             case .noKey(let p): "Add your \(p.name) API key on the AI page, or pick another provider there."
-            case .keyRejected(let p): "\(p.name) did not accept the key; paste a new one on the AI page."
+            case .keyRejected(let p): "Paste a new \(p.name) key on the AI page."
             case .unreachable(.ollama, let address):
                 "Nothing answered at \(address). Open the Ollama app or run ollama serve, or fix the address on the AI page."
-            case .unreachable(_, let address): "Nothing answered at \(address). Check the address on the AI page and that the server runs."
-            case .notInstalled(let p): "Pilot found no \(p.command ?? "") command; press Install on the AI page."
+            case .unreachable(_, let address): "Nothing answered at \(address). Check the address on the AI page, and check that the server is running."
+            case .notInstalled(let p): "Pilot found no \(p.command ?? "") command. Press Install on the AI page."
             case .notConnected(let p): "Press Connect on the AI page to sign in with your \(p.account ?? p.name) account, then try again."
             case .bothFailed(_, _, _, let why): why.hint
             }

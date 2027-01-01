@@ -362,7 +362,7 @@ final class ThemeCoordinator {
         let record = try ledger().1
         guard record.selected != nil else { return }
         do { try validate(record, bindings: next) }
-        catch { throw ThemeFailure("Restore the applied theme first: this change stops following a place it changed") }
+        catch { throw ThemeFailure("Restore your look first. The theme you are using has already changed a place that would stop following themes") }
     }
 
     func bindCustom(_ item: ThemeMappingBinding, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
@@ -382,13 +382,13 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot is still undoing an earlier theme change. Apply or Restore a theme first, then try this again") }
             var next = try stored()
             next.custom = (next.custom ?? []).filter { $0.id != item.id } + [item]
             try validateCustom(next); try keepsOwned(next)
             let before = try state("bindings"), ownership = try state("ownership"), pending = try state("pending")
             let target = try ThemeFiles.read(root: item.root, path: item.path), revision = try context(), chosen = next
-            return try await gate.allow(.init("Select custom theme destination", "\(item.id): \(item.root)/\(item.path); app \(item.app). Reload configuration only; executes nothing."), peer: peer) { () throws(ControlError) in
+            return try await gate.allow(.init("Select custom theme destination", "\(item.id): \(item.root)/\(item.path); app \(item.app). This only saves your choice. No file is changed and nothing is run."), peer: peer) { () throws(ControlError) in
                 do {
                     guard try self.state("bindings") == before, try self.state("ownership") == ownership, try self.state("pending") == pending,
                           try self.context() == revision, try ThemeFiles.read(root: item.root, path: item.path) == target else { throw ThemeFailure("stale custom binding after Allow") }
@@ -409,7 +409,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot is still undoing an earlier theme change. Apply or Restore a theme first, then try this again") }
             if let root {
                 guard root.hasPrefix("/"), URL(fileURLWithPath: root).standardizedFileURL.path == root,
                       !root.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
@@ -439,7 +439,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("Pilot is still undoing an earlier theme change. Apply or Restore a theme first, then try this again") }
             var next = try stored()
             var observed: [ThemeSnapshot] = []
             if optOut {
@@ -1150,7 +1150,7 @@ final class ThemeCoordinator {
             if try wallpaperUses(store.load(draft.pack.id).folder) {
                 let previous = try store.draft(draft.pack.id)
                 guard previous.files.filter({ $0.key != "PROVENANCE.md" }) == draft.files.filter({ $0.key != "PROVENANCE.md" }) else {
-                    throw ThemeFailure("Wallpaper files are in use by current appearance or Restore. Start with Duplicate before changing images, or Restore and choose other wallpaper first. Draft not saved; nothing applied.")
+                    throw ThemeFailure("These wallpapers are on screen now, or Restore needs them. Duplicate the theme first and change the copy, or Restore and pick another wallpaper. Your changes were not saved, and your look has not changed.")
                 }
             }
         }
@@ -1197,9 +1197,9 @@ final class ThemeCoordinator {
         busy = true; defer { busy = false }
         if store.isPilots(id) { try hide(id); return true }
         guard let loaded = try? store.load(id) else { throw ThemeFailure("No theme pack is named \(id); pilot theme list-all shows them.") }
-        guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme applied now. Apply another theme or Restore default first, then delete it.") }
+        guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme you are using now. Apply another theme or Restore default first, then delete it.") }
         guard try !wallpaperUses(loaded.folder) else {
-            throw ThemeFailure("\(loaded.pack.title)'s wallpaper is on screen or is what Restore puts back. Pick another wallpaper or Restore default first, then delete it.")
+            throw ThemeFailure("\(loaded.pack.title) has a wallpaper that is on screen now, or that Restore needs. Pick another wallpaper or Restore default first, then delete it.")
         }
         try store.delete(id)
         forgetFavourite(id)
@@ -1211,11 +1211,11 @@ final class ThemeCoordinator {
     private func hide(_ id: String) throws {
         let look = Look.shared, name = PilotTheme.named(id)?.name ?? id
         guard !look.hiddenThemes.contains(id) else { throw ThemeFailure("\(name) is removed already; pilot theme get \(id) brings it back.") }
-        guard !inUse(id) else { throw ThemeFailure("\(name) is the theme in use. Apply another theme or Restore default first, then remove it.") }
+        guard !inUse(id) else { throw ThemeFailure("\(name) is the theme you are using now. Apply another theme or Restore default first, then remove it.") }
         // The packs you made are read only when no other of Pilot's own still shows.
         let others = look.shownThemes().filter { $0.id != id }.count
         guard try others > 0 || store.list().contains(where: { !store.isPilots($0.id) }) else {
-            throw ThemeFailure("\(name) is the last theme left: at least one stays.")
+            throw ThemeFailure("\(name) is your last theme, and you need at least one.")
         }
         look.hiddenThemes.insert(id)
     }
@@ -2476,7 +2476,7 @@ final class ThemeCoordinator {
            plan.mutations.contains(where: { $0.target.root == app.root && $0.target.path == app.config && $0.before != $0.after }) {
             if await effects.vesktopOpen() {
                 result["vesktop"] = .string("open; it switches the theme on or off only when it starts")
-                let line = "Vesktop is open, so it hasn't switched the theme yet: quit it (Cmd+Q) and open it again."
+                let line = "Vesktop is open, so you don't see the theme in it yet. Quit it (Cmd+Q) and open it again."
                 result["next"] = .array([.string(line)] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
             } else { result["vesktop"] = .string("not running; it reads the theme when it starts") }
         }
@@ -2872,7 +2872,7 @@ final class ThemeCoordinator {
             case nil: result["ghostty"] = .string("not running; it reads the theme when it opens")
             case false?:
                 result["ghostty"] = .string("no Reload Configuration menu item")
-                result["next"] = .array([.string("Reload Ghostty's configuration (Cmd+Shift+,) to see it: Pilot couldn't find its menu item.")] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
+                result["next"] = .array([.string("Press Cmd+Shift+, in Ghostty to see the theme. Pilot couldn't find the menu item that does it.")] + (result["next"].flatMap { if case .array(let rows) = $0 { rows } else { nil } } ?? []))
             }
         }
         if let btop = nudges.btop {
@@ -2995,7 +2995,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         func refused(_ why: String) -> ThemeFailure {
-            ThemeFailure("An earlier theme change could not be put back (\(why)). Pilot changes nothing until it can, and tries again at the next Apply.")
+            ThemeFailure("An earlier theme change could not be put back (\(why)). Pilot changes nothing until that works. It tries again the next time you press Apply.")
         }
         var result: JSONValue
         do { result = try recoverLogged("before a plan") } catch { throw refused(String(describing: error)) }

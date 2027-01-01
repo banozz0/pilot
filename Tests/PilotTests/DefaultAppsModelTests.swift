@@ -94,7 +94,7 @@ struct DefaultAppsModelTests {
         system.declined = true
         await model.change(web, to: "app.zen-browser.zen")
         #expect(model.rows[web.id]?.current == "com.google.Chrome")
-        #expect(model.rows[web.id]?.message == "Not changed: macOS kept the old app.")
+        #expect(model.rows[web.id]?.message == "Nothing changed, because macOS kept the old app.")
         #expect(forgot.roles.isEmpty)
     }
 }

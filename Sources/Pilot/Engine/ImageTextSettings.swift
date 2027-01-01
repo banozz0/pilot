@@ -50,11 +50,11 @@ final class ImageTextSettings {
     /// Adds a folder in home, typed or picked; why not when it is refused, nil when it was added.
     func add(_ typed: String) -> String? {
         guard let entry = FileExclusions.entry(typed, home: home), entry.hasPrefix("~/") else {
-            return "Pick a folder in your home, like ~/Pictures."
+            return "Pick a folder in your home folder, like ~/Pictures."
         }
-        guard !folders.contains(entry) else { return "\(entry) is already read." }
+        guard !folders.contains(entry) else { return "\(entry) is already on the list." }
         guard !ImageTextReader.leftOut(home + entry.dropFirst(), excluded: excluded(), home: home) else {
-            return "\(entry) is on the never-index list, or inside a folder that is."
+            return "\(entry) is on the list of folders Pilot never searches, or inside one of them."
         }
         folders.append(entry)
         return nil

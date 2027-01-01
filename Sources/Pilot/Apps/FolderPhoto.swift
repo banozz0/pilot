@@ -334,7 +334,7 @@ final class FolderPhotoModel {
         }.value
         guard let made else {
             (lifted, shown, tiles) = (nil, nil, [:])
-            said = "Pilot found no pet or person to lift in that photo. Try one where the subject stands out from the background."
+            said = "Pilot found no pet or person to cut out of that photo. Try one where they stand out from the background."
             return
         }
         (lifted, shown, tiles) = made

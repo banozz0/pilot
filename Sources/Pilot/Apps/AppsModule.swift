@@ -168,7 +168,7 @@ enum AppsModule {
     static func privateWindow(_ bundle: String) {
         guard let flag = AppLink.privateFlag(bundle: bundle), let binary = url(forBundle: bundle).flatMap(Bundle.init(url:))?.executableURL else {
             alog.notice("private window: \(bundle, privacy: .public) has none Pilot knows")
-            return HUD.tip("Pilot knows no private window for this browser.")
+            return HUD.tip("Pilot can't open a private window in this browser.")
         }
         run(binary.path, [flag], what: "private window \(bundle)")
     }
@@ -521,7 +521,7 @@ enum AppsModule {
     /// window closes when the agent quits cleanly.
     static func openAgent(_ command: String) -> Bool {
         guard let path = Self.command(command) else {
-            HUD.tip("No coding agent found: install Claude Code or Codex.")
+            HUD.tip("Pilot found no coding agent. Install Claude Code or Codex.")
             return false
         }
         VisibleTerminal.run("cd && \(VisibleRun.quoted(path))", title: AppRolePicks.name(command) { _ in nil }, onSuccess: "true",

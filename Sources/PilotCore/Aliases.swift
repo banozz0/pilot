@@ -75,10 +75,10 @@ public struct Aliases: Equatable, Sendable {
             return nil
         }
         if !alias.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber) }) {
-            return "An alias is lowercase letters and digits, with no spaces."
+            return "An alias can only have lowercase letters and digits, with no spaces."
         }
         if let other = byAlias[alias], other != key, let title = all.first(where: { $0.key == other })?.title {
-            return "\(alias) is \(title)'s alias; pick another."
+            return "\(alias) is already the alias of \(title). Pick another."
         }
         let new = Alias(key: key, alias: alias, title: title)
         if let i = all.firstIndex(where: { $0.key == key }) { all[i] = new } else { all.append(new) }

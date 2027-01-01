@@ -77,7 +77,7 @@ struct CollectionsMenuTests {
         _ = await answer("add", ["aliases", "--alias", "wp", "--row", "action:apps.webAppPicker", "--title", "Web app picker"])
         #expect(try AliasesStore(url: home.appending(path: "aliases.json")).load().key(for: "wp") == "action:apps.webAppPicker")
         #expect(await answer("add", ["aliases", "--alias", "wp", "--row", "app:com.apple.Safari"]).error
-            == ControlError(.badValue, "--alias: wp is Web app picker's alias; pick another."))
+            == ControlError(.badValue, "--alias: wp is already the alias of Web app picker. Pick another."))
         #expect(await answer("add", ["aliases", "--alias", "x", "--row", "nonsense"]).error?.message.hasPrefix("--row:") == true)
         #expect(await answer("remove", ["aliases", "nope"]).error == ControlError(.badValue, "no alias nope; there are wp"))
     }

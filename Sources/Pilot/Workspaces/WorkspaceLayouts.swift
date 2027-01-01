@@ -66,7 +66,7 @@ final class WorkspaceLayouts {
         Task {
             await tiler.perform("workspaces.cycleLayout") { _ in
                 guard let workspace = named ?? tiler.focused else { throw NoFocusedWorkspace() }
-                guard !hasWindowsAway(on: workspace) else { return HUD.tip("Bring your windows back with Show desktop first") }
+                guard !hasWindowsAway(on: workspace) else { return HUD.tip("Use Show desktop to bring your windows back first") }
                 var layout = layout(workspace)
                 let preset = LayoutPreset.next(after: layout.preset)
                 layout.preset = preset
@@ -83,6 +83,6 @@ final class WorkspaceLayouts {
     }
 
     struct NoFocusedWorkspace: Error, CustomStringConvertible {
-        var description: String { "The tiler names no focused workspace, nothing done" }
+        var description: String { "Nothing was done, because no workspace is in front" }
     }
 }

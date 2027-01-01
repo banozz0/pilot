@@ -22,7 +22,7 @@ enum ScreenZoom {
             let on = row?.enabled ?? (CFPreferencesCopyAppValue("closeViewHotkeysEnabled" as CFString, "com.apple.universalaccess" as CFString) as? Bool == true)
             guard on, let key = row?.key ?? defaults[step] else {
                 slog.notice("screen zoom \(step.rawValue): Zoom's keyboard shortcuts are off")
-                return HUD.tip("Screen zoom needs Accessibility › Zoom › Use keyboard shortcuts to zoom on.", seconds: 6,
+                return HUD.tip("To use screen zoom, turn on Accessibility › Zoom › Use keyboard shortcuts to zoom.", seconds: 6,
                                action: HUD.TipAction(title: "Open Settings") { SystemModule.pane("com.apple.Accessibility-Settings.extension?Zoom") })
             }
             Post.key(key.keyCode, key.modifiers)

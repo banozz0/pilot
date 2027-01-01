@@ -29,17 +29,17 @@ final class DictationLastTake {
     }
 
     enum Why: String {
-        case noTake = "there is no last take to change"
+        case noTake = "there is nothing dictated to change"
         case otherApp = "another app is in front"
         case otherField = "the cursor is in another field"
         case otherWindow = "another window or tab is in front"
         case edited = "the text has changed since"
         case twice = "the same text is there twice"
         case touched = "you typed or clicked since"
-        case long = "the take is too long to change here"
-        case clipboard = "it holds what you copied"
+        case long = "the text is too long to change here"
+        case clipboard = "it contains something you copied"
         case unread = "Pilot can't change text in this app"
-        case failed = "the app did not take the change"
+        case failed = "the app did not accept the change"
     }
 
     struct Take {

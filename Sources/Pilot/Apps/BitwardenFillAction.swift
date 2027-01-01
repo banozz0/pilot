@@ -21,7 +21,7 @@ enum BitwardenFillAction {
         pick: pick,
         type: { username, password in
             guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
-                return HUD.tip("The app in front changed; nothing was typed")
+                return HUD.tip("Nothing was typed, because you switched to another app")
             }
             guard !refused() else { return }
             Post.text(username)
@@ -41,7 +41,7 @@ enum BitwardenFillAction {
     private static func refused() -> Bool {
         let focus = FrontPage.focused()
         guard BitwardenFill.refuses(role: focus?.role, subrole: focus?.subrole, secureInput: IsSecureEventInputEnabled()) else { return false }
-        HUD.tip("A password field has the keyboard. Click the username field, then fill again", seconds: 5)
+        HUD.tip("You're in a password field. Click the username field, then fill again", seconds: 5)
         return true
     }
 
@@ -49,7 +49,7 @@ enum BitwardenFillAction {
     static func forget() {
         Task {
             await vault.lock()
-            HUD.tip("Bitwarden fill session forgotten")
+            HUD.tip("Bitwarden filling is locked again")
             alog.notice("bitwarden fill: session dropped")
         }
     }
@@ -61,7 +61,7 @@ enum BitwardenFillAction {
     /// one of those keys reaches Pilot. bw's --raw output, the session key alone, comes back through a private pipe,
     /// never the terminal or a file.
     private static func unlock() async -> String? {
-        guard let bw = Homebrew.cli("bw") else { HUD.tip("Bitwarden's bw is not installed"); return nil }
+        guard let bw = Homebrew.cli("bw") else { HUD.tip("Bitwarden's command line tool (bw) is not installed"); return nil }
         let pipe: SessionPipe
         do { pipe = try SessionPipe() } catch { alog.error("bitwarden fill: pipe not made"); return nil }
         // No tip: its Escape watch sees keys typed in other apps. The tap goes off until the pipe is done.

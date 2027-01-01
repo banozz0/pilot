@@ -24,7 +24,7 @@ struct AIChatView: View {
     private let fadesIn = BarDropMotion.opening
     @State private var entered = false
 
-    static let hint = "Ask anything. Return sends, Shift+Return adds a line, Esc closes; ⌘N starts a new chat."
+    static let hint = "Ask anything. Return sends your message and Shift+Return adds a line. Esc closes the chat, and ⌘N starts a new one."
 
     var body: some View {
         let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
@@ -487,7 +487,7 @@ private struct AIChatAttachment: View {
                         .buttonStyle(PilotButtonStyle(primary: false)).fixedSize().help(starter.prompt)
                 }
             } else if !model.draft.isEmpty || count > 1 {
-                Text(count == 1 ? "The picture goes with your message" : "The \(count) pictures go with your message")
+                Text(count == 1 ? "The picture is sent with your message" : "The \(count) pictures are sent with your message")
                     .font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(1)
             }
             Spacer(minLength: 0)

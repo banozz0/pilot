@@ -87,7 +87,7 @@ enum ExtensionsModule {
         }
         catch {
             dlog.error("extension: \(ext.id, privacy: .public) folders: \(error.localizedDescription, privacy: .public)")
-            hud("\(ext.title) can't get its folders; Pilot's log says why.")
+            hud("\(ext.title) couldn't open its folders. Pilot's log says why.")
         }
         return nil
     }
@@ -120,7 +120,7 @@ enum ExtensionsModule {
         case .timedOut: hud("\(command.title) took longer than \(ExtensionRun.noViewTimeout.components.seconds) s and was stopped.")
         case .failed(let why):
             dlog.error("extension: \(command.actionID, privacy: .public) failed: \(why, privacy: .private)")
-            hud("\(command.title) failed; Pilot's log says why.")
+            hud("\(command.title) failed. Pilot's log says why.")
         }
     }
 

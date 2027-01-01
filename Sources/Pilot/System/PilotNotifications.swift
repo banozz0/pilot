@@ -535,7 +535,7 @@ final class PilotNotifications {
 
     /// The bell's click and its action: the drawer, what arrived, kept across a relaunch.
     func toggleDrawer() {
-        guard active else { return presenter?.say("Notifications in Pilot are off: Menu bar › Notifications") ?? () }
+        guard active else { return presenter?.say("Notifications in Pilot are off. Turn them on in Menu bar › Notifications") ?? () }
         markRead()
         presenter?.toggleDrawer()
     }

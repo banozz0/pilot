@@ -557,7 +557,7 @@ extension AIChat {
                 throw .failed(said ?? (error as? ChildProcess.Failure).flatMap { ScriptCommand.lastLine($0.message) } ?? error.localizedDescription)
             }
             let end = got.withLock { $0 }
-            guard let done = end.done else { throw failed("the answer broke off") }
+            guard let done = end.done else { throw failed("the answer stopped halfway") }
             if done.isError {
                 let said = done.said ?? "the turn failed"
                 if provider == .claudeCode, await !claudeSignedIn() { throw .signedOut }

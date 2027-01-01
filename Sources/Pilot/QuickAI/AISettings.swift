@@ -170,7 +170,7 @@ final class AISettings {
     /// `--unset`): the key rides the request's secret alone, never its words, a log or a feed.
     func saveKey(_ key: String?, for provider: AIProvider) async -> String? {
         guard PilotFolder.readOnly else {
-            do { try setKey(key, for: provider) } catch { return "The Keychain did not take the key (\(error))." }
+            do { try setKey(key, for: provider) } catch { return "The key could not be saved in the Keychain (\(error))." }
             return nil
         }
         let trimmed = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -268,8 +268,8 @@ final class AISettings {
         }
         guard let model = model(for: provider), let id = model.id else {
             return .failure(.notSetUp(provider, provider.typesModel
-                ? "Type the model's id on the AI page, or press Refresh to list the endpoint's."
-                : "Pick a model on the AI page; Refresh lists the ones \(provider.name) has (ollama pull adds one)."))
+                ? "Type the model's id on the AI page, or press Refresh to see the models this address has."
+                : "Pick a model on the AI page. Refresh shows the ones \(provider.name) has, and ollama pull adds a new one."))
         }
         if provider == .anthropicAPI { return .success(AnthropicAPI(key: key ?? "", model: model, effort: fixed ?? effort(for: provider), http: http)) }
         guard let base else { return .failure(.notSetUp(provider, "Add the API's address on the AI page.")) }
@@ -397,11 +397,11 @@ extension AISettings {
         let row: [String: JSONValue]
         do throws(MainApp.Failure) { row = try await MainApp.press("ai", words).fields } catch { return .api(provider, error.message) }
         guard row["id"]?.string == provider.rawValue else {
-            return .api(provider, "Pilot still asks \(self.provider.name); press it again.")
+            return .api(provider, "Pilot still uses \(self.provider.name). Press it again.")
         }
         take(row, provider)
         if row["ok"] != .bool(false) { return nil }
-        let problem = row["problem"]?.string ?? "It did not take"
+        let problem = row["problem"]?.string ?? "It did not work"
         if problem == QuickAI.Failure.cancelled.title { return .cancelled }
         return .api(provider, [problem, row["hint"]?.string].compactMap(\.self).joined(separator: ". "))
     }

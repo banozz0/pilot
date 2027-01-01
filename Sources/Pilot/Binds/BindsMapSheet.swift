@@ -555,7 +555,7 @@ struct BindsMapSheet: View {
                     .frame(width: 26, height: 25).background(RoundedRectangle(cornerRadius: 6).fill(ink.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Mouse").font(MapType.sans(19, 600)).tracking(-0.3).foregroundStyle(ink.text)
-                    Text("Each button alone, and with Hyper held").font(MapType.sans(12.5)).foregroundStyle(ink.text2)
+                    Text("What each button does by itself, and while you hold Hyper").font(MapType.sans(12.5)).foregroundStyle(ink.text2)
                 }
                 Spacer(minLength: 8)
                 Text("\(model.mouseCount)").font(MapType.mono(14, 500)).foregroundStyle(ink.text3)
@@ -635,7 +635,7 @@ enum BindsMapSave {
             let model = BindsMapModel(engine: engine, board: KeyboardCaptions.current.compact)
             guard let data = BindsMapSheet.png(model) else { return failed("The map could not be drawn.") }
             do { try data.write(to: url, options: .atomic); log.notice("binds: map saved to \(url.path, privacy: .public)") }
-            catch { failed("\(url.lastPathComponent) not written: \(error.localizedDescription)") }
+            catch { failed("\(url.lastPathComponent) could not be saved: \(error.localizedDescription)") }
         }
     }
 }

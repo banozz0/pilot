@@ -196,7 +196,7 @@ public struct PlanCLI: Sendable {
         }
         let (answer, stopped, said, thread) = got.withLock { $0 }
         if let said { throw .api(provider, said) }
-        guard stopped else { throw .api(provider, "the answer broke off") }
+        guard stopped else { throw .api(provider, "the answer stopped halfway") }
         return (answer, thread)
     }
 

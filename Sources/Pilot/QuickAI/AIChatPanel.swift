@@ -179,7 +179,7 @@ final class AIChatModel {
 
     /// Says a picture past the cap was left out; the tests' own.
     @ObservationIgnored var full: @MainActor () -> Void = {
-        HUD.tip("At most \(AIChat.Image.most) pictures go with one message")
+        HUD.tip("You can send at most \(AIChat.Image.most) pictures with one message")
         ailog.notice("AI chat: a picture past \(AIChat.Image.most) left out")
     }
 

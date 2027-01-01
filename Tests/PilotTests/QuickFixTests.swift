@@ -65,7 +65,7 @@ struct QuickFixTests {
         let keyless = Record(), api = fix(keyless)
         api.route = { .failure(.noKey(.openAI)) }
         await api.fix()
-        #expect(keyless.tips == ["No OpenAI API key set"] && keyless.pasted.isEmpty && keyless.copied.isEmpty)
+        #expect(keyless.tips == ["You haven't added a key for OpenAI"] && keyless.pasted.isEmpty && keyless.copied.isEmpty)
     }
 
     @Test("The selection comes from Accessibility when the app gives it, else from the app's own Copy in the app in front")

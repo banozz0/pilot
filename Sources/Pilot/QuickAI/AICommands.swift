@@ -73,7 +73,7 @@ final class AICommandBook {
     /// Saves `command` over the one with its id, or, with no id, after the others under its title's slug, kept from then on
     /// so a rename keeps its binds; else why not, and nothing changes. Returns the saved id or the refusal.
     func save(_ command: CustomAICommand) -> Result<String, Refusal> {
-        guard readable else { return .failure(.init("\(url.lastPathComponent) does not read, so nothing is saved over it")) }
+        guard readable else { return .failure(.init("\(url.lastPathComponent) can't be read, so Pilot won't save over it")) }
         var command = command
         command.title = command.title.trimmingCharacters(in: .whitespacesAndNewlines)
         command.prompt = command.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -117,7 +117,7 @@ final class AICommandBook {
     }
 
     private func write(_ next: [CustomAICommand]) -> Refusal? {
-        guard readable else { return .init("\(url.lastPathComponent) does not read, so nothing is saved over it") }
+        guard readable else { return .init("\(url.lastPathComponent) can't be read, so Pilot won't save over it") }
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -216,8 +216,8 @@ final class AICommands {
             switch command.output {
             case .replace:
                 let done = switch await edit.replace(found, with: QuickAI.fitted(reply, to: found.text)) {
-                case .replaced: "\(command.title) · original in clipboard history"
-                case .copied: "\(command.title) copied · ⌘V to paste"
+                case .replaced: "\(command.title) is done. The original is in your clipboard history"
+                case .copied: "\(command.title) is done. Press ⌘V to paste it"
                 }
                 tip(told.map { "\(done). \($0)" } ?? done, told == nil ? 3 : 6)
             case .copy, .chat:

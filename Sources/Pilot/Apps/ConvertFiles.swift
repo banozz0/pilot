@@ -23,7 +23,7 @@ enum ConvertFiles {
         guard job == nil else { return showProgress() }
         let options = converter.options(for: urls)
         guard !options.isEmpty else {
-            return tip(urls.count == 1 ? "Pilot cannot convert \(first.lastPathComponent)" : "These files have no format in common to convert to")
+            return tip(urls.count == 1 ? "Pilot cannot convert \(first.lastPathComponent)" : "There is no format that all these files can convert to")
         }
         let rows = Convert.rows(options)
         pick(rows, "Convert \(urls.count == 1 ? first.lastPathComponent : "\(urls.count) files") to") { row in

@@ -30,9 +30,9 @@ final class DisplayNicknames {
     /// Empty or whitespace-only text clears; all other text is kept verbatim. No raw display handle is accepted.
     func set(_ name: String, for displayUUID: String) throws {
         guard let uuid = UUID(uuidString: displayUUID) else {
-            throw ConnectionFailure.refused("That display has no stable identity for a personal name")
+            throw ConnectionFailure.refused("You can't name that display, because macOS doesn't give it a fixed id")
         }
-        guard !unreadable else { throw ConnectionFailure.refused("Pilot's display names could not be read; saved names were left unchanged") }
+        guard !unreadable else { throw ConnectionFailure.refused("Pilot could not read your display names, so it left the saved ones as they are") }
         // Under the display's identity, the UUID's own entry from before identities gone.
         let key = LiveDisplay.key(forUUID: uuid.uuidString)
         names[uuid.uuidString] = nil

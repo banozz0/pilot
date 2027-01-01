@@ -133,8 +133,8 @@ final class SecureInputMonitor: ScreenPausing {
         let at = now()
         if let last = tipped[app ?? ""], at.timeIntervalSince(last) < 3600 { return }
         tipped[app ?? ""] = at
-        let line = app.map { "A password field in \($0) has the keyboard, so Hyper waits" } ?? "A password field has the keyboard, so Hyper waits"
-        if !pointed, offersPassword() { pointed = true; onTip?(line + ". Pilot's menu-bar icon has Make a password") }
+        let line = app.map { "Hyper waits while a password field in \($0) is open" } ?? "Hyper waits while a password field is open"
+        if !pointed, offersPassword() { pointed = true; onTip?(line + ". To make a new password, click Pilot in the menu bar") }
         else { onTip?(line) }
     }
 

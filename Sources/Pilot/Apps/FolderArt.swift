@@ -24,7 +24,7 @@ enum FolderArt {
         init(_ message: String) { self.message = message }
         var description: String { message }
 
-        static let offline = Failure("No connection: this design downloads the first time it's used, so try again when you're online")
+        static let offline = Failure("You're offline. This design downloads the first time you use it, so try again when you're online")
     }
 
     /// Application Support/Pilot/Folder art.
@@ -55,22 +55,22 @@ enum FolderArt {
     @concurrent static func ensure(_ id: String) async throws(Failure) {
         guard let pin = pins[id], BundledJSON.url(id, "heic", in: "folder-designs") == nil, cached(id) == nil else { return }
         if PilotFolder.refuses(folder, "a folder design's download") { throw Failure(PilotFolder.mainAppsOnly) }
-        guard let url = source(id) else { throw Failure("This build of Pilot names no commit to fetch the design from") }
+        guard let url = source(id) else { throw Failure("This build of Pilot doesn't know where to download the design from") }
         folderLog.notice("folders: downloading \(id, privacy: .public), \(pin.bytes) bytes")
         let data = try await fetch(url)
-        guard matches(data, pin) else { throw Failure("The design's download did not match its checksum, so Pilot refused it") }
+        guard matches(data, pin) else { throw Failure("The downloaded design is not the file Pilot expected, so Pilot didn't use it") }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: folder.appending(path: "\(id).heic"), options: .atomic)
         } catch {
-            throw Failure("The design could not be kept: \(error.localizedDescription)")
+            throw Failure("The design could not be saved: \(error.localizedDescription)")
         }
     }
 
     /// The bytes at `url`; an answer other than 200, or no connection, says so.
     private static func fetch(_ url: URL) async throws(Failure) -> Data {
         if url.isFileURL {
-            guard let data = try? Data(contentsOf: url) else { throw Failure("The design's art is not at \(url.path(percentEncoded: false))") }
+            guard let data = try? Data(contentsOf: url) else { throw Failure("The design's picture is not at \(url.path(percentEncoded: false))") }
             return data
         }
         let config = URLSessionConfiguration.ephemeral
@@ -81,10 +81,10 @@ enum FolderArt {
         do { answer = try await session.data(from: url) } catch {
             let offline: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
                                                .timedOut, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff]
-            throw offline.contains((error as? URLError)?.code ?? .unknown) ? .offline : Failure("The design's download failed: \(error.localizedDescription)")
+            throw offline.contains((error as? URLError)?.code ?? .unknown) ? .offline : Failure("The design could not be downloaded: \(error.localizedDescription)")
         }
         let status = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw Failure("The design's download failed (HTTP \(status))") }
+        guard status == 200 else { throw Failure("The design could not be downloaded (HTTP \(status))") }
         return answer.0
     }
 }
