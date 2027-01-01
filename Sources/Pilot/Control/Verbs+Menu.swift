@@ -74,6 +74,18 @@ extension ControlVerbs {
         })
     }
 
+    /// `pilot list favourites`: every favourite in the order the launcher gives them, with the ⌘ number that runs it. One the
+    /// first screen does not list now (its file is gone, its ability is off, an emoji) keeps its place and has no number.
+    static func favourites(_ favourites: Favourites) async -> [FavouriteRow] {
+        guard !favourites.isEmpty else { return [] }
+        let nav = try? await navigator("", favourites: favourites).0
+        let listed = (nav.map { nav in nav.favouriteRows.map { nav.rows[$0] } } ?? []).map {
+            FavouriteRow(key: $0.frecencyKey ?? "", title: $0.title, listed: true, late: $0.kind == .bookmark)
+        }
+        let unlisted = favourites.rows.subtracting(listed.map(\.key)).map(FavouriteRow.init(unlisted:))
+        return FavouriteRow.ordered(listed + unlisted, by: favourites)
+    }
+
     /// The selection `--selection-text` or `--selection-files` stands in for; nil without either.
     private static func held(_ args: ControlArguments) throws(ControlError) -> SelectionActions.Held? {
         if let text = args.value("selection-text") {
@@ -110,13 +122,13 @@ extension ControlVerbs {
 
     /// The navigator the menu would open with `query` typed at its root, or in `branch`, over `held` when given, and the
     /// browsers its bookmarks read looked in.
-    private static func navigator(_ query: String, branch: MenuBranch? = nil,
+    private static func navigator(_ query: String, branch: MenuBranch? = nil, favourites: Favourites = FavouriteBook.shared.favourites,
                                   held: SelectionActions.Held? = nil) async throws(ControlError) -> (MenuNavigator, [String]) {
         guard let engine = Engine.shared else { throw ControlError(.notReady, "the key engine is not up yet") }
         let scripts = ScriptCommand.find(), extensions = Extension.find().extensions
         await DockCalendar.shared.readCalls(now: .now) // As the menu's open reads it, the call to join (T5).
         let entries = PilotMenu.entries(engine, scripts: scripts, extensions: extensions)
-        var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
+        var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: favourites,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
         PilotMenu.readActionState(into: &nav, engine)
         // As the menu's Snippets lists them, New snippet last.

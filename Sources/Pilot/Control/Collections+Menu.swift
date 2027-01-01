@@ -95,12 +95,23 @@ extension ControlVerbs {
             return .object(row)
         }))
 
-        register(ControlCollection("favourites", help: "Menu rows that lead the launcher before you type, where ⌘1 to ⌘9 run them, and rank first in a search (Cmd+K › Add to favourites).",
-                                   fields: [.init("row", help: Self.rowHelp)], rowKey: "row",
-                                   list: { .array(s.favourites.rows.sorted().map { .object(["row": .string($0)]) }) },
+        register(ControlCollection("favourites", help: "Menu rows that lead the launcher before you type, where ⌘1 to ⌘9 run them, and rank first in a search (Cmd+K › Add to favourites, or Launcher › More).",
+                                   fields: [.init("row", help: Self.rowHelp),
+                                            .init("before", help: "moves a favourite you have: the one it goes before, or end for the last place", required: false)],
+                                   rowKey: "row",
+                                   list: { .array(await ControlVerbs.favourites(s.favourites.favourites).map(\.json)) },
                                    add: { args throws(ControlError) in
             let key = try Self.rowKey(args.value("row")!)
-            if let refusal = s.favourites.set(key, true) { throw ControlError(.badValue, refusal) }
+            let next = args.value("before")
+            // A move never adds: one the page sent as Cmd+K took that row out must not bring it back.
+            for known in [next == nil ? nil : key, next == FavouriteBook.end ? nil : next].compactMap(\.self) where !s.favourites.rows.contains(known) {
+                throw Self.missing("favourite", known, s.favourites.rows.sorted())
+            }
+            if next == nil, let refusal = s.favourites.set(key, true) { throw ControlError(.badValue, refusal) }
+            if let next {
+                let shown = await ControlVerbs.favourites(s.favourites.favourites).map(\.key)
+                if let refusal = s.favourites.move(key, before: next == FavouriteBook.end ? nil : next, shown: shown) { throw ControlError(.badValue, refusal) }
+            }
             return .object(["row": .string(key)])
         }, remove: { args throws(ControlError) in
             let key = try args.word(0, "row")

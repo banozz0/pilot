@@ -87,7 +87,7 @@ struct KeptLauncherTests {
                 for _ in 0..<6 {
                     let start = ContinuousClock.now
                     let nav = MenuNavigator(entries: PilotMenu.entries(engine, scripts: ScriptCommand.find(), extensions: Extension.find().extensions),
-                                            branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.rows, aliases: AliasBook.shared.aliases,
+                                            branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.favourites, aliases: AliasBook.shared.aliases,
                                             root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
                     let model = MenuModel(nav: nav)
                     model.look = look

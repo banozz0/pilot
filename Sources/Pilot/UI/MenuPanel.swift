@@ -341,8 +341,11 @@ final class PilotMenu {
         return Self.entries(engine, scripts: scripts, extensions: extensions)
     }
 
+    /// The favourites changed while the menu may be open (FavouriteBook).
+    func take(_ favourites: Favourites) { model?.nav.take(favourites) }
+
     private func navigator(_ entries: [MenuEntry], branch: MenuBranch?) -> MenuNavigator {
-        var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
+        var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.favourites,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
         nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
         return nav
@@ -788,7 +791,7 @@ final class PilotMenu {
     private func searchEmoji(_ query: String) {
         guard let model else { return }
         model.nav.provide(.emoji, model.nav.branch == nil ? EmojiSearch.entries(for: model.nav.emojiWords ?? query, in: Self.emoji, picks: model.nav.frecency,
-                                                                                favourites: model.nav.favourites) : [])
+                                                                                favourites: model.nav.favourites.rows) : [])
     }
     /// Trigger › Emoji's grid (P39): the most used (P52), then gemoji's categories, or what the words find; only the category
     /// ⌘P picked.

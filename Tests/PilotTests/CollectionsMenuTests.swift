@@ -111,7 +111,40 @@ struct CollectionsMenuTests {
         // The menu's Cmd+K sets one row on the same book, so neither change saves over the other.
         stores.favourites.set("app:com.apple.Safari", true)
         _ = await answer("add", ["favourites", "--row", "branch:system"])
-        #expect(try FavouritesStore(url: home.appending(path: "favourites.json")).load() == ["app:com.apple.Safari", "branch:system"])
+        #expect(try FavouritesStore(url: home.appending(path: "favourites.json")).load().rows == ["app:com.apple.Safari", "branch:system"])
+        #expect(await answer("add", ["favourites", "--row", "branch:system", "--before", "app:com.apple.Safari"]).ok)
+        #expect(stores.favourites.favourites.order == ["branch:system", "app:com.apple.Safari"])
+        #expect(await answer("add", ["favourites", "--row", "branch:apps", "--before", "end"]).ok == false, "a move adds nothing")
+    }
+
+    @Test("The Launcher page's copy, older than the launcher's favourites, changes one row: neither side undoes the other")
+    func favouritesFromThePage() async throws {
+        let store = FavouritesStore(url: home.appending(path: "favourites.json"))
+        var open: [Favourites] = []
+        stores.favourites = FavouriteBook(store: store, changed: { open.append($0) })
+        for row in ["app:a", "app:b", "app:c"] { stores.favourites.set(row, true) }
+        let sent = SettingsProcessRouteTests.Sent()
+        let page = FavouriteBook(store: store, mainApp: { sent.requests.append(ControlRequest(verb: $0, args: $1)) })
+        // Cmd+K adds one and takes one out after the page read its copy.
+        stores.favourites.set("app:new", true)
+        stores.favourites.set("app:c", false)
+        let before = try Data(contentsOf: store.url)
+        page.set("app:page", true)
+        page.set("app:a", false)
+        page.move("app:b", before: "app:page", shown: ["app:page", "app:b", "app:c"])
+        #expect(try Data(contentsOf: store.url) == before, "the page saves nothing itself")
+        #expect(sent.requests.allSatisfy { SettingsProcessRouteTests.child.asking($0).trusted })
+        await SettingsProcessRouteTests.replay(sent, on: verbs, "favourites")
+        #expect(stores.favourites.rows == ["app:b", "app:new", "app:page"])
+        #expect(try store.load() == stores.favourites.favourites && open.last == stores.favourites.favourites)
+        // The page moves one Cmd+K just took out: it stays out.
+        stores.favourites.set("app:b", false)
+        page.move("app:b", before: nil, shown: ["app:b", "app:page"])
+        let late = sent.requests.last!
+        #expect(await verbs.answer(late, peer: SettingsProcessRouteTests.child).ok == false)
+        #expect(!stores.favourites.rows.contains("app:b"))
+        page.reload()
+        #expect(page.favourites == stores.favourites.favourites)
     }
 
     @Test("Favourites: a favourites.json that does not decode is never saved over, and add says why")

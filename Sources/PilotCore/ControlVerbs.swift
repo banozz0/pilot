@@ -33,8 +33,9 @@ public struct ControlPeer: Equatable, Sendable {
             || (args.count == 3 && args[0] == "models" && args[2] == "--refresh")
         // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
         case "clip": args == ["clear"] || args.first == "tag-edit"
-        case "add": args.first == "clipboard-ignored"
-        case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
+        // Launcher › More's Favourites: one row added, moved or taken out.
+        case "add": ["clipboard-ignored", "favourites"].contains(args.first)
+        case "remove": ["clipboard-tags", "clipboard-ignored", "favourites"].contains(args.first)
         // Voice's models and Read aloud's voices: Download, Cancel, Remove, and the rows they follow.
         case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
         // Extensions' Get and Update, and Uninstall after its confirm.

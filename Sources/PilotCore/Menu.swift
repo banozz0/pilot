@@ -846,7 +846,7 @@ public struct MenuNavigator: Sendable {
     private var now: Date { Date(timeIntervalSinceReferenceDate: opened) }
     /// The rows Sven made favourites, by frecency key: a favourite's boost is two more than its frecency's, and frecency
     /// tops out at one, so it beats any equal match that is not a favourite (Moody, o8q5FSbLr3o).
-    public private(set) var favourites: Set<String> { didSet { favouriteFiles = Self.files(of: favourites) } }
+    public private(set) var favourites: Favourites { didSet { if favourites.rows != oldValue.rows { favouriteFiles = Self.files(of: favourites.rows) } } }
     /// The favourites that are files or folders, still there, as rows: the entries hold no files before a search.
     private var favouriteFiles: [MenuEntry] = []
     /// The rows' aliases (card agent-bo-95423037): the one the root search names exactly lists first.
@@ -916,7 +916,7 @@ public struct MenuNavigator: Sendable {
 
     /// `branch` opens the menu inside it, as Omarchy's apps menu opens in Apps; `frecency` ranks the entries as of `now`;
     /// `root` orders and hides the root's branches and places the extras switched on among them.
-    public init(entries: [MenuEntry], branch: MenuBranch? = nil, frecency: Frecency = Frecency(), favourites: Set<String> = [],
+    public init(entries: [MenuEntry], branch: MenuBranch? = nil, frecency: Frecency = Frecency(), favourites: Favourites = [],
                 aliases: Aliases = Aliases(), root: MenuRoot = MenuRoot(), hub: Bool = false, now: Date = .now) {
         self.hub = hub
         fallbackRows = entries.filter(\.isFallback)
@@ -928,7 +928,7 @@ public struct MenuNavigator: Sendable {
         back = nil
         self.frecency = frecency
         self.favourites = favourites
-        favouriteFiles = Self.files(of: favourites)
+        favouriteFiles = Self.files(of: favourites.rows)
         self.aliases = aliases
         opened = now.timeIntervalSinceReferenceDate
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
@@ -1128,6 +1128,13 @@ public struct MenuNavigator: Sendable {
         rerank(keeping: selection == 0 ? nil : selected?.id)
     }
 
+    /// The favourites as they are now, changed elsewhere (the Launcher page, `pilot add favourites`) while the menu is open.
+    public mutating func take(_ changed: Favourites) {
+        guard !isList, changed != favourites else { return }
+        favourites = changed
+        rerank(keeping: selection == 0 ? nil : selected?.id)
+    }
+
     /// Ranks again after the entries, picks or favourites changed, keeping `id` selected while it is listed.
     private mutating func rerank(keeping id: MenuEntry.Target?) {
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
@@ -1289,14 +1296,14 @@ public struct MenuNavigator: Sendable {
         return kind == .window ? listed : rank(listed.sorted(by: Self.byTitle))
     }
 
-    /// The root's favourites before typing, by name, none twice: the rows pinned with Cmd+K among those the root can list
-    /// untyped, and the pinned files and folders. Bookmarks come last: they are read once the menu is up, and no number
-    /// already on a row may move then.
+    /// The root's favourites before typing, in his order, none twice: the rows pinned with Cmd+K among those the root can list
+    /// untyped, and the pinned files and folders (Favourites.leads).
     private func pinnedRows() -> [MenuEntry] {
         guard !favourites.isEmpty else { return [] }
         var seen = Set<MenuEntry.Target>()
-        let pinned = (entries.filter(Self.listedUntyped) + rootRows + favouriteFiles).filter(isFavourite).sorted(by: Self.byTitle)
-        return (pinned.filter { $0.kind != .bookmark } + pinned.filter { $0.kind == .bookmark }).filter { seen.insert($0.id).inserted }
+        return (entries.filter(Self.listedUntyped) + rootRows + favouriteFiles).filter(isFavourite)
+            .map { (row: $0, named: Favourites.Named($0.frecencyKey ?? "", $0.title, $0.kind == .bookmark)) }
+            .sorted { favourites.leads($0.named, $1.named) }.map(\.row).filter { seen.insert($0.id).inserted }
     }
 
     /// The rows of the favourites that name a file or folder still there; one that is gone (a drive not plugged in) keeps
@@ -1718,8 +1725,7 @@ public struct MenuNavigator: Sendable {
             guard let key = row.frecencyKey else { return .handled }
             switch action {
             case .resetRanking: frecency.forget(key)
-            case .favourite: favourites.insert(key)
-            default: favourites.remove(key)
+            default: favourites.set(key, action == .favourite)
             }
             rerank(keeping: selected?.id)
         default: break

@@ -18,7 +18,7 @@ struct MenuActionsTests {
     static let entries = [textEdit, cask, search, window, lock, bitwarden, generator]
 
     /// Search vault picked far more than the app, as Sven's frecency had it in the before screenshot.
-    static func navigator(favourites: Set<String> = []) -> MenuNavigator {
+    static func navigator(favourites: Favourites = []) -> MenuNavigator {
         var picks = Frecency()
         for day in 0..<8 { picks.record("action:apps.bitwardenSearch", at: now.addingTimeInterval(Double(-day) * 3600)) }
         return MenuNavigator(entries: entries, frecency: picks, favourites: favourites, now: now)
@@ -253,6 +253,58 @@ struct MenuActionsTests {
         var nav = MenuNavigator(entries: Self.entries, favourites: ["app:com.apple.TextEdit", key], hub: hub, now: Self.now)
         nav.provide(.bookmark, home: .bookmarks, [bookmark])
         #expect(Array(nav.rows.prefix(2)) == [Self.textEdit, bookmark])
+    }
+
+    @Test("His order leads and the numbers follow it; one never placed stands after, by name", arguments: [true, false])
+    func favouriteOrder(hub: Bool) {
+        let kinds: Set<String> = ["app:com.apple.TextEdit", "branch:apps", "branch:system"]
+        func titles(_ favourites: Favourites) -> [String] {
+            let nav = MenuNavigator(entries: Self.entries, favourites: favourites, hub: hub, now: Self.now)
+            return nav.favouriteRows.map { nav.rows[$0].title }
+        }
+        #expect(titles(Favourites(kinds)) == ["Apps", "System", "TextEdit"])
+        #expect(titles(Favourites(kinds, order: ["app:com.apple.TextEdit", "branch:gone"])) == ["TextEdit", "Apps", "System"])
+        var nav = MenuNavigator(entries: Self.entries, favourites: Favourites(kinds), hub: hub, now: Self.now)
+        nav.take(Favourites(kinds, order: ["branch:system", "app:com.apple.TextEdit", "branch:apps"]))
+        let first = nav.favouriteRows.lowerBound
+        #expect(nav.rows[first].title == "System" && nav.number(at: first) == 1 && nav.number(at: first + 2) == 3)
+    }
+
+    @Test("A move changes the order alone: a favourite the page did not know yet stays, one taken out does not come back")
+    func moveIsOneRow() {
+        var favourites: Favourites = ["a", "b", "new"]
+        favourites.move("b", before: "a", shown: ["a", "gone", "b"])
+        #expect(favourites.rows == ["a", "b", "new"] && favourites.order == ["b", "a"])
+        favourites.set("later", true)
+        favourites.move("b", before: nil, shown: ["b", "a", "later", "new"])
+        #expect(favourites.order == ["a", "later", "new", "b"])
+        favourites.set("a", false)
+        #expect(favourites.order == ["later", "new", "b"] && !favourites.contains("a"))
+    }
+
+    @Test("favourites.json stays the plain list an older Pilot reads, and what that Pilot saves keeps the order")
+    func olderPilot() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-favourites-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = FavouritesStore(url: folder.appending(path: "favourites.json"))
+        func old() throws -> [String] { try JSONDecoder().decode([String].self, from: Data(contentsOf: store.url)) }
+        // An old file has no order.
+        try Data(#"["file:/a/zeta","file:/b/alpha"]"#.utf8).write(to: store.url)
+        let was = try store.load()
+        #expect(was.order.isEmpty && was.rows.count == 2)
+        var now = was
+        now.move("file:/a/zeta", before: "file:/b/alpha", shown: ["file:/b/alpha", "file:/a/zeta"])
+        let before = try Data(contentsOf: store.url)
+        try store.save(now, over: was)
+        #expect(try Data(contentsOf: store.url) == before && store.load() == now)
+        // The older Pilot adds one and saves its sorted list.
+        try JSONEncoder().encode((try old() + ["app:x"]).sorted()).write(to: store.url)
+        let back = try store.load()
+        #expect(back.order == ["file:/a/zeta", "file:/b/alpha"] && back.contains("app:x"))
+        // An order that does not read costs the order alone.
+        try Data("no".utf8).write(to: store.orderURL)
+        #expect(try store.load().rows == back.rows)
     }
 
     @Test("A favourite on a mounted network drive is listed without asking the drive")

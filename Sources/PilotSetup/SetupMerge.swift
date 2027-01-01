@@ -24,6 +24,7 @@ enum SetupMerge {
         "ai-commands.json": list(by: "id", reads: [AICommandRow].self),
         "Speech/vocabulary.json": List(merge: { try words($0, $1) }) { _ = try decoder.decode(DictationWords.self, from: $0) },
         "favourites.json": List(merge: { union($0, $1) }) { _ = try decoder.decode([String].self, from: $0) },
+        "favourites-order.json": List(merge: { union($0, $1) }) { _ = try decoder.decode([String].self, from: $0) },
         "workspace-presets.json": List(merge: { here, file in try fields(here, file, inside: ["presets", "workspaces"]) }) {
             _ = try decoder.decode(WorkspacePresetStore.Contents.self, from: $0)
         },
