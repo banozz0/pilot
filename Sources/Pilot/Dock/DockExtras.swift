@@ -206,7 +206,7 @@ struct DockStackPanel: View {
                 .buttonStyle(.plain)
             }
             if stack != .recent {
-                Divider().padding(.vertical, 4)
+                EdgeRule().padding(.vertical, 4)
                 Button(action: openFolder) {
                     Label("Open \(stack.title) in Finder", systemImage: "folder").font(ink.ui(13)).foregroundStyle(ink.text2)
                         .padding(.horizontal, 10).padding(.vertical, 4)

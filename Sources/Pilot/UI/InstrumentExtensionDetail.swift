@@ -34,6 +34,7 @@ struct InstrumentExtensionDetail: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(EdgeInsets(top: 18, leading: 22, bottom: 20, trailing: 22))
         }
+        .fadesAtEdges()
     }
 
     @ViewBuilder private func block(_ block: DetailBlock, _ type: MarkdownStyle) -> some View {

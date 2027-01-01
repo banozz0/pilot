@@ -36,7 +36,7 @@ struct AIChatView: View {
             AIChatTranscript(model: model, inset: EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18)) {
                 Text(Self.hint).font(ink.ui(13)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
             }
-            ink.line.frame(height: 1)
+            EdgeRule()
             AIChatInput(model: model, send: send, takesPictures: true)
         }
         .opacity(fadesIn && !entered ? 0 : 1)

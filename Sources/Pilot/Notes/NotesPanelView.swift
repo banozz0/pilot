@@ -129,7 +129,7 @@ struct NotesHead: View {
         }
         .padding(.horizontal, 8).frame(height: 34)
         .background { if drags { WindowDragArea() } }
-        .overlay(alignment: .bottom) { NotesRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// "Today › Ship the notes panel"; Scratch's section is its own, so it is named once.
@@ -307,6 +307,7 @@ struct NotesList: View {
                     .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 10)
                 }
                 .scrollIndicators(.never)
+                .fadesAtEdges()
                 .onChange(of: model.selection) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }
@@ -314,7 +315,7 @@ struct NotesList: View {
                 .onAppear { if let id = model.selection { proxy.scrollTo(id) } }
             }
             if folder != nil {
-                trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { NotesRule() }
+                trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { EdgeRule() }
             } else { foot }
         }
         // The field takes the keyboard with the list: once the update that turns it on is drawn, and as the drawer comes in.
@@ -397,7 +398,7 @@ struct NotesList: View {
             trashKey
         }
         .padding(.leading, 12).padding(.trailing, 6).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .overlay(alignment: .top) { NotesRule() }
+        .overlay(alignment: .top) { EdgeRule() }
     }
 }
 

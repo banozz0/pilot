@@ -85,7 +85,7 @@ struct InstrumentClipboardPanel: View {
             }
         }
         .padding(.horizontal, 18).frame(height: 58)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// The kinds and tags (ClipTabs, in Instrument's drawing), then the order ⌘S steps through.
@@ -96,7 +96,7 @@ struct InstrumentClipboardPanel: View {
             if !model.showsSnippets { sort }
         }
         .frame(height: 44)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     private var sort: some View {
@@ -139,7 +139,8 @@ struct InstrumentClipboardPanel: View {
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .scrollsToSelection(pointing) { _, _ in if let id = model.selected?.id { proxy.scrollTo(id) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: model.rows.map(\.id)) }
         }
     }
 
@@ -164,7 +165,8 @@ struct InstrumentClipboardPanel: View {
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .scrollsToSelection(pointing) { _, _ in if let id = model.selectedSnippet?.id { proxy.scrollTo(id) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: model.snippetRows.map(\.id)) }
         }
     }
 

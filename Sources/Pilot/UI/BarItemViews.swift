@@ -499,7 +499,7 @@ struct KeyboardPopover: View {
             ForEach(look.layouts, id: \.id) { layout in
                 BarChoiceRow(symbol: "keyboard", title: layout.name, chosen: layout.isCurrent) { look.pickLayout(layout.id) }
             }
-            Divider()
+            EdgeRule()
             BarChoiceRow(symbol: "lock.rectangle", title: "Lock keyboard for cleaning", chosen: false) { close(); lock() }
         }
         .barPopover(width: 280)
@@ -532,7 +532,7 @@ struct KeepAwakePopover: View {
             Text("For").font(ink.words).foregroundStyle(ink.muted)
             // A tap on the marked one turns it on too.
             KeepAwakeTimePicker(times: awake.times, picked: awake.length) { awake.select($0, turnOn: true) }
-            Divider()
+            EdgeRule()
             BarChoiceRow(symbol: "gearshape", title: "Keep awake settings…", chosen: false) {
                 close()
                 AppWindowController.shared.open(AppPlace(.keepAwake))
@@ -781,7 +781,7 @@ struct PowerPopover: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Power").font(ink.title).padding(.horizontal, 6).padding(.bottom, 4)
             ForEach(PowerAction.allCases, id: \.self) { action in
-                if action == .restart { ink.rule.frame(height: 1).padding(.vertical, 4) }
+                if action == .restart { EdgeRule().padding(.vertical, 4) }
                 if ask.asking == action { confirm(action, ink) } else { row(action, ink) }
             }
         }
@@ -887,17 +887,17 @@ struct ClockPopover: View {
             hero(now, week: month.week, here: here, ink: ink)
             yearRail(now, here: here, ink: ink)
             grid(month, ink: ink)
-            rule(ink)
+            rule
             if !on {
                 showEvents(ink)
             } else if let events {
                 upcoming(ClockMonth.upcoming(events, now: now, timeZone: here), now: now, here: here, ink: ink)
-                rule(ink)
+                rule
                 NewEvent(calendar: readings.calendar, hours: hours)
             } else if readings.calendar.refused {
                 refused(ink)
             }
-            rule(ink)
+            rule
             footer(now, ink: ink)
         }
         .overlayPreferenceValue(DayAnchor.self) { anchor in
@@ -917,8 +917,8 @@ struct ClockPopover: View {
     private var zone: TimeZone? { store.settings.clockZone.flatMap(TimeZone.init(identifier:)) }
     private var hours: TopBarClockFormat { store.settings.clock.hoursAndMinutes }
 
-    private func rule(_ ink: BarInk) -> some View {
-        ink.rule.frame(height: 1).padding(.horizontal, -PopoverMetrics.inset)
+    private var rule: some View {
+        EdgeRule().padding(.horizontal, -PopoverMetrics.inset)
     }
 
     /// Today's month and day large and centred, a click back to today; under it the time, the week and the second zone.

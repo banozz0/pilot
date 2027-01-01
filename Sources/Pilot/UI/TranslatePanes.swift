@@ -174,7 +174,7 @@ struct TranslatePanes: View {
             Text(foot).styleText(\.mono).foregroundStyle(style.color(\.text3)).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 18).padding(.vertical, 9)
-                .overlay(alignment: .top) { InstrumentRule() }
+                .overlay(alignment: .top) { EdgeRule() }
                 .padding(.horizontal, -18)
         }
         .padding(.horizontal, 18).padding(.top, 14)

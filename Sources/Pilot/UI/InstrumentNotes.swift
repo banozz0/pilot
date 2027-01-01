@@ -44,7 +44,7 @@ extension NotesField {
             }
         }
         .padding(.horizontal, 14).frame(height: docked ? 40 : 46)
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 
     /// The search size in the drawer (menu.html's .q), the body's 15 docked.

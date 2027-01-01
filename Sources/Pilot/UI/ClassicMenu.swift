@@ -86,7 +86,8 @@ struct ClassicRoot: View {
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.never)
-            .scrollsToSelection(pointing) { _, _ in if let id = nav.selected?.id { proxy.scrollTo(id) } }
+            .fadesAtEdges()
+            .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: nav.rows.map(\.id)) }
         }
         .allowsHitTesting(nav.actions == nil)
     }

@@ -267,7 +267,7 @@ struct OtherAppsGrid: View {
                         cells(shown, split..<shown.count)
                     }
                 }
-                Divider().overlay(style.color(\.line))
+                EdgeRule()
                 OtherAppsFooter(model: model)
             }
         }

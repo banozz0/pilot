@@ -10,7 +10,7 @@ import SwiftUI
 @MainActor enum BarEdge {
     static var lined: Bool { Look.shared.increaseContrast }
     /// How far what scrolls fades, and how much of its own room above its first row may pass before it starts.
-    nonisolated static let fade: CGFloat = 16, slack: CGFloat = 6
+    nonisolated static let fade: CGFloat = 16, slack: CGFloat = 8
 
     /// How far into the fade `past` points under an edge are, in whole points: 0 at the list's end, where nothing shows.
     nonisolated static func depth(_ past: CGFloat) -> CGFloat { min(fade, max(0, (past - slack).rounded())) }

@@ -45,7 +45,7 @@ struct VideoEditorView: View {
         }
     }
 
-    private var rule: some View { style.color(\.line).frame(height: 1) }
+    private var rule: some View { EdgeRule() }
 }
 
 /// Close, the recording's name with its length and size; at the right Undo, Redo, Show in Finder and Export, or while an
@@ -708,7 +708,7 @@ struct VideoInspector: View {
             ToolSegments(options: VideoEditorModel.InspectorTab.allCases.map { ($0, Self.title($0)) }, label: "Inspector",
                          selection: Binding(get: { model.tab }, set: { model.tab = $0 }))
                 .frame(maxWidth: .infinity).frame(height: 48)
-            style.color(\.line).frame(height: 1)
+            EdgeRule()
             switch model.tab {
             case .clip: scroll { VideoClipTab(model: model) }
             case .zoom: scroll { VideoZoomTab(model: model) }
@@ -724,7 +724,7 @@ struct VideoInspector: View {
     }
 
     private func scroll(@ViewBuilder _ content: () -> some View) -> some View {
-        ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .leading) }.scrollIndicators(.never)
+        ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .leading) }.scrollIndicators(.never).fadesAtEdges()
     }
 
     static func title(_ tab: VideoEditorModel.InspectorTab) -> String {
@@ -737,7 +737,7 @@ struct VideoInspector: View {
     }
 }
 
-/// One of the inspector's groups: its eyebrow, then its rows, a hairline under it.
+/// One of the inspector's groups: its eyebrow, then its rows, room under it.
 struct InspectorGroup<Content: View>: View {
     @Environment(\.style) private var style
     let title: String
@@ -751,7 +751,7 @@ struct InspectorGroup<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, VideoInspector.inset).padding(.vertical, 14)
-        .overlay(alignment: .bottom) { if rule { style.color(\.line).frame(height: 1) } }
+        .overlay(alignment: .bottom) { if rule { EdgeRule() } }
     }
 }
 

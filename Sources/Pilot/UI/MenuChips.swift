@@ -144,7 +144,7 @@ struct ChipMenuView: View {
                     Rectangle().fill(style.color(\.accent)).frame(width: 2, height: 16).padding(.leading, 1)
                 }
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
-                .overlay(alignment: .bottom) { InstrumentRule() }
+                .overlay(alignment: .bottom) { EdgeRule() }
                 .padding(.horizontal, -6).padding(.top, -6).padding(.bottom, 6)
             }
             let headings = chip.visible.indices.count(where: chip.startsSection)
@@ -157,7 +157,7 @@ struct ChipMenuView: View {
                                 InstrumentEyebrow(text: section).padding(.horizontal, 10).padding(.top, i == 0 ? 2 : 8).padding(.bottom, 4)
                             }
                             line(row, on: i == chip.selection).id(i).pointerRow(pointing, i)
-                            if row.ruleAfter { InstrumentRule().padding(.horizontal, 6).padding(.vertical, 5) }
+                            if row.ruleAfter { EdgeRule().padding(.horizontal, 6).padding(.vertical, 5) }
                         }
                         if chip.visible.isEmpty {
                             Text("Nothing matches.").styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(10)
@@ -165,7 +165,8 @@ struct ChipMenuView: View {
                     }
                 }
                 .scrollIndicators(.never)
-                .scrollsToSelection(pointing) { _, new in if let new { proxy.scrollTo(new) } }
+                .fadesAtEdges()
+                .scrollsToSelection(pointing) { Cut.near(proxy, from: $0, to: $1, in: Array(chip.visible.indices)) }
                 // As tall as its rows, headings and rules, scrolling past 380.
                 .frame(height: min(CGFloat(max(chip.visible.count, 1)) * 30 + CGFloat(headings) * 26 + CGFloat(rules) * 11, 380))
             }

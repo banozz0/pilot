@@ -26,18 +26,18 @@ struct SelectionBoxView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             quote
-            ink.line.frame(height: 1)
+            EdgeRule()
             if model.started {
                 AIChatTranscript(model: model.chat, inset: EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)) { EmptyView() }
                     .frame(maxHeight: .infinity)
                 if model.replaces {
-                    ink.line.frame(height: 1)
+                    EdgeRule()
                     rewriteBar
                 }
             } else {
                 chips
             }
-            ink.line.frame(height: 1)
+            EdgeRule()
             AIChatInput(model: model.chat, send: sendDraft, placeholder: model.started ? "Ask a follow-up" : Self.placeholder)
         }
         .background(ink.surface, in: .rect(cornerRadius: radius, style: .continuous))
