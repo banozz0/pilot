@@ -516,5 +516,9 @@ struct DictationLastTakeTests {
         tap.setSecureInput(true)
         tap.setSecureInput(false)
         #expect(!tap.switchedApps)
+        try press(KeyCode.tab, .maskCommand)
+        #expect(tap.switchedApps)
+        tap.isBound = { _ in false }
+        #expect(!tap.mouseButton(4, isDown: true) && !tap.switchedApps, "nor does a side button")
     }
 }
