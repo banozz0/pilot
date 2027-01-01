@@ -66,7 +66,7 @@ struct ReportsPageRenders {
                 if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
         }
-        for line in ["Update", "Clean runs through Mole", "Install Mole", "Reports", "Update apps that update themselves too",
+        for line in ["Update", "Clean needs Mole", "Install Mole", "Reports", "Update apps that update themselves too",
                      "Update all", "Update node", "failed", "exit 1", "5.91GB freed", "cancelled", "brew upgrade", "0.205.4", "0.206.1",
                      "Upgrading 1 outdated package", "Copy output", "Show in Finder"] {
             #expect(text.contains(line), "\(line) missing, read: \(text)")

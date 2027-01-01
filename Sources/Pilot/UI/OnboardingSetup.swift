@@ -488,6 +488,8 @@ final class OnboardingSetup {
     /// so a helper that installed once its password was typed shows done, with its Undo.
     static let quietReason = "no news for 30 minutes. Pilot looks again when you open this list, or you can install it from \(AppPlace(.helpers).path)"
     static let stillReason = "still on this Mac. The Terminal window says why"
+    /// The marks as `ledgerKey` saves them: a code, so a reworded line never loses one.
+    private static let quietCode = "quiet", stillCode = "still"
     static let ledgerKey = "setup.ledger"
     /// Set by Run setup again, cleared by a run's start: the fork shows at the next launch, the record kept (Q848).
     static let againKey = "setup.again"
@@ -572,9 +574,29 @@ final class OnboardingSetup {
         for i in stride(from: 0, to: flat.count, by: 2) {
             guard let name = flat[i] as? String, let value = try? JSONSerialization.data(withJSONObject: flat[i + 1]),
                   let change = try? JSONDecoder().decode(Change.self, from: value) else { return nil }
-            if let item = SetupItem(rawValue: name) { ledger[item] = change }
+            if let item = SetupItem(rawValue: name) { ledger[item] = Change(state: marked(change.state), before: change.before) }
         }
         return ledger
+    }
+
+    /// A saved state with a mark's code as its line. Until 2027-01-02 the line itself was saved, in two wordings; each is
+    /// known by its start, as the quiet one ends in a page's name.
+    private static func marked(_ state: State) -> State {
+        switch state {
+        case .failed(let why) where why == quietCode || why.hasPrefix("nothing heard for 30 minutes") || why.hasPrefix("no news for 30 minutes"):
+            .failed(quietReason)
+        case .undoFailed(let why) where why == stillCode || why.hasPrefix("still on this Mac"): .undoFailed(stillReason)
+        default: state
+        }
+    }
+
+    /// A state as it is saved: a mark's line as its code.
+    private static func coded(_ state: State) -> State {
+        switch state {
+        case .failed(quietReason): .failed(quietCode)
+        case .undoFailed(stillReason): .undoFailed(stillCode)
+        default: state
+        }
     }
 
     /// Settings › General's Run setup again (Sven, Q847, Q848): a run in progress resumes; otherwise the fork shows again,
@@ -812,7 +834,8 @@ final class OnboardingSetup {
     private func isRunning(_ item: SetupItem) -> Bool { if case .running? = ledger[item]?.state { true } else { false } }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(ledger) { defaults.set(data, forKey: Self.ledgerKey) }
+        let coded = ledger.mapValues { Change(state: Self.coded($0.state), before: $0.before) }
+        if let data = try? JSONEncoder().encode(coded) { defaults.set(data, forKey: Self.ledgerKey) }
     }
 
     // MARK: Undo

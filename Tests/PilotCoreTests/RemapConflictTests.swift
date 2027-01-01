@@ -53,7 +53,7 @@ struct RemapConflictTests {
         #expect(KeyMappingEntry.pilotSet(layerKeys: [.capsLock], swaps: [capsCtrl], foreign: []) == [capsToF18])
         #expect(KeySwap(.escape, .leftControl).refusal(joining: [capsCtrl], layerKeys: [.rightCommand], foreign: []) == "Left Control is already swapped.")
         let escToTab = KeyMappingEntry(src: 0x7_0000_0029, dst: 0x7_0000_002B)
-        #expect(KeySwap(.escape, .delete).refusal(joining: [], layerKeys: [.capsLock], foreign: [escToTab])?.hasPrefix("Another tool remaps Escape") == true)
+        #expect(KeySwap(.escape, .delete).refusal(joining: [], layerKeys: [.capsLock], foreign: [escToTab])?.hasPrefix("Another tool already changes what Escape does") == true)
         #expect(KeySwap(.escape, .escape).refusal(joining: [], layerKeys: [.capsLock], foreign: []) == "Pick two different keys.")
         #expect(KeySwap(.tab, .f19).refusal(joining: [capsCtrl], layerKeys: [.capsLock], foreign: [escToTab]) == nil)
         #expect(KeySwap.parse(["capsLock:leftControl", "return:f5", "capsLock:capsLock", "nope"]) == [capsCtrl, KeySwap(.returnKey, .f5)])

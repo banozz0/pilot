@@ -58,7 +58,7 @@ public enum Abilities {
         typed("emoji", "Emoji", "Type a word, such as fire or heart. Press Return to type the emoji where you were.", "fire"),
         typed("quicklinks", "Quicklinks", "Type a quicklink's keyword and some words to open a search. You make quicklinks on Launcher › More › Aliases and quicklinks."),
         // Its GIFs folder and GIPHY key sit under this row on Launcher › Abilities (page map, Sven 2026-10-17).
-        typed("stickers", "Stickers and GIFs", "Open Actions › Stickers and GIFs to find emoji as pictures, the GIFs in your folder and GIPHY's. Press Return to paste one.",
+        typed("stickers", "Stickers and GIFs", "Open Actions › Stickers and GIFs to find emoji as pictures, your GIFs folder and GIPHY's GIFs. Press Return to paste one.",
               "stickers"),
         typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text. You write snippets on the Snippets page, or with New snippet in the menu's Snippets. It saves what you typed there when no snippet matches."),
     ]
@@ -266,7 +266,7 @@ public enum Abilities {
         "apps.music": "Opens your music app or site.",
         "apps.notes": "Opens Apple Notes.",
         "apps.passwords": "Opens Passwords.",
-        "apps.pastePlain": "Pastes what you copied as plain text, without its fonts and colours.",
+        "apps.pastePlain": "Pastes what you copied as plain text, without formatting such as fonts and colours.",
         "apps.terminal": "Opens a terminal.",
         "apps.webApp": "Turns a website into its own Mac app, on Extras › Web apps.",
         "canvas.new": "Opens a new canvas, an endless page to draw on that is saved as you go. It starts in the style you keep for new ones.",
