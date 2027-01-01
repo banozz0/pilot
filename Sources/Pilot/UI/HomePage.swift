@@ -160,8 +160,10 @@ struct HomeKeys: View {
     }
 
     /// A trigger's key as a cap shows it: "↵" for Return, "␣" for Space, "Esc", "⌫", the sublayer's signs before it ("⇧N").
-    static func cap(_ key: Key) -> String {
-        key.hyper ? caps(key).joined() : key.label
+    /// `board` names a letter as the layout in use prints it.
+    static func cap(_ key: Key, board: BindsKeyboard.Board? = nil) -> String {
+        if key.hyper { return caps(key, board: board).joined() }
+        return (key.modifiers.labels + [board?.caption(key.keyCode) ?? KeyNames.name(for: key.keyCode)]).joined(separator: "+")
     }
 
     /// A Hyper trigger's sublayer signs, then its key as a cap shows it; `space` names Space, and `board` a letter as the
@@ -175,7 +177,7 @@ struct HomeKeys: View {
 
 extension HomeKeys {
     /// A trigger as its caps: the layer key's and the key's, or a plain combo's own.
-    init(trigger: Key) { self.init(key: Self.cap(trigger), hyper: trigger.hyper) }
+    init(trigger: Key, board: BindsKeyboard.Board? = nil) { self.init(key: Self.cap(trigger, board: board), hyper: trigger.hyper) }
 }
 
 /// The Hyper key's switch (engine.hyperSwitch, the dropdown's too): off, the layer key does what macOS says and plain
