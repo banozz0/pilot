@@ -52,6 +52,18 @@ struct DockAppWidgetTests {
         #expect(sent == 1, "what the window sent is not sent back to it")
     }
 
+    /// Review of the Dock page (2027-01-01): a widget put back where it was gave a named dock a widget list of its own.
+    @Test func aWidgetPutBackWhereItWasChangesNothing() throws {
+        var settings = DockSettings()
+        settings.widgets = [.widget(.battery), .widget(.clock)]
+        let work = try settings.makeSet("Work", from: nil)
+        var editing = DockEditing(settings: settings, id: work.id, pins: [])
+        #expect(editing.land(.item(.widget(.widget(.battery))), .widget(.right, 0)) == .widget(.widget(.battery)))
+        #expect(editing.settings == settings)
+        editing.land(.item(.widget(.widget(.battery))), .widget(.right, 1))
+        #expect(editing.shown.widgets == [.widget(.clock), .widget(.battery)])
+    }
+
     @Test func aNewDockTakesTheWidgetsOfTheDockItIsMadeFrom() throws {
         var settings = DockSettings()
         let work = try settings.makeSet("Work", from: [])

@@ -499,9 +499,12 @@ final class DockPageView: DrawnPageView {
                     .init(title: "Save") { name in state.docks { try $0.renameSet(set.id, to: name) } },
                 ]) { self?.popover?.close() })
             }, act: {}))
-            right.append(kit.button("Delete", label: "Delete \(set.name)") {
-                if state.docks({ try $0.deleteSet(set.id) }) == nil { state.dock = nil }
-            })
+            right.append(kit.button("Delete", label: "Delete \(set.name)", opens: { [weak self] panel, rect in
+                self?.pop(panel, rect, DockDeleteBox(name: set.name) { delete in
+                    self?.popover?.close()
+                    if delete, state.docks({ try $0.deleteSet(set.id) }) == nil { state.dock = nil }
+                })
+            }, act: {}))
         }
         let end = Piece.row(right, gap: 8)
         return .ends(.flow(chips, width: width - end.size.width - 16, gap: 8, line: 8), end, width: width)

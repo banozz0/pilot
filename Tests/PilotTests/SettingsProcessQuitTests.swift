@@ -264,6 +264,29 @@ struct SettingsProcessOpenTests {
         #expect(setups == ["displays", "wifi", "sound", "bluetooth"])
     }
 
+    @Test("Widget settings… in the dock picks that widget on the Dock page in the window's process (review, 2027-01-01)")
+    func aDockWidgetReachesTheProcess() throws {
+        try #require(SettingsProcess.isOn)
+        let process = SettingsProcess.shared, child = try SettingsProcessQuitTests.sleeper()
+        defer { kill(child, SIGKILL); process.pid = nil }
+        process.pid = child
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        let watcher = ControlWatch.shared.add([.open]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+
+        let slots: [DockSlot?] = [.widget(.clock), .extensionItem("lazygit"), nil]
+        for slot in slots { DockPageFocus().open(slot) }
+
+        let picked = sent.withLock { $0 }.map { event -> DockSlot? in
+            guard case .array(let words)? = event.fields["words"] else { return .widget(.battery) }
+            let window = DockPageFocus()
+            (window.dock, window.editing) = ("work", .widget(.battery))
+            window.take(ControlArguments(words.compactMap(\.string)))
+            return window.dock == nil ? window.editing : .widget(.battery)
+        }
+        #expect(picked == slots)
+    }
+
     @Test("The tip for a take a quit left opens Recent takes on Voice's More, where the take is")
     func keptTakeTipOpensTheTake() throws {
         try #require(SettingsProcess.isOn)

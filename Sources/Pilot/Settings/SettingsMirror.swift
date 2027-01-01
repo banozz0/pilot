@@ -93,6 +93,7 @@ final class SettingsMirror {
         case .open:
             guard case .array(let words)? = fields["words"] else { return }
             let open = ControlArguments(words.compactMap(\.string))
+            DockPageFocus.shared.take(open)
             AppWindowController.shared.open(SettingsRole.place(open), setup: SettingsRole.setup(open))
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }

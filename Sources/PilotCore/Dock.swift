@@ -802,15 +802,6 @@ public struct DockSettings: Codable, Equatable, Sendable {
         widgets.remove(at: index)
         left.removeAll { $0 == widget }
     }
-
-    /// Moves an on widget `by` places along the order (negative: toward the icons), held to the ends.
-    public mutating func move(_ widget: DockSlot, by: Int) {
-        guard let from = widgets.firstIndex(of: widget) else { return }
-        let to = min(max(from + by, 0), widgets.count - 1)
-        guard to != from else { return }
-        widgets.remove(at: from)
-        widgets.insert(widget, at: to)
-    }
 }
 
 /// A named dock (Sven, 2026-12-08: "have different docks i can choose from, for example work dock with work apps, all

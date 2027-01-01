@@ -8,11 +8,18 @@ import SwiftUI
 final class DockPageFocus {
     static let shared = DockPageFocus()
     var editing: DockSlot?
+    /// The dock picked among the page's docks (DockSet.key); nil is the one on screen.
+    var dock: String?
 
-    /// The Dock page, with `slot`'s settings open (none: the page's top).
+    /// The Dock page on the dock on screen, with `slot`'s settings open (none: nothing picked).
     func open(_ slot: DockSlot?) {
-        editing = slot
-        AppWindowController.shared.open(.dock)
+        (dock, editing) = (nil, slot)
+        AppWindowController.shared.open(.dock, widget: slot?.name ?? "none")
+    }
+
+    /// The same in the window's own process, from the open's words (`--widget`).
+    func take(_ words: ControlArguments) {
+        if let name = words.value("widget") { (dock, editing) = (nil, DockSlot(name: name)) }
     }
 
     /// The widget a search named, picked where it is in the dock; one that is not waits in the tray, as an app does.
@@ -143,8 +150,11 @@ final class DockPageState {
     /// The wallpaper under the page's dock, which its glass is toned for.
     var ground: WallpaperStrip.Grid?
 
-    /// The dock picked among the page's docks (DockSet.key); the one on screen until then.
-    var dock: String? { didSet { picked = nil } }
+    /// The dock picked among the page's docks (DockSet.key); the one on screen until then. The focus's, as a picked widget is.
+    var dock: String? {
+        get { focus.dock }
+        set { (focus.dock, picked) = (newValue, nil) }
+    }
     /// The app or divider picked; a widget picked is the focus's, so a right click in the real dock picks it too.
     private var app: String?
     /// A setting's row ringed for a moment, for a search that opened it.
@@ -165,6 +175,7 @@ final class DockPageState {
 
     init(engine: Engine, prefs: ExtensionsSettings, focus: DockPageFocus, extensionBar: ExtensionBar) {
         (self.engine, self.prefs, self.focus, self.extensionBar) = (engine, prefs, focus, extensionBar)
+        if focus.dock != nil { focus.dock = nil }
         read()
     }
 

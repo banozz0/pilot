@@ -89,6 +89,7 @@ enum SettingsRole {
             RunLoop.main.perform(inModes: [.common]) { finish() }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
+        DockPageFocus.shared.take(arguments)
         AppWindowController.shared.open(place, setup: setup(arguments))
         if offscreen { PageBench.run() }
         if let after = arguments.value("close-after").flatMap(Double.init) {
