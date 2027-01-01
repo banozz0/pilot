@@ -73,7 +73,7 @@ struct WidgetsAddList: View {
     }
 
     private func catalogueRow(_ entry: ExtensionCatalogue.WidgetEntry, update: Bool) -> some View {
-        BlockRow {
+        BlockRow(first: true) {
             HStack(spacing: 12) {
                 EmojiTile(emoji: entry.icon ?? "▦", size: 28)
                 VStack(alignment: .leading, spacing: 2) {
@@ -93,7 +93,7 @@ struct WidgetsAddList: View {
                     .help(update ? "Updates \(entry.title) to \(entry.version). It is locked until you trust it again" : "Installs \(entry.title) \(entry.version), puts it on the desktop and opens its settings. It is locked until you trust it")
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 2).overlay(alignment: .top) { InstrumentRule() }
     }
 
     /// A group's quiet label, then its rows, built as they scroll in (page-switch-3: the list was 47 of a first visit's
@@ -106,8 +106,8 @@ struct WidgetsAddList: View {
         }
     }
 
-    /// A heading's rows in the columns that fit. Each draws a line over itself, and a column's top one stands right under
-    /// the heading, so that line is cut off. Sideways a focused button keeps room for its ring.
+    /// A heading's rows in the columns that fit. Each draws a line along its very top, and a column's first stands right
+    /// under the heading, so that line is cut off. Sideways a focused button keeps room for its ring.
     private func rows(@ViewBuilder _ content: () -> some View) -> some View {
         LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0, content: content)
             .padding(.horizontal, 6).padding(.top, BarEdge.lined ? 0 : -1).clipped().padding(.horizontal, -6)
@@ -117,7 +117,7 @@ struct WidgetsAddList: View {
         let ready = ReadyWidgets.isReady(widget.id)
         let trust = model.trust[widget.id]
         let placed = model.placed(widget.id)
-        return BlockRow {
+        return BlockRow(first: true) {
             // The preview and its words as one part, so a row short of room keeps them together.
             HStack(spacing: 12) {
                 thumbnail(widget)
@@ -159,7 +159,7 @@ struct WidgetsAddList: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("More for \(widget.title)")
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 2).overlay(alignment: .top) { InstrumentRule() }
     }
 
     /// The widget as it will look, small; its icon on the theme's wallpaper colours until the previews load.
