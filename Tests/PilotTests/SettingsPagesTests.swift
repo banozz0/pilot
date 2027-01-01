@@ -67,6 +67,13 @@ struct SettingsPagesTests {
         #expect(audio.adds == 10, "each show the reads waited for follows the sound once")
     }
 
+    /// Whether `met` comes true: at once when it does, and not given up early, as a full run keeps the main thread for seconds.
+    private static func comes(_ met: () -> Bool) async throws -> Bool {
+        let limit = Date.now + 30
+        while !met(), Date.now < limit { try await Task.sleep(for: .milliseconds(20)) }
+        return met()
+    }
+
     @Test("Launch at login's rows never ask macOS for the login item while they draw: asked off the main thread, its answer comes under the switch")
     func loginItemReadOffMain() async throws {
         testApp()
@@ -79,9 +86,8 @@ struct SettingsPagesTests {
         let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
         let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
         defer { window.close() }
-        let first = view.fittingSize.height, limit = Date.now + 5
-        while view.fittingSize.height <= first, Date.now < limit { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(view.fittingSize.height > first, "the line that waits for an approval came")
+        let first = view.fittingSize.height
+        #expect(try await Self.comes { view.fittingSize.height > first }, "the line that waits for an approval came")
         #expect(asked.withLock { $0 } == (0, 1))
     }
 
