@@ -145,7 +145,7 @@ extension SettingsSchema {
             .choice(PilotSettings.dictationKeyKey, "Dictation key (a tap alone, or held)", page: "voice", DictationKey.allCases,
                     standard: .off, read: { settings.dictationKey }, write: { key throws(ControlError) in
                         guard key.isFree(layerKeys: settings.layerKeys) else {
-                            throw ControlError(.badValue, "\(key.rawValue) is a Hyper key: turn it off as one on the Pilot page first")
+                            throw ControlError(.badValue, "\(key.rawValue) is a Hyper key: turn it off as one on the Keys page first")
                         }
                         settings.dictationKey = key
                     }),

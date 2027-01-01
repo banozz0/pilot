@@ -2,11 +2,6 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Whether Binds' Keyboard part is the drawn one (speed spec T30): yes. `PILOT_DRAWN=0` shows the SwiftUI page.
-@MainActor enum DrawnBinds {
-    static let isOn = ProcessInfo.processInfo.environment["PILOT_DRAWN"] != "0"
-}
-
 /// What the drawn page shows, and what it asks the window's own sheets for: the bind editor, a preset's switch, Reset all,
 /// the Hyper key's confirm. Kept over a search, which lists instead.
 @MainActor @Observable
@@ -28,7 +23,7 @@ final class DrawnBindsState {
     init(_ tab: BindsKeyboard.Layer) { self.tab = tab }
 }
 
-/// Binds' Keyboard part: the drawn page, or the window's search as a list, and the sheets both pages share.
+/// Binds' Keyboard part: the drawn page, or the window's search as a list, and its sheets.
 struct DrawnBindsPage: View {
     @Environment(Engine.self) private var engine
     let search: String
@@ -36,9 +31,9 @@ struct DrawnBindsPage: View {
     let model: AppWindowModel
     @State private var state: DrawnBindsState
 
-    init(search: String, startOnPlain: Bool, model: AppWindowModel) {
+    init(search: String, startOnPlain: Bool = false, model: AppWindowModel, state: DrawnBindsState? = nil) {
         (self.search, self.startOnPlain, self.model) = (search, startOnPlain, model)
-        _state = State(initialValue: DrawnBindsState(startOnPlain ? .plain : .hyper))
+        _state = State(initialValue: state ?? DrawnBindsState(startOnPlain ? .plain : .hyper))
     }
 
     var body: some View {
@@ -94,7 +89,7 @@ final class DrawnBindsView: DrawnPageView {
         self.state = state
         super.init(engine: engine, model: model, style: style)
         add(keyboard, inspector, to: page)
-        watch(DistributedNotificationCenter.default(), BindsKeyboardPage.inputSourceChanged) { [weak self] in self?.board = KeyboardCaptions.reload(); self?.redoAll() }
+        watch(DistributedNotificationCenter.default(), InstrumentBindsPage.inputSourceChanged) { [weak self] in self?.board = KeyboardCaptions.reload(); self?.redoAll() }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] { watch(.default, name) { [weak self] in self?.attend() } }
         readClashes()
     }
@@ -120,7 +115,7 @@ final class DrawnBindsView: DrawnPageView {
 
     // MARK: Writing and standing
 
-    private var key: Int64? { (state.picked?.layer == state.tab ? state.picked?.code : nil) ?? BindsKeyboardPage.firstPick(binds?.bound ?? [:], board: board.full) }
+    private var key: Int64? { (state.picked?.layer == state.tab ? state.picked?.code : nil) ?? InstrumentBindsPage.firstPick(binds?.bound ?? [:], board: board.full) }
     private var side: CGFloat { InstrumentBindsPage.side(width, style) }
 
     override func forget() { super.forget(); fitted = nil }
@@ -296,13 +291,20 @@ final class DrawnBindsView: DrawnPageView {
                 if !LayerKey.isLocked(key, in: settings.layerKeys) { LayerKeyConfirm.ticked(key, settings, from: .settings, asking: asking).wrappedValue.toggle() }
             }
         }
-        let flow = Piece.flow(chips, width: width - label.size.width - button.size.width - 24, gap: 6, line: 6)
+        let tap = Piece.row([kit.text("A quick tap sends Escape", \.strong, colors.text), kit.info("Tap a Hyper key by itself and it sends Escape; held with another key, it is Hyper."),
+                             kit.toggle("A quick tap sends Escape", on: settings.quickTapEscape) { settings.quickTapEscape.toggle() }], gap: 8).cut(to: 26)
+        // On the keys' own line where it leaves them one, else under them.
+        let room = width - label.size.width - button.size.width - 24, whole = Piece.row(chips, gap: 6).size.width
+        let beside = whole + tap.size.width + 24 <= room
+        let flow = Piece.flow(chips, width: beside ? room - tap.size.width - 24 : room, gap: 6, line: 6)
         let height = max(flow.size.height, button.size.height)
-        let row = Piece(size: CGSize(width: width, height: height)) { sheet, at in
+        let keys = Piece(size: CGSize(width: width, height: height)) { sheet, at in
             label.put(sheet, at)
             flow.put(sheet, CGPoint(x: at.x + label.size.width + 12, y: at.y))
+            if beside { tap.put(sheet, CGPoint(x: at.x + width - button.size.width - 20 - tap.size.width, y: at.y)) }
             button.put(sheet, CGPoint(x: at.x + width - button.size.width, y: at.y))
         }
+        let row = beside ? keys : Piece.column([keys, tap], gap: 8)
         guard let note = listener.note else { return row }
         return .column([row, kit.text(note, \.caption, colors.text2, width: width)], gap: 8)
     }
@@ -456,7 +458,7 @@ final class DrawnBindsView: DrawnPageView {
             kit.text(binds.infos[action]?.label ?? action, \.pageTitle, colors.text, width: room - 52, heading: true),
             kit.text("\(module) · \(custom ? "bound by you" : "\(store.preset.title) default")", \.caption, colors.text3, width: room - 52)], gap: 2)], gap: 12)
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
-        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = BindsKeyboardPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
+        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = InstrumentBindsPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
         var facts: [(String, String, KeyPath<StyleTypography, TypeRole>, Paint)] = [
             ("Route", action, \.mono, colors.text2), ("Used", "\(engine.today.count(of: action, now: .now)) today", \.caption, colors.text),
             ("Also in", "Launcher › \(module)", \.caption, colors.text)]
@@ -496,7 +498,7 @@ final class DrawnBindsView: DrawnPageView {
 
     private func caps(_ key: Int64, _ action: String? = nil) -> Piece {
         let kit = kit, colors = style.colors, style = style
-        let parts = BindsKeyboardPage.capParts(key, action: action, layer: state.tab, store: engine.binds.store, board: board.full)
+        let parts = InstrumentBindsPage.capParts(key, action: action, layer: state.tab, store: engine.binds.store, board: board.full)
         func big(_ text: String, hyper: Bool = false) -> Piece {
             let ink = hyper ? colors.onAccent : colors.text
             return Piece.row((hyper ? [kit.symbol("capslock", size: style.type.key.size, ink)] : []) + [kit.text(text, \.mono, ink)], gap: 6)
@@ -547,6 +549,8 @@ final class DrawnBindsView: DrawnPageView {
         return Piece.column([head.inset(8, bottom: 10), .column(rows, gap: 4)]).inset(12, top: 16, bottom: 14, width: width)
     }
 
+    override func frame(of place: AppSection) -> CGRect? { place == .hyperKey ? CGRect(origin: .zero, size: keyboard.frame.size) : nil }
+
     // MARK: Under the board
 
     override var blocks: [DrawnBlock] {
@@ -572,7 +576,7 @@ final class DrawnBindsView: DrawnPageView {
         }
         var rows = [kit.row(room, { _ in [picker("First key", swap.first) { state.swap.first = $0 }, kit.symbol("arrow.left.arrow.right", size: kit.words.size, colors.text3),
                                           picker("Second key", swap.second) { state.swap.second = $0 },
-                                          kit.info("Only these keys can be swapped. A Hyper key cannot: pick another Hyper key on the Pilot page first.")] },
+                                          kit.info("Only these keys can be swapped. A Hyper key cannot: pick another Hyper key above the keyboard first.")] },
                             [kit.button("Swap", kind: .primary, enabled: refusal == nil) { settings.keySwaps.append(KeySwap(swap.first, swap.second)) }])]
         if let refusal { rows.append(kit.row(room, { [kit.plain(refusal, kit.small, colors.problem, width: $0 - 4).boxed(side: 2)] })) }
         rows += swaps.map { swap in
@@ -629,6 +633,11 @@ final class DrawnBindsView: DrawnPageView {
         let kit = kit, colors = style.colors, settings = engine.settings, room = width - style.density.padding * 2, shown = engine.overlayShown()
         let total = OverlayPage.choices(store: engine.binds.store, actions: engine.bindActions, shown: shown).reduce(0) { $0 + $1.choices.count }
         return kit.block("The overlay shows", "rectangle.grid.2x2", note: "\(OverlayPicksBlocks.intro(delay: settings.overlayDelay)) \(OverlayPicksBlocks.introInfo)", width: width, rows: [
+            kit.row(room, { _ in [kit.plain(OverlayHoldRow.title, kit.words, colors.text), kit.info(OverlayHoldRow.info)] }, [
+                kit.plain("after", kit.small, colors.text3),
+                kit.popUp("Hold before the overlay shows", OverlayHoldRow.words, at: OverlayHoldRow.delays.firstIndex(of: settings.overlayDelay) ?? 0) { settings.overlayDelay = OverlayHoldRow.delays[$0] },
+                kit.toggle(OverlayHoldRow.title, on: settings.overlayEnabled) { settings.overlayEnabled.toggle() },
+            ]),
             kit.row(room, { _ in [kit.segments(OverlayPage.Mode.allCases.map { mode in (mode.title, settings.overlayMode == mode, { settings.overlayMode = mode }) }),
                               kit.info("Every bind, each page's 12 most pressed, or only the binds you switch on below.")] },
                 [kit.plain("\(shown.count) of \(total) binds", kit.small, colors.text3)]),

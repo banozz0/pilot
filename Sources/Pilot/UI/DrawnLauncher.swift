@@ -110,12 +110,6 @@ final class DrawnLauncherView: DrawnPageView {
 
     func still(_ image: NSImage?) { for desk in desks { desk.still = image } }
 
-    override func setFrameSize(_ size: NSSize) {
-        let old = frame.height
-        super.setFrameSize(size)
-        if size.height != old { again() }
-    }
-
     /// What the page reads from elsewhere, once it is on the screen.
     override func attend() {
         guard shown, window != nil else { return }
@@ -257,7 +251,7 @@ final class DrawnLauncherView: DrawnPageView {
     private static func info(_ row: MenuRoot.Row) -> String? { row.branch.flatMap { holds[$0] } ?? row.extra.flatMap { browser[$0.id] } }
 
     private func moreCard(_ width: CGFloat) -> Piece {
-        let style = style, kit = kit, settings = settings, state = state, colors = style.colors, off = off, room = width - DrawnParts.side * 2, gap: CGFloat = 8, tall: CGFloat = 40
+        let style = style, kit = kit, settings = settings, colors = style.colors, off = off, room = width - DrawnParts.side * 2, gap: CGFloat = 8, tall: CGFloat = 40
         let faces = off.map { row in
             (row, Piece.row([icon(row, kit), kit.text(Self.offTitle(row), \.body, colors.text)] + (Self.info(row).map { [kit.info($0)] } ?? []), gap: 8))
         }
@@ -271,7 +265,7 @@ final class DrawnLauncherView: DrawnPageView {
         }
         let body: CGFloat = lines.isEmpty ? 24 : CGFloat(lines.count) * (tall + gap) - gap, top = kit.head + 1 + DrawnParts.side
         let none = kit.text("Hyper+Space lists every row there is.", \.body, colors.text3)
-        return kit.headed(CGSize(width: width, height: top + body + DrawnParts.side), "plus.circle", "More rows", off.isEmpty ? [] : [kit.text("\(off.count)", \.mono, colors.text3)]) { sheet in
+        return kit.headed(CGSize(width: width, height: top + body + DrawnParts.side), "plus.circle", "More rows", off.isEmpty ? [] : [kit.text("\(off.count)", \.mono, colors.text3)]) { [weak self] sheet in
             if lines.isEmpty { none.put(sheet, CGPoint(x: DrawnParts.side, y: top + (body - none.size.height) / 2)) }
             for (i, line) in lines.enumerated() {
                 // What the line has over goes round to each of its tiles; a lone last one keeps its size.
@@ -279,7 +273,7 @@ final class DrawnLauncherView: DrawnPageView {
                 var x = DrawnParts.side
                 for (row, face) in line {
                     let box = CGRect(x: x, y: top + CGFloat(i) * (tall + gap), width: least(face) + each, height: tall).integral
-                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Show it before you type", act: { settings.root.show(row, true); state.pick(row.id, .rows) }, rect: box)) {
+                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Show it before you type", act: { settings.root.show(row, true); self?.pick(row.id, .rows) }, rect: box)) {
                         sheet.fill(box, 8, Paint(colors.raised.rgb, colors.raised.alpha * 0.5))
                         sheet.hover(DrawnSheet.round(box, 8), colors.raised)
                         sheet.ring(box, 8, colors.line)
@@ -538,7 +532,12 @@ final class DrawnLauncherView: DrawnPageView {
     }
 
     override func take(_ event: NSEvent) -> Bool {
-        guard let picked = state.picked else { return false }
+        guard let picked = state.picked else {
+            // The first row looks picked, as the launcher opens: an arrow makes it so, and the next one moves it.
+            guard [125, 126].contains(event.keyCode), let first = ids(.rows).first else { return false }
+            state.pick(first, .rows)
+            return true
+        }
         // A held Delete takes off one row, and no key moves a list while one of its rows is in hand.
         let takesOff = [51, 117].contains(event.keyCode)
         if takesOff && event.isARepeat || state.held != nil && (takesOff || [125, 126].contains(event.keyCode)) { return true }
@@ -559,7 +558,7 @@ final class DrawnLauncherView: DrawnPageView {
     private func lift(_ id: String, _ list: LauncherList, at point: CGPoint) {
         guard let first = first[list], let at = ids(list).firstIndex(of: id) else { return }
         grip = panel(list).convert(point, from: nil).y - first.minY - CGFloat(at) * first.height
-        state.pick(id, list)
+        pick(id, list)
         (state[list].to, state[list].held) = (at, id)
         carry(to: point)
     }
@@ -577,6 +576,8 @@ final class DrawnLauncherView: DrawnPageView {
     private func drop() {
         guard let (list, id) = state.held else { return }
         state.letGo()
+        // One taken off elsewhere meanwhile stays off.
+        guard ids(list).contains(id) else { return }
         place(id, list, at: state[list].to)
     }
 

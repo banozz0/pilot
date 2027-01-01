@@ -26,7 +26,8 @@ struct OverlayPicksBlocks: View {
         let total = all.reduce(0) { $0 + $1.choices.count }, on = shown.count
         let head = KitBlock(title: "The overlay shows", symbol: "rectangle.grid.2x2",
                             note: "\(Self.intro(delay: settings.overlayDelay)) \(Self.introInfo)") {
-            BlockRow(first: true) {
+            OverlayHoldRow()
+            BlockRow {
                 Segments(selection: $settings.overlayMode, options: OverlayPage.Mode.allCases.map { ($0, $0.title) }, label: "The overlay shows")
                 InfoMark(text: "Every bind, each page's 12 most pressed, or only the binds you switch on below.")
                 Spacer(minLength: 8)
@@ -86,6 +87,31 @@ struct OverlayPicksBlocks: View {
         case .every: "Every bind shows. My own pick shows only the binds you switch on."
         case .mostUsed: "Each page shows its 12 most pressed binds. My own pick shows only the binds you switch on."
         case .pick: "Only the binds switched on show."
+        }
+    }
+}
+
+/// Whether holding Hyper shows the overlay, and after how long (Sven, 2026-10-19), a tenth a step.
+struct OverlayHoldRow: View {
+    @Environment(Engine.self) private var engine
+    @Environment(\.ink) private var ink
+
+    static let title = "Show it when I hold Hyper", info = "Hold the Hyper key this long to see that layer's binds; Shift or Ctrl turns the page."
+    static let delays = stride(from: HoldOverlay.delayRange.lowerBound, through: HoldOverlay.delayRange.upperBound + 0.01, by: 0.1).map { HoldOverlay.clamped(delay: $0) }
+    static let words = delays.map { "\($0.formatted(.number.precision(.fractionLength(1)))) s" }
+
+    var body: some View {
+        @Bindable var settings = engine.settings
+        BlockRow(first: true) {
+            Text(Self.title)
+            InfoMark(text: Self.info)
+            Spacer()
+            Text("after").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Picker("Hold before the overlay shows", selection: $settings.overlayDelay) {
+                ForEach(Self.delays.indices, id: \.self) { Text(Self.words[$0]).tag(Self.delays[$0]) }
+            }
+            .labelsHidden().fixedSize()
+            Toggle(Self.title, isOn: $settings.overlayEnabled).toggleStyle(.pilotSwitch)
         }
     }
 }

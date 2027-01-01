@@ -689,6 +689,12 @@ struct DrawnParts {
         return remove == nil ? face.pressed(DrawnSpot(label: label ?? title, tip: tip, shrinks: true, act: act)) : face
     }
 
+    /// A word on how something is (Chip).
+    func pill(_ title: String, tip: String? = nil) -> Piece {
+        let piece = text(title, \.caption, colors.text2).boxed(side: 9, height: 22) { [colors] sheet, box in sheet.ring(box, 11, colors.line2) }.cut(to: 22)
+        return tip.map { piece.pressed(DrawnSpot(label: title, info: $0)) } ?? piece
+    }
+
     /// An on/off switch (InstrumentSwitchFace).
     func toggle(_ label: String, on: Bool, enabled: Bool = true, tip: String? = nil, flip: @escaping () -> Void) -> Piece {
         Piece(size: CGSize(width: 28, height: 16)) { sheet, at in

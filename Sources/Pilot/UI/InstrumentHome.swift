@@ -199,7 +199,7 @@ private struct HomeCardsShown: View {
             if !mode.busiestOnTop { HomeBusiestCard(now: now, board: boards.compact, open: open) }
         } }
         .onPageArrive(readBoards)
-        .onReceive(DistributedNotificationCenter.default().publisher(for: BindsKeyboardPage.inputSourceChanged)) { _ in readBoards() }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: InstrumentBindsPage.inputSourceChanged)) { _ in readBoards() }
     }
 
     private func readBoards() {

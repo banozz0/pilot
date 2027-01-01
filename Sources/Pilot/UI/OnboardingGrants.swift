@@ -118,7 +118,7 @@ final class LiveGrants: GrantSystem {
             Task {
                 let answer = await Task.detached { ControlStatus.mayControlSystemEvents() }.value
                 guard still() else { return }
-                if answer == -1743 { SystemModule.pane(MorePermissionRows.automationPane) } else { SystemModule.systemEvents("count processes") }
+                if answer == -1743 { SystemModule.pane(PilotGrants.automationPane) } else { SystemModule.systemEvents("count processes") }
             }
         case .fullDiskAccess:
             SystemModule.openFullDiskAccess()

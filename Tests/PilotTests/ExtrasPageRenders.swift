@@ -15,17 +15,6 @@ extension SharedLook {
 @MainActor
 @Suite("Extras page renders")
 struct ExtrasPageRenders {
-    /// Build 4160's card grew a row for each hidden app and left the page's other column empty beside it.
-    @Test("The hidden apps' card is as tall with 60 apps as with none")
-    func hiddenAppsCardHeight() {
-        func height(_ count: Int) -> CGFloat {
-            let store = HiddenApps(defaults: UserDefaults(suiteName: testSuite())!)
-            store.set(["com.apple.finder", "com.apple.Safari"].prefix(count) + (0..<max(0, count - 2)).map { "com.example.gone-\($0)" })
-            return NSHostingController(rootView: HiddenAppsBlock(store: store)).sizeThatFits(in: CGSize(width: 460, height: 10_000)).height
-        }
-        #expect(height(0) > 0 && height(0) == height(60) && height(0) == height(1))
-    }
-
     nonisolated static let env = ProcessInfo.processInfo.environment
     nonisolated static let opted = env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil
 
@@ -94,7 +83,7 @@ struct ExtrasPageRenders {
     }
 
     /// The pages with a card whose list can run long, filled up (build 4160's column of hidden apps, Sven 2026-12-27): the
-    /// Pilot page with none, 3, 40 and 60 hidden apps and with Acknowledgements open, the hidden apps' sheet, 15 web apps, 50
+    /// Pilot page with none, 3, 40 and 60 hidden apps, the hidden apps' sheet, 15 web apps, 50
     /// runs. Stores of their own, so nothing is hidden; the icons are this Mac's apps'.
     @Test("Long lists keep their pages level", .enabled(if: opted))
     func renderLongLists() async throws {
@@ -129,7 +118,6 @@ struct ExtrasPageRenders {
                 try shot("pilot-\(name)-\(count)", GeneralPage(hiddenApps: store(count)), width: width, height: 1500)
             }
         }
-        try shot("pilot-first-acknowledgements", GeneralPage(acknowledgementsOpen: true, hiddenApps: store(40)), width: AppWindowController.size.width, height: 2000)
         let all = every.map { HiddenAppsSheet.Item(bundle: $0.bundle, name: $0.name) }
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme

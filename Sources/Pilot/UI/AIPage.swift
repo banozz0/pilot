@@ -659,7 +659,7 @@ struct AIRouteMenu: View {
 
 /// A list of apps Pilot leaves something alone in, a chip each with its ×, and Add app… to pick another: where Hyper+drag
 /// shows no selection pill (Sven Q215, the terminals until changed), and where the zoom key and a drag reach the app
-/// (spec zoom-box, Sven Q681, empty until changed), and where it takes no key at all (StepBackBlock).
+/// (spec zoom-box, Sven Q681, empty until changed), and where it takes no key at all (Keys › Remote desktops).
 struct AppSkipRow: View {
     var first = false
     let title: String

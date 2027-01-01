@@ -158,38 +158,6 @@ struct HyperKeyRows: View {
     }
 }
 
-/// The Hyper keys at the top of Binds (Sven, 2026-12-15), a chip each that is on or off as General's switches are, then
-/// Choose your Hyper.
-struct HyperKeyChips: View {
-    @Environment(Engine.self) private var engine
-    @Environment(\.style) private var style
-    @State private var confirming: LayerKeyChange?
-
-    var body: some View {
-        let settings = engine.settings
-        PressAKey { LayerKeyConfirm.add($0, settings, asking: $confirming) } content: { listener, press in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text("Hyper key").styleText(\.strong).foregroundStyle(style.color(\.text)).fixedSize().frame(height: 26)
-                    Flow(spacing: 6, lineSpacing: 6) {
-                        ForEach(LayerKey.listed(with: settings.layerKeys)) { key in
-                            let on = settings.layerKeys.contains(key), locked = LayerKey.isLocked(key, in: settings.layerKeys)
-                            InstrumentChip(title: key.label, on: on) {
-                                // The last one on stays on, so Hyper always has a key.
-                                if !locked { LayerKeyConfirm.ticked(key, settings, from: .settings, asking: $confirming).wrappedValue.toggle() }
-                            }
-                            .disabled(locked && !on).help(key.note)
-                        }
-                    }
-                    Button(listener.button, action: press).buttonStyle(InstrumentButtonStyle()).help(LayerKeyListener.hint).fixedSize()
-                }
-                if let note = listener.note { Text(note).styleText(\.caption).foregroundStyle(style.color(\.text2)) }
-            }
-        }
-        .layerKeyConfirm($confirming, settings: settings, from: .settings)
-    }
-}
-
 /// Binds until a Hyper key is chosen (Sven, 2026-12-15): the page grey and still behind a card asking for one, on the page
 /// alone, so the window's other pages stay reachable. The pick is saved as General's is, and the page comes alive.
 struct HyperKeyAsk: ViewModifier {

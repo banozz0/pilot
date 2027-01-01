@@ -66,8 +66,9 @@ final class HiddenApps {
 
     /// Opening the page sets Finder's flag again where it fell off (an update replaces the app's file); never polled.
     func reflag() {
+        let before = flagged
         for bundle in bundles.sorted() { flagInFinder(bundle) }
-        save()
+        if flagged != before { save() }
     }
 
     /// Uninstall: Finder shows every app Pilot hid there again; the list goes with Pilot's preferences.
