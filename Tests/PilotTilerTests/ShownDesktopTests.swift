@@ -58,14 +58,19 @@ extension TilerTreeTests {
         }
 
         /// The app in front quits or is hidden and macOS goes on to window `next` by itself, each way round the two can be told.
-        enum Told: CaseIterable { case first, seen, after, slowly }
+        enum Told: CaseIterable { case first, seen, after, afterARefresh, slowly }
         private func leaves(_ app: TestApp, closing: UInt32?, next: UInt32, told: Told) throws {
             let pid = try window(next).app.pid
             if told == .slowly { try macOS(nil, closing: closing) } // its window goes long before it does
             if told == .first { appFront.left(app.pid, quits: false) }
-            appFront.activated(pid, frontLeft: told == .seen || told == .slowly)
-            if told == .after { appFront.left(app.pid, quits: true) } // before the refresh the switch asked for ends
-            try macOS(next, closing: told == .slowly ? nil : closing)
+            let now = ContinuousClock.now, quit = now + .milliseconds(70) // the longest seen
+            appFront.activated(pid, frontLeft: told == .seen || told == .slowly, now: now)
+            if told == .after { appFront.left(app.pid, quits: true, now: quit) }
+            try macOS(next, closing: told == .slowly ? nil : closing, now: now)
+            if told == .afterARefresh {
+                appFront.left(app.pid, quits: true, now: quit)
+                try macOS(next, now: quit)
+            }
         }
 
         // MARK: macOS goes on by itself: the earlier windows stay away
@@ -137,13 +142,16 @@ extension TilerTreeTests {
             #expect(shown(held) == [4], "its app stayed in front: going to another is his")
         }
 
-        /// Cmd+Q and at once Cmd+Tab, the app still quitting; or a switch and at once Hide Others (review 2).
-        @Test(arguments: [true, false]) func theAppBeforeAPickMayGoRightAfterIt(_ quits: Bool) async throws {
+        /// Cmd+Q and at once Cmd+Tab, the app still quitting; or a switch and at once Hide Others (review 2). Told before the
+        /// refresh the switch asked for, its app slow to answer, or after it.
+        @Test(arguments: [true, false], [true, false]) func theAppBeforeAPickMayGoRightAfterIt(_ quits: Bool, _ refreshed: Bool) async throws {
             let held = try await putAway()
             try opens(3)
-            try opens(4)
-            appFront.left(b.pid, quits: quits)
-            try macOS(4, closing: 3)
+            let now = ContinuousClock.now, gone = now + (quits ? .milliseconds(650) : .milliseconds(20))
+            appFront.activated(c.pid, now: now)
+            if refreshed { try macOS(4, now: now) }
+            appFront.left(b.pid, quits: quits, now: gone)
+            try macOS(4, closing: 3, now: gone)
             #expect(shown(held) == [4])
         }
 
