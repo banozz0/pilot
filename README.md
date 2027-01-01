@@ -206,6 +206,6 @@ MIT ([LICENSE](LICENSE)). Pilot stands on other people's work: the tiler is port
   [Omarchy](Packaging/Omarchy-LICENSE.txt), [Snapzy](Packaging/Snapzy-LICENSE.txt), and the fonts in
   [Packaging/Fonts](Packaging/Fonts).
 
-Also in the app: Settings › Pilot › Acknowledgements.
+Also in the app: Settings › Pilot › Help › Acknowledgements.
 
 </details>
