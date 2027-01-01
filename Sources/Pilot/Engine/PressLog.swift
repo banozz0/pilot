@@ -12,11 +12,14 @@ final class PressLog {
     private(set) var today = TodayPresses()
     /// Nil when the file could not be read: nothing is counted or written, so it is never wiped.
     @ObservationIgnored private(set) var counts: PressCounts?
+    /// Moves when the settings process reads the counts again, which `counts` tells no view.
+    private(set) var countsRead = 0
     /// The next write of the counts, a moment after the last press rather than one per keystroke.
     @ObservationIgnored private var saving: DispatchWorkItem?
     @ObservationIgnored private let todayFile: DayFile<TodayPresses>
     @ObservationIgnored private let countsFile: PressCountStore
     @ObservationIgnored private var todayWritten: Date?
+    @ObservationIgnored private var countsWritten: Date?
     /// The name of the app in front, for a press's line.
     @ObservationIgnored var app: () -> String = { "?" }
 
@@ -81,13 +84,22 @@ final class PressLog {
         }
     }
 
-    /// The settings process's: today's presses as the main app last wrote them, read only once the file moved, as it asks
-    /// every few seconds.
+    /// The settings process's: today's presses and the counts as the main app last wrote them, each read only once its file
+    /// moved, as it asks every few seconds.
     func readTodayAgain() {
-        let written = (try? todayFile.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let counted = Self.written(countsFile.url)
+        if counted != countsWritten {
+            countsWritten = counted
+            if let read = try? countsFile.load(), read != counts { counts = read; countsRead += 1 }
+        }
+        let written = Self.written(todayFile.url)
         guard written != todayWritten else { return }
         todayWritten = written
         if let read = try? todayFile.load(or: TodayPresses()), read != today { today = read }
+    }
+
+    private static func written(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     #if DEBUG
@@ -95,5 +107,7 @@ final class PressLog {
     func seed(_ list: [(Key, String)]) { recent = list.map { Press(time: .now, key: $0.0, action: $0.1, app: "Finder") } }
     /// The renders' day of presses, in place of the one saved on this Mac.
     func seed(today presses: TodayPresses) { today = presses }
+    /// The renders' counts of all time.
+    func seed(counts all: [String: Int]) { counts = PressCounts(counts: all); countsRead += 1 }
     #endif
 }

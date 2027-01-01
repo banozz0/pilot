@@ -7,9 +7,10 @@ import SwiftUI
 /// fixed order, the rest in More, and no More once all fit; More is sized for the widest name it can take. Each tab is
 /// measured in place, off screen, so the count is the drawn names' own. The open tab is raised with a hairline and no
 /// accent, so the ring and the switches stay the one accent signal. An area opened from More names the More tab, so the
-/// bar always says where you are.
+/// bar always says where you are. While Command is held each tab shows its key in its icon's place (CommandHold).
 struct PanelTabBar: View {
     @Environment(\.style) private var style
+    @Environment(\.pageShown) private var shown
     @Bindable var model: AppWindowModel
     let more: PanelMore
     /// The area marked open: the part's own, as each kept part draws its own bar, so a switch's first frame shows the new
@@ -35,6 +36,8 @@ struct PanelTabBar: View {
             Spacer(minLength: 0)
             PanelTabStrip(tabs: split.tabs, open: open, moreTitle: split.more.contains(open) ? open.title : "More",
                           moreOn: split.more.contains(open) || more.open, moreShown: !split.more.isEmpty,
+                          // A part kept behind another reads nothing that Command changes.
+                          keysShown: shown && more.keysShown,
                           pick: { model.go(AppPlace($0.pages[0])) }, hover: { model.prefetch($0?.pages[0]) },
                           toggleMore: { more.open.toggle() })
             Spacer(minLength: 0)
@@ -131,12 +134,15 @@ private struct PanelTabMeasures: View {
 /// The tabs themselves, apart from the bar so a render can measure their width at any count.
 struct PanelTabStrip: View {
     @Environment(\.style) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tabs: [AppArea]
     let open: AppArea
     /// "More", or the name of the area opened from it.
     let moreTitle: String
     let moreOn: Bool
     var moreShown = true
+    /// Each tab's key in its icon's place.
+    var keysShown = false
     var pick: (AppArea) -> Void = { _ in }
     /// The tab the pointer rests on, nil once it leaves (AppWindowModel.prefetch).
     var hover: (AppArea?) -> Void = { _ in }
@@ -149,7 +155,7 @@ struct PanelTabStrip: View {
         // Three tabs a turn while the part is built ahead (Staged); in view all at once, as each added would move the rest.
         HStack(spacing: Self.spacing) { Staged(by: 3, inView: false) {
             ForEach(tabs, id: \.self) { area in
-                Button { pick(area) } label: { label(symbol: area.symbol, on: area == open, hint: area.keyHint) { Text(area.title) } }
+                Button { pick(area) } label: { label(symbol: area.symbol, on: area == open, key: area) { Text(area.title) } }
                     .buttonStyle(.kitPress)
                     .onHover { hover($0 ? area : nil) }
                     .help("\(area.title)  \(area.keyHint)")
@@ -175,19 +181,15 @@ struct PanelTabStrip: View {
         .accessibilityElement(children: .contain).accessibilityLabel("Tabs")
     }
 
-    /// A tab's face: its icon over its name, its Cmd key (`hint`) small just right of the icon, laid over the tab, so the
-    /// key never widens it and the bar's count stays the names' own.
-    private func label<Name: View>(symbol: String, on: Bool, hint: String? = nil, @ViewBuilder name: () -> Name) -> some View {
+    /// A tab's face: its icon over its name. While `keysShown`, `key`'s cap lies over the icon's place, so nothing moves and
+    /// the bar's count stays the names' own.
+    private func label<Name: View>(symbol: String, on: Bool, key: AppArea? = nil, @ViewBuilder name: () -> Name) -> some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.control + 1, style: .continuous)
         return VStack(spacing: 3) {
             Image(systemName: symbol).font(style.font(\.icon)).frame(height: 18)
-                .overlay(alignment: .trailing) {
-                    if let hint {
-                        // A frame of no width at the icon's right edge, the key flowing out of it to the right.
-                        Text(hint).styleText(\.key).foregroundStyle(style.color(\.text3)).fixedSize()
-                            .padding(.leading, 3).frame(width: 0, alignment: .leading).accessibilityHidden(true)
-                    }
-                }
+                .opacity(keysShown && key != nil ? 0 : 1)
+                .overlay { if keysShown, let key { PanelKeyCap(area: key, on: on).transition(.opacity) } }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: keysShown)
             name().styleText(\.caption).lineLimit(1).fixedSize()
         }
         .foregroundStyle(style.color(on ? \.text : \.text3))
@@ -199,16 +201,18 @@ struct PanelTabStrip: View {
     }
 }
 
-/// Whether More's card is open: the panel's own state, which a render can open.
+/// Whether More's card is open, and whether the tabs show their keys: the panel's own state, which a render can set.
 @Observable final class PanelMore {
     var open = false
+    /// Command is held alone (CommandHold).
+    var keysShown = false
     /// How many tabs the bar shows now (PanelTabs.count), so the card lists the rest.
     var tabs = AppArea.tabCount
     init(open: Bool = false) { self.open = open }
 }
 
-/// More's card, under the More tab over the page: each area that is not a tab with its pages and its key, the open one
-/// raised. Picking one opens its first page and closes the card; Esc or a click beside it closes it.
+/// More's card, under the More tab over the page: each area that is not a tab with its pages, and its key while Command is held,
+/// the open one raised. Picking one opens its first page and closes the card; Esc or a click beside it closes it.
 struct PanelMoreMenu: View {
     @Environment(\.style) private var style
     @Bindable var model: AppWindowModel
@@ -247,7 +251,7 @@ struct PanelMoreMenu: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
-                Text(area.keyHint).styleText(\.key).foregroundStyle(style.color(\.text3))
+                PanelKeyCap(area: area).opacity(more.keysShown ? 1 : 0)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)

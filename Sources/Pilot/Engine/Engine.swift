@@ -1015,8 +1015,8 @@ final class Engine {
     /// The main app's key engine, in the settings process (`status --part engine`); nil in the main app.
     var mainArmed: Bool?
 
-    /// The settings process's: today's presses as the main app last wrote them (it writes 2 s after a press), so Today,
-    /// Most pressed and Binds' Used today count its presses.
+    /// The settings process's: the presses as the main app last wrote them (it writes 2 s after a press), so Home and
+    /// Binds' Used today count its presses.
     func readTodayAgain() {
         guard PilotFolder.readOnly else { return }
         pressLog.readTodayAgain()
@@ -1054,6 +1054,7 @@ final class Engine {
 
     /// The renders' day of presses, in place of the one saved on this Mac.
     func seedToday(_ presses: TodayPresses) { pressLog.seed(today: presses) }
+    func seedCounts(_ counts: [String: Int]) { pressLog.seed(counts: counts) }
     #endif
 
     /// Settings changed: re-arm the tap and Pilot's key mapping.

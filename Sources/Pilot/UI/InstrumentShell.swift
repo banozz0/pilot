@@ -173,13 +173,9 @@ private struct InstrumentPageList: View {
     var body: some View {
         let area = page.area
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(area.title).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 4)
-                Text(area.keyHint).accessibilityHidden(true)
-            }
-            .styleText(\.eyebrow).foregroundStyle(style.color(\.text3)).lineLimit(1)
-            .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 10)
+            Text(area.title).accessibilityAddTraits(.isHeader)
+                .styleText(\.eyebrow).foregroundStyle(style.color(\.text3)).lineLimit(1)
+                .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) { pages(area) }
             }
