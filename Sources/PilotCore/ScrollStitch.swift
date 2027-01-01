@@ -241,6 +241,35 @@ public struct ScrollStitch: Sendable {
         return out
     }
 
+    /// A small picture of the result's `rows`, `w` x `h` pixels, for the map beside a running capture: each pixel the mean
+    /// of four spread over what it stands for. It reads the rows where they are, so it costs the same however tall the
+    /// result is (`pixels()` copies it all and swaps the backdrop). Empty for rows the result does not have.
+    public func small(_ w: Int, _ h: Int, rows: Range<Int>) -> [UInt8] {
+        guard w > 0, h > 0, !rows.isEmpty, rows.lowerBound >= 0, rows.upperBound <= height else { return [] }
+        let rowBytes = self.rowBytes, taps = 2
+        let head = header.count / rowBytes, up = head + above.count / rowBytes, mid = up + body.count / rowBytes
+        let columns = (0..<(w * taps)).map { min(width - 1, (2 * $0 + 1) * width / (2 * w * taps)) * 4 }
+        var out = [UInt8](repeating: 255, count: w * h * 4), sums = [Int](repeating: 0, count: w * 3)
+        for y in 0..<h {
+            for i in sums.indices { sums[i] = 0 }
+            for tap in 0..<taps {
+                let row = rows.lowerBound + (2 * (y * taps + tap) + 1) * rows.count / (2 * h * taps)
+                func add(_ store: [UInt8], _ at: Int) {
+                    store.withUnsafeBufferPointer { p in
+                        for i in columns.indices {
+                            let from = at * rowBytes + columns[i], to = i / taps * 3
+                            for c in 0..<3 { sums[to + c] += Int(p[from + c]) }
+                        }
+                    }
+                }
+                if row < head { add(header, row) } else if row < up { add(above, up - 1 - row) }
+                else if row < mid { add(body, row - up) } else { add(footer, row - mid) }
+            }
+            for x in 0..<w { for c in 0..<3 { out[(y * w + x) * 4 + c] = UInt8(sums[x * 3 + c] / (taps * taps)) } }
+        }
+        return out
+    }
+
     /// The most rows a new frame is faded into the result over, above its new rows (below, scrolling up). As few as hide a
     /// seam (Sven's frames: 48 and 400 alike), so the fade stays clear of the area's middle, where Pilot's scrolling
     /// holds the pointer and a row under it may light up.

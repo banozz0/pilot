@@ -739,7 +739,7 @@ final class CaptureOverlayView: NSView {
         // Dim all but the selection: an even-odd path with the hole cut out.
         let dim = NSBezierPath(rect: bounds)
         if let hole { dim.append(NSBezierPath(rect: hole)); dim.windingRule = .evenOdd }
-        NSColor.black.withAlphaComponent(0.3).setFill()
+        NSColor.black.withAlphaComponent(ScrollDim.shade).setFill()
         dim.fill()
         if let hole {
             if ringed { accent.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: hole).fill() }
