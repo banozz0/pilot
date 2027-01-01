@@ -123,6 +123,7 @@ enum StoreSync {
               !SettingsForwarder.isUnsent(DockController.settingsKey), let held = try? JSONDecoder().decode(DockSettings.self, from: data) else { return }
         dock.adopt(held)
         known[name] = suite.data(forKey: DockController.settingsKey)
+        SettingsForwarder.took(DockController.settingsKey)
         storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
     }
 
