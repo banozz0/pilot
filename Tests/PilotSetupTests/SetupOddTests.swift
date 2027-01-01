@@ -15,7 +15,7 @@ import PilotCore
         try from.save(to: url)
         to.clock += 60
         _ = try to.apply.ready(url, kinds: kinds, pilot: "1.2")
-        return try #require(to.apply.run())
+        return try #require(try to.apply.start())
     }
 
     private func back(_ mac: MadeUpMac, _ kept: String?, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
@@ -71,10 +71,19 @@ import PilotCore
         }
     }
 
+    /// A colour is a large number and no odd one.
+    @Test func aBackdropsColoursCome() throws {
+        let looks = [Backdrop.Fill.colour(0xFFFFFF), .gradient([0xFF2D55, 0xFFFFFF])].map { BackdropPreset(id: UUID(), name: "\($0)", backdrop: Backdrop(fill: $0)) }
+        anna.settings.held["capture.backdropPresets"] = try JSONEncoder().encode(looks)
+        #expect(try open(anna, bert).end == .done)
+        let held = try JSONDecoder().decode([BackdropPreset].self, from: #require(bert.settings.held["capture.backdropPresets"] as? Data))
+        #expect(looks.allSatisfy(held.contains))
+    }
+
     /// The same in a list.
     @Test func aListWithSuchANumberIsNotTaken() throws {
         for (path, old, new) in [("support/widgets.json", #""x":1,"#, #""x":1e19,"#), ("support/workspace-presets.json", #""openWidths":[]"#, #""openWidths":[9e18]"#), ("support/binds.json", #""key":"j""#, #""key":"key-5""#), ("support/rings.json", #""holdAfter":200"#, #""holdAfter":9e18"#),
-                                 ("support/ExtensionData/github/preferences.json", #""team":"anna""#, #""team":1e300"#)] {
+                                 ("support/ExtensionData/github/preferences.json", #""team":"anna""#, #""team":1e300"#), ("support/snippets.json", #""text":"mine""#, #""text":"mine","odd":2000000"#), ("support/ExtensionData/github/preferences.json", #""team":"anna""#, #""team":2000000"#)] {
             let from = anna.twin(), to = bert.twin(), held = try #require(from.text(path)), mine = to.text(path)
             try #require(held.contains(old))
             from.write(path, held.replacingOccurrences(of: old, with: new))
@@ -167,7 +176,7 @@ import PilotCore
             #expect(to.text("canvases/Odd.pilotcanvas") == nil && result.left.contains { $0.hasPrefix("Odd.pilotcanvas: ") }, "\(result.left)")
             from.write("canvases/.style.json", "{\(odd)}")
             to.clock += 60
-            #expect(try open(from, to).left.contains { $0.hasPrefix("The look of canvases: ") } && to.text("canvases/.style.json") == nil)
+            #expect(try open(from, to).end == .done && to.text("canvases/.style.json") == nil)
         }
     }
 

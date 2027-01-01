@@ -266,6 +266,11 @@ final class MadeUpMac {
     /// What differs between two states, by name.
     static func differs(_ a: [String: String], _ b: [String: String]) -> [String] { Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }.sorted() }
 
+    /// What a way back did not bring back: notes and canvases that came stay.
+    static func lost(_ before: [String: String], _ now: [String: String]) -> [String] {
+        differs(before, now).filter { before[$0] != nil || !$0.hasPrefix("notes/") && !$0.hasPrefix("canvases/") }
+    }
+
     /// A copy of this Mac to try something on.
     func twin() -> MadeUpMac {
         let twin = MadeUpMac(name, filled: false)
@@ -291,5 +296,11 @@ extension SetupApply {
     @discardableResult func ready(_ file: URL, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(file, kinds: kinds, pilot: pilot)) }
     @discardableResult func ready(back name: String, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(back: name, kinds: kinds, pilot: pilot)) }
     @discardableResult func ready(on names: [String], pilot: String) throws -> SetupWaiting { try arm(prepare(on: names, pilot: pilot)) }
+    /// A start of Pilot: the change, then the notes, once it runs.
+    func start() throws -> SetupResult? {
+        var result = run()
+        if let came = try addNotes() { result?.left += came.left }
+        return result
+    }
     private func arm(_ waiting: SetupWaiting) throws -> SetupWaiting { try WaitingSetup(in: store.setups).letGo(); return waiting }
 }

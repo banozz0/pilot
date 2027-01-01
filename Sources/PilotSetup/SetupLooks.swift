@@ -53,7 +53,7 @@ extension SetupStore {
     public func waitingOff() throws -> [SetupOff] {
         var units: Set<String> = []
         let base = setups.appending(path: "Off", directoryHint: .isDirectory)
-        for folder in ["Scripts", "Extensions", "Widgets", "WebApps"] {
+        for folder in ["Scripts", "Extensions", "Widgets"] {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: base.appending(path: folder).path(percentEncoded: false))) ?? []
             units.formUnion(names.filter { !$0.hasPrefix(".") }.compactMap { name in
                 // A folder among the scripts keeps its name: only its files have the ending.
@@ -63,10 +63,6 @@ extension SetupStore {
         let links = (try? Data(contentsOf: url(.support, "quicklinks.json"))).flatMap { try? SetupJSON.read($0) }?.items ?? []
         func title(_ unit: String) -> String {
             let name = String(unit.split(separator: "/")[1])
-            if unit.hasPrefix(SetupContents.WebApp.folder) {
-                let app = (try? Data(contentsOf: base.appending(path: "\(unit)/app.json"))).flatMap { try? JSONDecoder().decode(SetupContents.WebApp.self, from: $0) }
-                return "Add-ons of \(app?.name ?? "a web app")"
-            }
             let file = unit + (unit.hasPrefix("Widgets/") ? "/widget.json" : "/extension.json")
             return [false, true].lazy.compactMap { runs in try? Data(contentsOf: self.url(.support, Self.waiting(file, runs: runs))) }.first.flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
         }

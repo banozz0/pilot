@@ -41,6 +41,8 @@ struct Answer: Codable {
     var after: SetupAfter?
     var left: [String]?
     var removed: [String]?
+    /// The notes, canvases and pictures that came since the copy that is or was put back, by path: they stay.
+    var stayed: [String]?
     var kept: [KeptListing]?
     var off: [SetupOff]?
 }
@@ -66,7 +68,7 @@ func lock(_ setups: URL) throws {
 
 /// What changes this Mac's setup, or reads a file to change it with.
 func change(_ request: Request, _ store: SetupStore) throws -> Answer {
-    if ["open", "back", "on", "run", "forget", "settle"].contains(request.verb) { try lock(store.setups) }
+    if ["open", "back", "on", "run", "notes", "forget", "settle"].contains(request.verb) { try lock(store.setups) }
     let apply = SetupApply(store, hasApp: hasApp), kinds = request.kinds ?? Set(SetupKind.allCases)
     var answer = Answer()
     switch request.verb {
@@ -74,17 +76,21 @@ func change(_ request: Request, _ store: SetupStore) throws -> Answer {
         let (setup, plan) = try request.back.map { try apply.preview(back: $0, kinds: kinds) } ?? apply.preview(URL(filePath: need(request.file)), kinds: kinds)
         (answer.mac, answer.saved, answer.after, answer.left) = (setup.contents.kept?.before ?? setup.contents.mac, setup.contents.saved, plan.after, plan.left)
         answer.leftThere = setup.contents.left
+        if request.back != nil { answer.stayed = store.stayed(since: setup.contents.saved) }
         answer.counts = Dictionary(uniqueKeysWithValues: plan.counts.map { ($0.key.rawValue, $0.value) })
         answer.removed = plan.changes.filter { $0.after == nil }.compactMap { change in if case .file(let root, let path) = change.place { "\(root.rawValue)/\(path)" } else { nil } }
     case "open": _ = try apply.prepare(URL(filePath: need(request.file)), kinds: kinds, pilot: request.pilot)
     case "back": _ = try apply.prepare(back: need(request.back), kinds: kinds, pilot: request.pilot)
     case "on": _ = try apply.prepare(on: request.on ?? [], pilot: request.pilot)
     case "run": answer.result = apply.run()
+    case "notes": try apply.addNotes()
     case "forget": try apply.forget()
     case "settle": try store.settle()
     case "list":
         answer.kept = store.keptCopies()
         answer.result = apply.result()
+        if let kept = answer.result?.kept, let came = store.came(after: kept) { answer.result?.left += came.left }
+        answer.stayed = answer.result?.since.map(store.stayed)
         answer.off = try store.waitingOff()
     default: throw SetupError("pilot-setup knows no \(request.verb)")
     }

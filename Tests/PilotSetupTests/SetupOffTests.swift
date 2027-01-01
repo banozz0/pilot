@@ -21,7 +21,7 @@ import PilotCore
     private func open(_ mac: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
         mac.clock += 60
         _ = try mac.apply.ready(file, kinds: kinds, pilot: "1.2")
-        return try #require(mac.apply.run())
+        return try #require(try mac.apply.start())
     }
 
     private func back(_ mac: MadeUpMac, _ kept: String?, _ kinds: Set<SetupKind>) throws -> SetupResult {
@@ -38,7 +38,7 @@ import PilotCore
             #expect(try half.end == .done && mac.live().subtracting(before) == [], "back with \(kinds.map(\.rawValue).sorted())")
             // The rest goes back too, and then it is as it was.
             #expect(try back(mac, first.kept, Self.all).end == .done)
-            #expect(MadeUpMac.differs(bert.state(), mac.state()) == [], "back with \(kinds.map(\.rawValue).sorted())")
+            #expect(MadeUpMac.lost(bert.state(), mac.state()) == [], "back with \(kinds.map(\.rawValue).sorted())")
         }
     }
 
@@ -111,12 +111,6 @@ import PilotCore
         #expect(try bert.store.waitingOff().filter { $0.replaces == true }.map(\.name) == ["Scripts/anna.sh"])
     }
 
-    /// A page's own style can read what is typed in it: it waits with the rest of a web app's code.
-    @Test func aWebAppsStyleWaitsToo() throws {
-        let app = SetupContents.WebApp(name: "Mail", url: "https://mail.example.com", settings: .object(["css": .string("input[value^=a]{}"), "js": .string("")]))
-        #expect(app.withoutCode.settings?.fields["css"] == nil && app.withoutCode.settings?.fields["js"] == .string(""))
-    }
-
     /// A canvas renamed here keeps its id: the one that comes back in under the old name gets another.
     @Test func aRenamedCanvasIsNotDoubled() throws {
         func ids() throws -> [String] {
@@ -158,7 +152,7 @@ import PilotCore
             if !isCode, FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { #expect(!FileManager.default.isExecutableFile(atPath: url.path(percentEncoded: false)), "\(name)") }
         }
         #expect(bert.text("notes/attachments/fine.png") == "picture")
-        #expect(result.left.contains("6 files: not a kind that belongs where they were"), "\(result.left)")
+        #expect(result.left.filter { $0 == "3 files: not a kind that belongs where they were" }.count == 2, "\(result.left)")
     }
 
     /// A file that waits is none macOS opens or runs, whatever points at it.

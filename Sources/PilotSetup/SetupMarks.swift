@@ -154,8 +154,8 @@ public struct SetupMarks: Codable, Sendable {
         switch place {
         case .setting(let key): fits(json, inside: key, most: 1_000_000)
         case .file(.canvases, _): fits(json, inside: "", most: 1e10)
-        case .file(_, let path): fits(json, inside: path, most: 1e15)
-        case .field: fits(json, inside: "", most: 1e15)
+        case .file(_, let path): fits(json, inside: path, most: 1_000_000)
+        case .field: fits(json, inside: "", most: 1_000_000)
         }
     }
 

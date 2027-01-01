@@ -10,16 +10,20 @@ public struct WaitingSetup: Sendable {
     public let go: URL
     /// The steps of a change that has begun: it is finished or undone, never dropped.
     public let ledger: URL
+    /// The other Mac's file once the change is made: its notes and canvases come when Pilot runs again.
+    public let notes: URL
 
     public init(in setups: URL) {
         (file, go) = (setups.appending(path: "waiting.json"), setups.appending(path: "go"))
         (incoming, ledger) = (setups.appending(path: "Incoming.pilotsetup"), setups.appending(path: "Now/ledger.json"))
+        notes = setups.appending(path: "Notes.pilotsetup")
     }
 
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
     public var isBegun: Bool { exists(ledger) }
     public var isLetGo: Bool { exists(file) && exists(go) }
     public var isThere: Bool { exists(file) || isBegun }
+    public var hasNotes: Bool { exists(notes) }
 
     /// Pilot closes for it now: the last thing before it does.
     public func letGo() throws {

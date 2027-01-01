@@ -135,7 +135,7 @@ import Testing
         try FileManager.default.moveItem(at: notes, to: away)
         #expect(try bert.store.outgoing(SetupFacts(pilot: "1.2")).left.contains { $0.why == SetupLeft.missing.rawValue })
         _ = try bert.apply.ready(file, kinds: [.notes], pilot: "1.2")
-        let result = try #require(bert.apply.run())
+        let result = try #require(try bert.apply.start())
         #expect(result.end == .done && !FileManager.default.fileExists(atPath: notes.path(percentEncoded: false)))
         try FileManager.default.moveItem(at: away, to: notes)
         let before = bert.state().filter { $0.key.hasPrefix("notes/") }

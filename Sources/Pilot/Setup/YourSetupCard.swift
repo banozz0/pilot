@@ -128,7 +128,7 @@ struct SaveSetupSheet: View {
     /// A file's own count of what stayed on the Mac it is from: it holds no names.
     static func reasons(_ left: [JSONValue]) -> String {
         var counts: [String: Int] = [:]
-        for one in left { counts[one.fields["why"]?.string ?? "", default: 0] += Int(one.fields["count"]?.number ?? 0) }
+        for one in left { counts[one.fields["why"]?.string ?? "", default: 0] += SetupWords.count(one.fields["count"]) }
         return stays.compactMap { why, title in counts[why].map { "\(title): \($0)" } }.joined(separator: ", ")
     }
 

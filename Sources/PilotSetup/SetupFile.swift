@@ -42,25 +42,11 @@ public struct SetupContents: Codable, Sendable {
         public init(name: String, url: String, externalBrowser: String? = nil, account: String? = nil, sameSiteHosts: [String]? = nil, settings: JSONValue? = nil) {
             self.name = name; self.url = url; self.externalBrowser = externalBrowser; self.account = account; self.sameSiteHosts = sameSiteHosts; self.settings = settings
         }
-
-        /// Where one's code waits, in Setups/Off.
-        static let folder = "WebApps/"
-        /// Without its own JavaScript and CSS, which can read what is typed, its extensions and the other sites it takes for its own.
-        var withoutCode: Self {
-            var app = self
-            if sameSiteHosts?.isEmpty == false { app.sameSiteHosts = nil }
-            if case .object(var fields)? = settings {
-                for code in ["js", "css"] where fields[code] != .string("") { fields[code] = nil }
-                if fields["extensions"] != .array([]) { fields["extensions"] = nil }
-                app.settings = .object(fields)
-            }
-            return app
-        }
     }
 
     public struct Kept: Codable, Equatable, Sendable {
-        /// The places this copy speaks for, and the folders they were in.
-        public var covers: [String], roots: [String: String]
+        /// The places this copy speaks for.
+        public var covers: [String]
         /// What it was made before: "Mac mini's setup".
         public var before: String
         /// What was there and is not in this copy, by place: a way back leaves it alone.
@@ -110,6 +96,32 @@ public struct SetupContents: Codable, Sendable {
     public var kept: Kept?
 
     public init(pilot: String, mac: String, saved: Date, list: Int) { self.pilot = pilot; self.mac = mac; self.saved = saved; self.list = list }
+
+    /// Pilot shows these and counts with them, and anybody may have written them: each text is one short line, each number small.
+    fileprivate mutating func clean() {
+        func line(_ text: inout String?) { text = text.map { SetupPlace.line($0) } }
+        func list(_ all: inout [Listed]) { all = all.prefix(1_000).map(one) }
+        func one(_ listed: Listed) -> Listed {
+            var listed = listed
+            listed.id = SetupPlace.line(listed.id)
+            line(&listed.title); line(&listed.version); line(&listed.digest)
+            return listed
+        }
+        (pilot, mac, self.list) = (SetupPlace.line(pilot), SetupPlace.line(mac), min(max(self.list, 0), 1_000_000))
+        line(&macOS); line(&macID)
+        // Not before Pilot was, nor in a year no calendar has.
+        saved = min(max(saved, Date(timeIntervalSinceReferenceDate: 0)), Date(timeIntervalSinceReferenceDate: 6e9))
+        list(&themes); list(&extensions); list(&widgets); list(&apps)
+        theme = theme.map(one)
+        passwords = passwords.prefix(1_000).map { SetupPlace.line($0) }
+        left = left.prefix(1_000).map { .init(why: SetupPlace.line($0.why), item: $0.item.map { SetupPlace.line($0) }, count: min(max($0.count, 0), 1_000_000)) }
+        webApps = webApps.prefix(1_000).filter { $0.url.utf8.count <= 2_000 && SetupPlace.line($0.url, 2_000) == $0.url }.map { app in
+            var app = app
+            app.name = SetupPlace.line(app.name)
+            line(&app.account)
+            return app
+        }
+    }
 }
 
 /// A setup read from a file or about to be written: its contents, and each place's value.
@@ -124,6 +136,17 @@ public struct Setup: Sendable {
     public var left: [SetupLeftOut] = []
 
     public init(contents: SetupContents) { self.contents = contents }
+
+    /// What a place holds on a Mac whose home folder is `home`.
+    func value(_ place: SetupPlace, _ value: SetupValue, home: String) -> SetupValue {
+        guard homes.contains(place), let mark = contents.home, let data = try? value.data() else { return value }
+        let home = SetupHome(home: home, mark: mark)
+        if case .setting = place {
+            guard let held = try? value.setting() else { return value }
+            return (try? SetupValue.setting(SetupHome.map(held, home.lengthen))) ?? value
+        }
+        return SetupHome.json(data, home.lengthen).map { value.with($0) } ?? value
+    }
 }
 
 public enum SetupFile {
@@ -196,9 +219,10 @@ public enum SetupFile {
         if let home = contents.home, !SetupHome.isMark(home) { throw SetupError("The setup is damaged: its home folder does not read.") }
         let items = contents.items
         contents.items = []
+        contents.clean()
         var setup = Setup(contents: contents), seen: Set<String> = [], checked: Set<String> = []
         for item in items {
-            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged: \(item.place) \(why).") }
+            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged: \(SetupPlace.line(item.place)) \(why).") }
             guard item.hash.count == 64, item.hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw damaged("has no right name") }
             let data: Data
             if let held = item.value {
@@ -212,7 +236,7 @@ public enum SetupFile {
             guard let place = SetupPlace(item.place) else {
                 // A place that tries to leave its folder is an attack, never a newer Pilot's item.
                 if item.place.contains("..") || item.place.contains("//") || item.place.contains(":/") { throw SetupError("The setup is not safe to open: it names a place outside Pilot.") }
-                setup.newer.append(item.place)
+                setup.newer.append(SetupPlace.line(item.place))
                 continue
             }
             guard (item.form ?? 1) <= SetupContents.itemForm else { setup.newer.append(item.place); continue }
@@ -227,12 +251,14 @@ public enum SetupFile {
                 guard let held = try? SetupValue.setting(value.setting()) else { throw damaged("does not read") }
                 value.identity = held.identity
             }
-            value.created = item.created
-            value.modified = item.modified
+            let sane = { (date: Date?) in date.flatMap { (0...6e9).contains($0.timeIntervalSince1970) ? $0 : nil } }
+            (value.created, value.modified) = (sane(item.created), sane(item.modified))
             if item.homes == true { setup.homes.insert(place) }
             if item.inside == true { setup.inside.insert(place) }
             setup.values[place] = value
         }
+        let files = Set(setup.values.keys.compactMap(\.path).map { SetupPlace.file($0.root, $0.path).folded })
+        if let place = setup.values.keys.first(where: { $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged: a folder of \(SetupPlace.line(place.description)) is a file in it too.") }
         return setup
     }
 }

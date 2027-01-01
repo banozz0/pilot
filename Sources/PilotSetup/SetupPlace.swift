@@ -40,13 +40,27 @@ public enum SetupPlace: Hashable, Sendable, Comparable, CustomStringConvertible 
         } else { return nil }
     }
 
+    /// The folders it is in, by the spelling the disk tells names apart by.
+    var above: [String] {
+        guard let (root, path) = path else { return [] }
+        return path.indices.filter { path[$0] == "/" }.map { SetupPlace.file(root, String(path[..<$0])).folded }
+    }
+
     /// Relative, with no empty, `.` or `..` part and no odd character: it cannot leave its root.
     static func isPlain(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         return !path.isEmpty && path.utf8.count < 1_000 && parts.count < 40
             && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }
-            && !path.unicodeScalars.contains { $0.value < 32 || $0.value == 127 || $0 == ":" }
+            && !path.unicodeScalars.contains { isOdd($0) || $0 == ":" }
     }
+
+    /// One that starts a new line, or turns the text after it around so that a name reads as another.
+    private static func isOdd(_ letter: Unicode.Scalar) -> Bool {
+        letter.value < 32 || (127..<160).contains(letter.value) || (0x2028...0x202E).contains(letter.value) || (0x2066...0x2069).contains(letter.value)
+    }
+
+    /// A text from a file as one short line to show.
+    static func line(_ text: String, _ most: Int = 200) -> String { String(String(String.UnicodeScalarView(text.unicodeScalars.prefix(most * 4).filter { !isOdd($0) })).prefix(most)) }
 
     /// The path as the Mac's disk tells files apart: "Inbox.md" and "inbox.md" are one file.
     var folded: String { Self.fold(description) }
@@ -111,6 +125,13 @@ public struct SetupValue: Sendable {
         var value = SetupValue(content: .file(url, size: size), identity: hash + (executable ? "+x" : ""), hash: hash, executable: executable)
         value.created = facts[.creationDate] as? Date
         value.modified = facts[.modificationDate] as? Date
+        return value
+    }
+
+    /// Other bytes in the same file, with its dates.
+    func with(_ data: Data) -> SetupValue {
+        var value = SetupValue.bytes(data, executable: executable)
+        (value.created, value.modified) = (created, modified)
         return value
     }
 

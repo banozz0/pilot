@@ -31,13 +31,13 @@ enum SetupChange {
         return .object(look)
     }
 
-    /// How many of each Pilot would fetch or make, and whether this Mac has web apps: read here, off the main thread, and
-    /// never as a page draws.
+    /// How many of each Pilot would fetch or make, and whether this Mac has web apps of its own: read here, off the main
+    /// thread, and never as a page draws.
     @concurrent nonisolated private static func toInstall(_ after: [String: JSONValue]) async -> JSONValue {
         let here = PilotStore.folder == nil && !isTestRun ? WebAppDirectory.list() : [], make = webAppsToMake(after, here: here)
         func count(_ n: Int) -> JSONValue { .number(Double(n)) }
-        return .object(["widgets": count(missing("widgets", after).count), "extensions": count(missing("extensions", after).count + make.filter { $0.there == nil }.count),
-                        "addOns": count(make.filter { $0.there != nil }.count), "webAppsHere": .bool(!here.isEmpty)])
+        return .object(["widgets": count(missing("widgets", after).count), "extensions": count(missing("extensions", after).count + make.count), "webApps": count(make.count),
+                        "webAppsHere": .bool(!here.isEmpty)])
     }
 
     /// A sandbox, a probe or a test run changes nothing outside its folder: no Dock, no apps, no window, no restart.
@@ -78,6 +78,7 @@ enum SetupChange {
         guard isReal, brought else { return }
         UserDefaults.pilot().removeObject(forKey: broughtKey)
         Task {
+            await notes()
             await bring((try? await list())?.fields["result"]?.fields["after"]?.fields ?? [:])
             AppWindowController.shared.open(AppPlace(.openSetup))
         }
@@ -141,12 +142,20 @@ enum SetupChange {
 
     /// Once Pilot runs again: its own switches, what comes from Pilot's list, the web apps, then the page that says it all.
     static func finish() {
-        // At Welcome the app window waits until it is through.
-        guard isReal, let made, !UserDefaults.pilot().bool(forKey: OnboardingWindow.unfinishedKey) else { return }
+        // At Welcome all of it waits until that is through.
+        guard !isTestRun, !LaunchProbe.isOn, made != nil || waiting.hasNotes, !UserDefaults.pilot().bool(forKey: OnboardingWindow.unfinishedKey) else { return }
         Task {
+            await notes()
+            guard isReal, let made else { return }
             if made.fields["end"]?.string == "done" { await bring(made.fields["after"]?.fields ?? [:]) }
             AppWindowController.shared.open(AppPlace(.openSetup))
         }
+    }
+
+    /// The other Mac's notes and canvases, added once the change is through: on a slow drive they may take as long as they do.
+    private static func notes() async {
+        guard waiting.hasNotes else { return }
+        do { _ = try await YourSetup.ask("notes") } catch { ylog.error("setup: the notes did not come: \(error.message, privacy: .private)") }
     }
 
     /// What the setup names and this Mac still lacks; what fails stays listed in Open a setup, where it is tried again.
@@ -160,10 +169,8 @@ enum SetupChange {
             for id in missing(list, after) { _ = await ControlSocket.own(verb, ["get", id]) }
         }
         // Every app's own file is read for it: not on the main thread, which runs the key tap.
-        for (spec, there) in await Task.detached(operation: { webAppsToMake(after) }).value {
-            do {
-                if let there { _ = try await WebAppEdit.save(there, as: spec) } else { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } }
-            } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
+        for spec in await Task.detached(operation: { webAppsToMake(after) }).value {
+            do { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
         }
         _ = try? await YourSetup.ask("settle")
     }
@@ -174,27 +181,17 @@ enum SetupChange {
         return (after[list]?.items ?? []).compactMap { $0.fields["id"]?.string }.filter { Extension.isName($0) && !exists(folder.appending(path: $0)) }
     }
 
-    /// The web apps this Mac lacks, and those here that lack the code just turned on. What one here has of its own stays. A
-    /// name that is another app's in Applications is left alone.
+    /// The web apps this Mac lacks, each as a new one. A name that is another app's in Applications is left alone.
     nonisolated static func webAppsToMake(_ after: [String: JSONValue], here: [InstalledWebApp] = WebAppDirectory.list(), taken: (String) -> Bool = {
         exists(WebAppStamper.applicationsFolder.appending(path: $0))
-    }) -> [(spec: WebAppSpec, there: InstalledWebApp?)] {
+    }) -> [WebAppSpec] {
         // Two with one file name: the second would take the first one's place.
         var names: Set<String> = []
         return (after["webApps"]?.items ?? []).compactMap { app in
             guard let name = app.fields["name"]?.string, let url = app.fields["url"]?.string, var spec = try? WebAppSpec(name: name, url: url) else { return nil }
-            spec.externalBrowser = app.fields["externalBrowser"]?.string
             spec.account = app.fields["account"]?.string
-            spec.sameSiteHosts = app.fields["sameSiteHosts"]?.items.compactMap(\.string) ?? []
-            if let settings = app.fields["settings"], let data = try? JSONEncoder().encode(settings), let read = try? JSONDecoder().decode(WebAppSettings.self, from: data),
-               WebAppEdit.check(read) == nil { spec.settings = read }
-            guard let there = here.first(where: { $0.bundleID == spec.bundleID }) else { return !taken(spec.appFileName) && names.insert(spec.appFileName.lowercased()).inserted ? (spec, nil) : nil }
-            var full = there.spec
-            if full.sameSiteHosts.isEmpty { full.sameSiteHosts = spec.sameSiteHosts }
-            if full.settings.js.isEmpty { full.settings.js = spec.settings.js }
-            if full.settings.css.isEmpty { full.settings.css = spec.settings.css }
-            if full.settings.extensions.isEmpty { full.settings.extensions = spec.settings.extensions }
-            return full == there.spec ? nil : (full, there)
+            guard !here.contains(where: { $0.bundleID == spec.bundleID }), !taken(spec.appFileName), names.insert(spec.appFileName.lowercased()).inserted else { return nil }
+            return spec
         }
     }
 
@@ -212,7 +209,11 @@ enum SetupChange {
     /// process the main app does it, asked once the window has sent what changed.
     static func close() {
         if SettingsRole.isOn { return SettingsRole.quit(["close-for-setup"]) }
-        do { try waiting.letGo() } catch {
+        do {
+            // The window sent what changed first, and something may have begun meanwhile.
+            if let busy = busy() { throw ControlError(.taken, "Closing Pilot would end \(busy). Nothing was changed.") }
+            try waiting.letGo()
+        } catch {
             unsaid = true
             made = .object(["end": .string("unchanged"), "why": .string(error.localizedDescription)])
             return AppWindowController.shared.open(AppPlace(.openSetup))

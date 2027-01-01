@@ -53,6 +53,8 @@ struct SetupImport {
     private var next: [SetupPlace: SetupValue] = [:]
     /// What goes: the rest of a theme, or of something that waits, whose other version comes.
     private var gone: Set<SetupPlace> = []
+    /// The folders that what comes is in.
+    private var folders: Set<String> = []
     private var gate: Set<String> = []
     /// This Mac's commands that are on, and the quicklinks that are on or only open a web page: none of them arrives off.
     private var on: Set<String> = [], links: Set<UUID> = []
@@ -73,9 +75,15 @@ struct SetupImport {
         if case .file(.support, let path) = place { path.hasPrefix("ThemeSystem/packs/") || path.hasPrefix("Your folder designs/") } else { false }
     }
 
-    static func make(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) throws -> SetupPlan {
+    static func make(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, notes: Bool = false, hasApp: @escaping (String) -> Bool) throws -> SetupPlan {
         var work = SetupImport(store: store, here: here, file: file, kinds: kinds, hasApp: hasApp)
         try work.run()
+        // For the preview: they are no part of the change, and come once Pilot runs again.
+        if notes {
+            let coming = try SetupNotes(file, store: store)
+            if coming.counts.total > 0 { work.plan.counts[.notes] = coming.counts }
+            work.plan.left += coming.left
+        }
         return work.plan
     }
 
@@ -84,18 +92,16 @@ struct SetupImport {
         for (place, value) in file.values.sorted(by: { $0.key < $1.key }) {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may be written, and where.
             guard let kind = kind(of: place) else { plan.left.append("\(SetupFile.name(place)): needs a newer Pilot"); continue }
-            guard kinds.contains(kind) || Self.always(place) else { continue }
-            var value = homes(place, value)
+            guard kinds.contains(kind) || Self.always(place), place.path.map({ $0.root == .support }) ?? true else { continue }
+            var value = file.value(place, value, home: store.home)
             if let (root, path) = place.path {
-                if here.missing.contains(root) { continue }
                 guard store.marks.belongs("\(root.rawValue)/\(path)") else { strange += 1; continue }
                 // What may run waits in Setups/Off; nothing else that comes may.
                 if root != .support || !path.hasPrefix("Scripts/") && SetupStore.code(path) == nil { value = value.plain }
             }
             taken.append((place, value, kind))
         }
-        if strange > 0 { plan.left.append("\(strange) \(strange == 1 ? "file: not a kind that belongs where it was" : "files: not a kind that belongs where they were")") }
-        plan.left += here.missing.sorted { $0.rawValue < $1.rawValue }.map { "Your \($0.rawValue) folder is not there, so nothing was put in it" }
+        if strange > 0 { plan.left.append(Self.strange(strange)) }
         plan.left += file.newer.map { "\($0): needs a newer Pilot" }
         on = commandsHere()
         if let item = taken.first(where: { $0.place == Self.quicklinksFile }) { take(SetupMerge.lists["quicklinks.json"]!, "quicklinks.json", item.value, item.kind) }
@@ -103,21 +109,21 @@ struct SetupImport {
         for item in taken { if case .setting(let key) = item.place { try setting(key, item.value, item.kind) } }
         try fields(taken)
         for item in taken {
-            guard case .file(let root, let path) = item.place else { continue }
-            guard root == .support else { continue }
+            guard case .file(_, let path) = item.place else { continue }
             if item.place == Self.quicklinksFile { continue }
             else if let list = SetupMerge.lists[path] { take(list, path, item.value, item.kind) }
             else if path.hasPrefix("Scripts/") || SetupStore.code(path) != nil { continue }
             else if path.hasPrefix("ThemeSystem/packs/") { continue }
-            else if path.hasPrefix("GIFs/") { addBeside(item.place, item.value, item.kind) }
+            else if path.hasPrefix("GIFs/") { beside(path, item.value, item.kind) }
             else if at(item.place) == nil { set(item.place, item.value, item.kind) }
         }
         try code(taken)
         packs(taken)
-        try notes(taken)
         hold(taken)
         finish()
     }
+
+    static func strange(_ count: Int) -> String { "\(count) \(count == 1 ? "file: not a kind that belongs where it was" : "files: not a kind that belongs where they were")" }
 
     private func kind(of place: SetupPlace) -> SetupKind? {
         let mark = switch place {
@@ -132,16 +138,6 @@ struct SetupImport {
         }
     }
 
-    private func homes(_ place: SetupPlace, _ value: SetupValue) -> SetupValue {
-        guard file.homes.contains(place), let mark = file.contents.home, let data = try? value.data() else { return value }
-        let home = SetupHome(home: store.home, mark: mark)
-        if case .setting = place {
-            guard let held = try? value.setting() else { return value }
-            return (try? SetupValue.setting(SetupHome.map(held, home.lengthen))) ?? value
-        }
-        return SetupHome.json(data, home.lengthen).map { .bytes($0) } ?? value
-    }
-
     // MARK: Writing into the plan
 
     /// What a place will hold: what the plan gives it, else what is here now, whatever its case.
@@ -154,13 +150,24 @@ struct SetupImport {
         let spelled = places[place.folded] ?? place, old = here[spelled]
         guard old?.identity != value.identity else { return }
         guard !here.isUnread(spelled) else { plan.left.append("\(SetupFile.name(spelled)): this Mac's own could not be read, so it stays"); return }
-        if let (root, path) = spelled.path {
-            do { try store.reachable(root, path) } catch { plan.left.append("\(path): \(error.localizedDescription)"); return }
-        }
+        do { try room(for: [spelled]) } catch { plan.left.append("\(SetupFile.name(spelled)): \(error.localizedDescription)"); return }
         next[spelled] = value
+        folders.formUnion(spelled.above)
         places[spelled.folded] = spelled
         guard counted, let kind else { return }
         if old == nil { plan.counts[kind, default: .init()].added += 1 } else { plan.counts[kind, default: .init()].replaced += 1 }
+    }
+
+    /// Whether all of `files` can come, and leave again: on a plain way in, with names that also fit where they wait and where
+    /// they go when they leave, and none of them a folder of another.
+    private func room(for files: [SetupPlace]) throws {
+        let names = Set(files.map(\.folded)), above = files.reduce(into: folders) { $0.formUnion($1.above) }
+        for file in files {
+            guard let (root, path) = file.path else { continue }
+            guard store.fits(path) else { throw SetupError("the name of a file in it is too long") }
+            guard !above.contains(file.folded), !file.above.contains(where: { names.contains($0) || places[$0].map { next[$0] != nil } == true }) else { throw SetupError("one name in it is a file and a folder") }
+            try store.reachable(root, path)
+        }
     }
 
     private mutating func finish() {
@@ -168,14 +175,17 @@ struct SetupImport {
         if !gate.isEmpty {
             if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
-        if kinds.contains(.extensions) { webApps() }
-        plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
+                plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
         // As `waitingOff` lists them afterwards: a script's or an extension's own actions go with it.
         let units = Set(plan.after.off), links = Self.quicklinks(at(Self.quicklinksFile))
         plan.after.off = units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }
             .map { id in Quicklink.parse(id).flatMap { links[$0.id]?.name } ?? id }
         let contents = file.contents
         if kinds.contains(.extensions) { plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) } }
+        // By name, address and account alone: what one has of its own runs in its page, and is made again by hand.
+        if kinds.contains(.extensions) {
+            plan.after.webApps = contents.webApps.filter { ["http", "https"].contains(URL(string: $0.url)?.scheme?.lowercased() ?? "") }.map { .init(name: $0.name, url: $0.url, account: $0.account) }
+        }
         if kinds.contains(.widgets) { plan.after.widgets = contents.widgets.filter { valid($0.id) && !holds("Widgets/\($0.id)/widget.json") && store.marks.pilots.widgets.contains($0.id) } }
         if kinds.contains(.theme) { plan.after.theme = contents.theme }
         plan.after.passwords = contents.passwords
@@ -183,23 +193,13 @@ struct SetupImport {
         plan.counts = plan.counts.filter { $0.value.total > 0 }
     }
 
-    /// A web app comes whole but for what runs in its page or takes other sites for its own: that waits until it is turned on.
-    private mutating func webApps() {
-        for app in file.contents.webApps where ["http", "https"].contains(URL(string: app.url)?.scheme?.lowercased() ?? "") {
-            let plain = app.withoutCode
-            plan.after.webApps.append(plain)
-            guard plain != app, let data = try? SetupJSON.line(app) else { continue }
-            let unit = SetupContents.WebApp.folder + SetupValue.sha(Data("\(app.url) \(app.account ?? "")".utf8)).prefix(16)
-            set(.file(.support, "\(SetupStore.offFolder)\(unit)/app.json"), .bytes(data), nil)
-            plan.after.off.append(unit)
-        }
-    }
-
     /// Two versions of one folder are never mixed: what is in it here and does not come goes. False when not all of it is known.
     private mutating func clear(_ folder: String, for files: [SetupPlace]) -> Bool {
         let coming = Set(files.map(\.folded))
         guard here.isWhole(folder) else { plan.left.append("\(folder.dropLast()): this Mac's own could not be read, so it stays"); return false }
-        gone.formUnion(held(in: folder).filter { !coming.contains($0.key) }.values)
+        let old = held(in: folder).filter { !coming.contains($0.key) }.values
+        guard old.allSatisfy({ store.fits($0.path?.path ?? "") }) else { plan.left.append("\(folder.dropLast()): a name in this Mac's own is too long to move, so it stays"); return false }
+        gone.formUnion(old)
         return true
     }
 
@@ -319,7 +319,7 @@ struct SetupImport {
         for (unit, files) in units.sorted(by: { $0.key < $1.key }) {
             guard !files.allSatisfy({ here[.file(.support, $0.path)]?.identity == $0.value.identity }) else { continue }
             let places = files.map { SetupPlace.file(.support, SetupStore.waiting($0.path, runs: $0.value.executable)) }
-            guard places.allSatisfy({ SetupPlace.isPlain($0.path?.path ?? "") }) else { plan.left.append("\(unit): the name of a file in it is too long"); continue }
+            do { try room(for: places) } catch { plan.left.append("\(unit): \(error.localizedDescription)"); continue }
             if !unit.hasPrefix("Scripts/"), !clear(SetupStore.offFolder + unit + "/", for: places) { continue }
             // A script that waits is one file: with its mark gone or come, the other name of it goes.
             if unit.hasPrefix("Scripts/") { gone.formUnion(files.compactMap { self.places[SetupPlace.file(.support, SetupStore.waiting($0.path, runs: !$0.value.executable)).folded] }) }
@@ -340,124 +340,28 @@ struct SetupImport {
             let mine = held(in: "ThemeSystem/packs/\(id)/")
             if files.count == mine.count, files.allSatisfy({ here[$0.place]?.identity == $0.value.identity }) { continue }
             guard !store.wears(id) else { plan.left.append("The theme \(id) is in use on this Mac, so it stays as it is"); continue }
+            do { try room(for: files.map(\.place)) } catch { plan.left.append("The theme \(id): \(error.localizedDescription)"); continue }
             guard clear("ThemeSystem/packs/\(id)/", for: files.map(\.place)) else { continue }
             for file in files { set(file.place, file.value, nil) }
             if mine.isEmpty { plan.counts[.theme, default: .init()].added += 1 } else { plan.counts[.theme, default: .init()].replaced += 1 }
         }
     }
 
-    // MARK: Notes, canvases and pictures
-
-    /// Notes are never mixed: one with the same name and other words comes beside this Mac's, as "name 2.md", a picture's
-    /// links with it.
-    private mutating func notes(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) throws {
-        var renamed: [SetupRoot: [String: String]] = [.notes: [:], .canvases: [:]], names: [String: String] = [:]
-        let files = taken.compactMap { item -> (root: SetupRoot, path: String, value: SetupValue)? in
-            guard case .file(let root, let path) = item.place, root != .support else { return nil }
-            return (root, path, item.value)
-        }
-        for file in files where file.path.contains("/") {
-            guard let name = addBeside(.file(file.root, file.path), file.value, .notes) else { continue }
-            let old = (file.path as NSString).lastPathComponent
-            if name != old { renamed[file.root]?[old] = name }
-        }
-        // Read only when a canvas comes.
-        let canvases = !files.contains { $0.root == .canvases && !$0.path.contains("/") } ? [:] : here.values.reduce(into: [String: SetupPlace]()) { all, item in
-            guard case .file(.canvases, let path) = item.key, !path.contains("/"), let id = Self.canvasID(item.value) else { return }
-            all[id] = item.key
-        }
-        for file in files where !file.path.contains("/") {
-            let place = SetupPlace.file(file.root, file.path)
-            if file.path == "pins.json" { continue }
-            var value = file.value
-            // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
-            let canvas = file.root == .canvases ? (try? value.data()).flatMap { try? SetupJSON.read($0) } : nil
-            if let canvas, !store.marks.fits(canvas, at: place) {
-                plan.left.append("\(file.path == ".style.json" ? "The look of canvases" : file.path): has a number in it that Pilot does not take")
-                continue
-            }
-            if file.path == ".style.json" { set(place, value, .notes); continue }
-            let moved = renamed[file.root] ?? [:]
-            if !moved.isEmpty { value = try relinked(value, moved, canvas: file.root == .canvases) }
-            if file.root == .notes, file.path == NoteStore.scratch {
-                let blank = { (value: SetupValue?) in value.flatMap { try? $0.data() }.map { Notes.isBlankScratch(String(decoding: $0, as: UTF8.self)) } ?? true }
-                if blank(value) { continue }
-                if blank(here[place]) { set(place, value, .notes); continue }
-            }
-            // One that was renamed here is here under its new name; with other words in it, both stay, each with its own id.
-            if let id = canvas?.fields["id"]?.string, let there = canvases[id], there.folded != place.folded {
-                if here[there]?.plain.identity == value.identity { continue }
-                value = Self.copied(value)
-            }
-            if let name = addBeside(place, value, .notes), name != file.path { names[file.path] = name }
-        }
-        guard let pins = files.first(where: { $0.root == .notes && $0.path == "pins.json" }) else { return }
-        let place = SetupPlace.file(.notes, "pins.json")
-        guard let coming = try? SetupJSON.read(pins.value.data()), let mine = try? at(place).map({ try SetupJSON.read($0.data()) }) ?? .array([]), mine.isList else { return }
-        let all = Set(mine.items.compactMap(\.string) + coming.items.compactMap(\.string).map { names[$0] ?? $0 }).sorted()
-        set(place, .bytes(try SetupJSON.file(.array(all.map { .string($0) }))), .notes, counted: false)
-    }
-
-    /// Adds a file under its own name, or beside another file of that name as "name 2"; the name it has in the end. One that
-    /// is there already, under either name, is left.
-    @discardableResult
-    private mutating func addBeside(_ place: SetupPlace, _ value: SetupValue, _ kind: SetupKind) -> String? {
-        guard let (root, path) = place.path else { return nil }
-        let folder = (path as NSString).deletingLastPathComponent, name = (path as NSString).lastPathComponent
-        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        // A folder on the way that is a link, or is not one: nothing goes there, under any name.
-        if !folder.isEmpty, !store.isFolder(root, folder) { plan.left.append("\(path): its folder is not a plain one on this Mac"); return nil }
-        for n in 1...9_999 {
-            let candidate = n == 1 ? name : "\(stem) \(n)" + (ext.isEmpty ? "" : ".\(ext)")
-            let spot = SetupPlace.file(root, folder.isEmpty ? candidate : "\(folder)/\(candidate)")
-            let value = n > 1 && ext == CanvasFile.fileExtension ? Self.copied(value) : value
-            if let old = at(spot) {
-                if old.plain.identity == value.identity { return (places[spot.folded]?.path?.path as NSString?)?.lastPathComponent ?? candidate }
-                continue
-            }
+    /// Adds a file of Pilot's under its own name, or beside another of that name as "name 2". One that is there already, under
+    /// either name, is left.
+    private mutating func beside(_ path: String, _ value: SetupValue, _ kind: SetupKind) {
+        let folder = (path as NSString).deletingLastPathComponent
+        guard store.isFolder(.support, folder) else { plan.left.append("\(path): its folder is not a plain one on this Mac"); return }
+        for (n, name) in SetupNotes.names((path as NSString).lastPathComponent).enumerated() {
+            let spot = SetupPlace.file(.support, "\(folder)/\(name)")
+            if let old = at(spot) { if old.plain.identity == value.identity { return } else { continue } }
             // A folder or a link may hold the name without being an item.
-            if let (root, path) = spot.path, (try? store.reachable(root, path)) != .nothing { continue }
+            if (try? store.reachable(.support, "\(folder)/\(name)")) != .nothing { continue }
             set(spot, value, kind, counted: false)
-            if n == 1 { plan.counts[kind, default: .init()].added += 1 } else { plan.counts[kind, default: .init()].twice += 1 }
-            return candidate
+            guard next[spot] != nil else { return }
+            if n == 0 { plan.counts[kind, default: .init()].added += 1 } else { plan.counts[kind, default: .init()].twice += 1 }
+            return
         }
-        return nil
-    }
-
-    private static func canvasID(_ value: SetupValue) -> String? { (try? value.data()).flatMap { try? SetupJSON.read($0) }?.fields["id"]?.string }
-
-    /// A canvas beside the one it was needs an id of its own, the same each time the file is opened.
-    private static func copied(_ value: SetupValue) -> SetupValue {
-        guard let data = try? value.data(), case .object(var fields)? = try? SetupJSON.read(data), let id = fields["id"]?.string else { return value }
-        let hash = SetupValue.sha(Data((id + value.hash).utf8))
-        var hex = Array(hash.uppercased().prefix(32))
-        for i in [20, 16, 12, 8] { hex.insert("-", at: i) }
-        fields["id"] = .string(String(hex))
-        guard let next = try? SetupJSON.file(.object(fields)) else { return value }
-        var copy = SetupValue.bytes(next)
-        copy.created = value.created; copy.modified = value.modified
-        return copy
-    }
-
-    private func relinked(_ value: SetupValue, _ renamed: [String: String], canvas: Bool) throws -> SetupValue {
-        let data = try value.data()
-        var next: Data
-        if canvas {
-            next = SetupHome.json(data) { renamed[$0] ?? $0 } ?? data
-        } else {
-            guard var text = String(data: data, encoding: .utf8) else { return value }
-            for (old, new) in renamed.sorted(by: { $0.key < $1.key }) {
-                let encoded = { (name: String) in name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name }
-                for form in Set([old, encoded(old)]) {
-                    text = text.replacingOccurrences(of: "](\(NoteAttachments.folder)/\(form))", with: "](\(NoteAttachments.folder)/\(encoded(new)))")
-                }
-            }
-            next = Data(text.utf8)
-        }
-        guard next != data else { return value }
-        var linked = SetupValue.bytes(next)
-        linked.created = value.created; linked.modified = value.modified
-        return linked
     }
 
     // MARK: Commands
@@ -567,8 +471,7 @@ enum SetupTurnOn {
             guard case .file(.support, let path) = place, path.hasPrefix(SetupStore.offFolder) else { continue }
             let inside = String(path.dropFirst(SetupStore.offFolder.count)), folder = inside.prefix { $0 != "/" }
             if folder.hasSuffix("Data") { waiting[inside] = value; continue }
-            let isApp = inside.hasPrefix(SetupContents.WebApp.folder)
-            guard let (path, runs) = isApp ? (inside, false) : SetupStore.woken(inside) else { continue }
+            guard let (path, runs) = SetupStore.woken(inside) else { continue }
             let parts = path.split(separator: "/")
             if parts.count > 1 { units["\(parts[0])/\(parts[1])", default: []].append(Waiting(from: place, path: path, value: runs ? value.marked(runs: true) : value)) }
         }
@@ -577,9 +480,7 @@ enum SetupTurnOn {
         var stuck: Set<String> = []
         for (unit, files) in wanted.sorted(by: { $0.key < $1.key }) {
             do {
-                let (places, webApps) = try turnedOn(unit, files, waiting, store, here, spelled)
-                next.merge(places) { $1 }
-                plan.after.webApps += webApps
+                next.merge(try turnedOn(unit, files, waiting, store, here, spelled)) { $1 }
             } catch {
                 stuck.insert(unit)
                 plan.left.append("\(unit): \(error.localizedDescription), so it stays off")
@@ -608,17 +509,18 @@ enum SetupTurnOn {
     /// What turning `unit` on writes and clears. It throws when this Mac's own is not plain or was not read: two versions of
     /// one extension are never mixed, and nothing is written through a link.
     private static func turnedOn(_ unit: String, _ files: [Waiting], _ waiting: [String: SetupValue], _ store: SetupStore, _ here: SetupStore.Snapshot,
-                                 _ spelled: [String: SetupPlace]) throws -> ([SetupPlace: SetupValue?], [SetupContents.WebApp]) {
+                                 _ spelled: [String: SetupPlace]) throws -> [SetupPlace: SetupValue?] {
         var next: [SetupPlace: SetupValue?] = [:]
         for file in files { next[file.from] = .some(nil) }
-        // Pilot makes web apps itself, once it runs again.
-        if unit.hasPrefix(SetupContents.WebApp.folder) { return (next, try files.map { try JSONDecoder().decode(SetupContents.WebApp.self, from: $0.value.data()) }) }
         let isScript = unit.hasPrefix("Scripts/")
         guard !here.isUnread(.file(.support, unit)), isScript || here.isWhole(unit + "/") else { throw SetupError("this Mac's own could not be read") }
         // The whole of it in place of what is here.
         if !isScript {
             let folder = SetupPlace.file(.support, unit + "/").folded
-            for (folded, place) in spelled where folded.hasPrefix(folder) { next[place] = .some(nil) }
+            for (folded, place) in spelled where folded.hasPrefix(folder) {
+                guard store.fits(place.path?.path ?? "") else { throw SetupError("a name in this Mac's own is too long to move") }
+                next[place] = .some(nil)
+            }
         }
         for file in files {
             try store.reachable(.support, file.path)
@@ -626,7 +528,7 @@ enum SetupTurnOn {
             guard !here.isUnread(there) else { throw SetupError("this Mac's own could not be read") }
             next[there] = file.value
         }
-        if isScript { return (next, []) }
+        if isScript { return next }
         let id = String(unit.split(separator: "/")[1]), data = unit.hasPrefix("Extensions/") ? "ExtensionData/\(id)/preferences.json" : "WidgetData/\(id)/settings.json"
         if waiting[data] != nil { try store.reachable(.support, data) }
         // Settings left here by one that was removed are this Mac's own: what waits is added once it runs (settle).
@@ -637,7 +539,7 @@ enum SetupTurnOn {
             }
             next[.file(.support, SetupStore.offFolder + data)] = .some(nil)
         }
-        return (next, [])
+        return next
     }
 }
 
@@ -645,23 +547,13 @@ enum SetupTurnOn {
 enum SetupRestore {
     static func make(store: SetupStore, here: SetupStore.Snapshot, kept: Setup, kinds: Set<SetupKind>) throws -> SetupPlan {
         guard let facts = kept.contents.kept else { throw SetupError("This is not a copy kept on this Mac.") }
-        var plan = SetupPlan(), moved: Set<SetupRoot> = []
-        for root in SetupRoot.allCases {
-            let then = facts.roots[root.rawValue]
-            // Out now, or when the copy was made: nothing is known of what is in it, so nothing is put there or removed.
-            if here.missing.contains(root) || then == nil {
-                plan.left.append("Your \(root.rawValue) folder is not there, or was not then, so what is in it stays")
-            } else if then != store.roots[root]?.path(percentEncoded: false) {
-                plan.left.append("The \(root.rawValue) folder is another one now, so what is in it stays")
-            } else { continue }
-            moved.insert(root)
-        }
+        var plan = SetupPlan()
         let now = here.spelled, unread = Set(facts.unread)
         var strange: Set<String> = []
         let then = Dictionary(kept.values.map { ($0.key.folded, $0) }) { a, _ in a }
         var worn: [String: Bool] = [:]
         for folded in Set(now.keys).union(then.keys).sorted() {
-            // The spelling on the disk now: a note renamed from "inbox" to "Inbox" is one file, never one to write and one to remove.
+            // The spelling on the disk now: a script renamed from "backup.sh" to "Backup.sh" is one file, never one to write and one to remove.
             guard let place = now[folded] ?? then[folded]?.key, place != .setting(SetupMarks.offKey) else { continue }
             let old = here[place], new = then[folded]?.value
             guard old?.identity != new?.identity else { continue }
@@ -671,7 +563,6 @@ enum SetupRestore {
                 if strange.insert(SetupFile.name(place)).inserted { plan.left.append("\(SetupFile.name(place)): not all of it could be read, so it stays as it is") }
                 continue
             }
-            if let root = place.path?.root, moved.contains(root) { continue }
             let kind: SetupKind?
             var isCounted = true
             switch place {
@@ -703,6 +594,7 @@ enum SetupRestore {
                     if wears { continue }
                 }
                 do { try store.reachable(root, path) } catch { plan.left.append("\(path): \(error.localizedDescription)"); continue }
+                guard new != nil || store.fits(path) else { plan.left.append("\(path): its name is too long to move, so it stays"); continue }
             }
             if let kind, !kinds.contains(kind) { continue }
             plan.changes.append(.init(place: place, before: old, after: new))
@@ -719,7 +611,6 @@ enum SetupRestore {
     /// The kind of what waits in Setups/Off: the one it has where it goes.
     private static func waits(_ path: String, _ marks: SetupMarks) -> SetupKind? {
         let name = String(path.dropFirst(SetupStore.offFolder.count)), inside = SetupStore.woken(name)?.path ?? name
-        if inside.hasPrefix(SetupContents.WebApp.folder) { return .extensions }
         if case .goes(let kind)? = marks.mark(file: "support/\(inside)") { return kind }
         return nil
     }

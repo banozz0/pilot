@@ -66,9 +66,16 @@ struct OpenSetupSheet: View {
     /// The last change, and what of it waits.
     private func last(_ result: [String: JSONValue]) -> some View {
         let after = result["after"]?.fields ?? [:], done = result["end"]?.string == "done"
-        let missing = Int((list["install"]?.fields.values ?? [:].values).compactMap(\.number).reduce(0, +))
+        let missing = ["widgets", "extensions"].map { SetupWords.count(list["install"]?.fields[$0]) }.reduce(0, +), stayed = list["stayed"]?.items.compactMap(\.string) ?? []
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
             SetupRows(rows: (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0))
+            if !stayed.isEmpty {
+                BlockRow {
+                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed), detail: SetupWords.few(stayed.map { ($0 as NSString).lastPathComponent }))
+                    Spacer()
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot)
+                }
+            }
             if missing > 0 {
                 BlockRow {
                     SetupLine(symbol: "puzzlepiece.extension", title: "\(missing) not installed yet", detail: "Extensions, widgets and web apps")
@@ -132,6 +139,20 @@ enum SetupChoice: Equatable {
     case file(URL), back(String), on([String])
 }
 
+/// Where a preview is. Its boxes, its button and Cancel all go by this one: what was pressed is what was shown.
+enum SetupPhase: Equatable {
+    /// Looking at what these parts would change, or showing it.
+    case looking, ready(Set<String>)
+    /// Pressed: this Mac's setup is being kept, in these words.
+    case keeping(String)
+    case closing
+
+    var picks: Bool { switch self { case .looking, .ready: true; default: false } }
+    func goes(with kinds: Set<String>) -> Bool { self == .ready(kinds) && !kinds.isEmpty }
+    var stops: Bool { self != .closing }
+    var words: String { if case .keeping(let words) = self { words } else { "Pilot closes for a moment and comes back." } }
+}
+
 /// What using it changes here, part by part, and what waits afterwards. Nothing is written before its button.
 struct SetupPreview: View {
     @Environment(\.ink) private var ink
@@ -140,15 +161,16 @@ struct SetupPreview: View {
     @State private var kinds: Set<String>
     @State private var look: [String: JSONValue]
     @State private var problem: String?
-    /// What it waits for, or that it closes.
-    @State private var going: String?
+    @State private var phase: SetupPhase
     @State private var press: Task<Void, Never>?
 
     /// A render passes its own look.
     init(choice: SetupChoice, kinds: Set<String>? = nil, look: [String: JSONValue] = [:], cancel: @escaping () -> Void) {
         (self.choice, self.cancel) = (choice, cancel)
-        _kinds = State(initialValue: kinds ?? Set(SaveSetupSheet.kinds.map(\.id)))
+        let kinds = kinds ?? Set(SaveSetupSheet.kinds.map(\.id)), isOn = if case .on = choice { true } else { false }
+        _kinds = State(initialValue: kinds)
         _look = State(initialValue: look)
+        _phase = State(initialValue: isOn || !look.isEmpty ? .ready(kinds) : .looking)
     }
 
     var body: some View {
@@ -160,7 +182,6 @@ struct SetupPreview: View {
             }
             if case .on(let names) = choice {
                 KitBlock(title: "They run commands on this Mac", symbol: "terminal") { SetupRows(rows: names.map { ("", $0, "") }) }
-                if names.contains(where: { $0.hasPrefix("Add-ons of ") }) { FinePrint(text: "A web app that is open closes to take in its add-ons. Open it again afterwards.") }
             } else {
                 HStack(alignment: .top, spacing: 14) { changes; waits }
             }
@@ -173,17 +194,21 @@ struct SetupPreview: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(problem ?? going ?? "Pilot closes for a moment and comes back.").foregroundStyle(problem == nil ? ink.muted : ink.red).lineLimit(2)
+                Text(problem ?? phase.words).foregroundStyle(problem == nil ? ink.muted : ink.red).lineLimit(2)
                 Spacer()
-                Button("Cancel") { press?.cancel(); cancel() }.buttonStyle(.pilot).keyboardShortcut(.cancelAction)
-                Button(button) { press = Task { await use() } }.buttonStyle(.pilotPrimary).keyboardShortcut(.defaultAction)
-                    .disabled(going != nil || (!isOn && (look.isEmpty || kinds.isEmpty)))
+                Button("Cancel") { press?.cancel(); cancel() }.buttonStyle(.pilot).keyboardShortcut(.cancelAction).disabled(!phase.stops)
+                Button(button) { use() }.buttonStyle(.pilotPrimary).keyboardShortcut(.defaultAction).disabled(!phase.goes(with: kinds))
             }
             .font(ink.ui(12)).frame(minHeight: 34)
         }
         .padding(18).frame(width: 760)
         .task(id: kinds) { await read() }
-        .onDisappear(perform: removeCopy)
+        .interactiveDismissDisabled(!phase.stops)
+        .onDisappear {
+            // Closed any other way is Cancel too.
+            if phase.stops { press?.cancel() }
+            removeCopy()
+        }
     }
 
     private func removeCopy() { if case .file(let copy) = choice { try? FileManager.default.removeItem(at: copy) } }
@@ -205,7 +230,7 @@ struct SetupPreview: View {
                 BlockRow(first: kind.id == "settings") {
                     // One child, so a long count wraps in its own column and never moves the tick box.
                     HStack(spacing: 8) {
-                        Toggle(kind.title, isOn: Binding { kinds.contains(kind.id) } set: { on in if on { kinds.insert(kind.id) } else { kinds.remove(kind.id) } }).toggleStyle(.checkbox).lineLimit(1).fixedSize()
+                        Toggle(kind.title, isOn: Binding { kinds.contains(kind.id) } set: { on in if on { kinds.insert(kind.id) } else { kinds.remove(kind.id) } }).toggleStyle(.checkbox).lineLimit(1).fixedSize().disabled(!phase.picks)
                         Spacer(minLength: 0)
                         Text(kinds.contains(kind.id) ? SetupWords.change(look, kind.id) : "Stays as it is").foregroundStyle(ink.muted).monospacedDigit().multilineTextAlignment(.trailing).padding(.vertical, 4)
                     }
@@ -219,7 +244,13 @@ struct SetupPreview: View {
         let after = look["after"]?.fields ?? [:], removed = look["removed"]?.items.compactMap(\.string) ?? [], there = look["leftThere"]?.items ?? []
         var rows = SetupWords.waits(after, left: look["left"], off: after["off"]?.items.count ?? 0)
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.few(removed.map { ($0 as NSString).lastPathComponent })), at: 0) }
-        let stayed = Int(there.compactMap { $0.fields["count"]?.number }.reduce(0, +))
+        // Said before the press: what Put it back will not undo, and what a web app comes without.
+        let notes = look["counts"]?.fields["notes"]?.fields ?? [:], new = SetupWords.count(notes["added"]) + SetupWords.count(notes["twice"]), webApps = SetupWords.count(look["install"]?.fields["webApps"])
+        if isFile, kinds.contains("notes"), new > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
+        if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", "\(webApps) web app\(webApps == 1 ? "" : "s")", "Without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
+        let back = look["stayed"]?.items.compactMap(\.string) ?? []
+        if !isFile, !back.isEmpty { rows.append(("note.text", SetupWords.stayed(back), SetupWords.few(back.map { ($0 as NSString).lastPathComponent }))) }
+        let stayed = there.map { SetupWords.count($0.fields["count"]) }.reduce(0, +)
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
         if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
         if isFile { rows.append(("lock.shield", "macOS permissions", "One by one, as Pilot needs them")) }
@@ -237,26 +268,39 @@ struct SetupPreview: View {
     }
 
     private func read() async {
-        guard !isOn, !kinds.isEmpty, going == nil else { return }
+        guard !isOn, phase.picks else { return }
+        if !kinds.isEmpty, phase == .ready(kinds) { return }
+        phase = .looking
+        guard !kinds.isEmpty else { return }
         // A few boxes in a row are one look at the whole setup.
         if !look.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
         guard !Task.isCancelled else { return }
         do {
             let new = try await YourSetup.press(words("preview", "preview-back")).fields
-            if !Task.isCancelled { look = new; problem = nil }
+            if !Task.isCancelled { look = new; problem = nil; phase = .ready(kinds) }
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
     }
 
-    private func use() async {
+    private func use() {
         problem = nil
-        do {
-            try await SetupChange.use(words("open", "back")) { going = $0 } close: {
-                removeCopy()
-                SetupChange.close()
+        // At once: a box ticked after the press would change what nobody was shown.
+        phase = .keeping("Keeping this Mac's setup…")
+        let words = words("open", "back")
+        press = Task {
+            do {
+                try await SetupChange.use(words) { phase = .keeping($0) } close: {
+                    phase = .closing
+                    removeCopy()
+                    SetupChange.close()
+                }
+                // Still here after a minute, what waited is dropped (SetupChange.prepare).
+                try await Task.sleep(for: .seconds(61))
+                phase = .ready(kinds)
+                problem = "Pilot did not close, so nothing was changed."
+            } catch {
+                phase = .ready(kinds)
+                if !(error is CancellationError) { problem = error.localizedDescription }
             }
-        } catch {
-            going = nil
-            if !(error is CancellationError) { problem = error.localizedDescription }
         }
     }
 }
@@ -277,6 +321,12 @@ enum SetupWords {
         ["going back": "Before going back", "turning on commands": "Before turning on commands"][title] ?? "Before \(title)'s setup"
     }
 
+    /// A number from a file or an answer as a count: never one that is too large for Pilot, whoever wrote it.
+    static func count(_ value: JSONValue?) -> Int { Int(min(max(value?.number.flatMap { $0.isNaN ? nil : $0 } ?? 0, 0), 1e9)) }
+
+    /// What came into the notes stays there after going back.
+    static func stayed(_ files: [String]) -> String { files.count == 1 ? "1 note, canvas or picture stays" : "\(files.count) notes, canvases and pictures stay" }
+
     static func day(_ saved: JSONValue?) -> String {
         guard let seconds = saved?.number else { return "" }
         let date = Date(timeIntervalSinceReferenceDate: seconds), time = date.formatted(date: .omitted, time: .shortened)
@@ -296,9 +346,10 @@ enum SetupWords {
 
     /// "37 new, 2 replaced"; what Pilot installs itself is "15 to install".
     static func change(_ look: [String: JSONValue], _ kind: String) -> String {
-        let counts = look["counts"]?.fields[kind]?.fields ?? [:], install = Int(look["install"]?.fields[kind]?.number ?? 0)
+        let counts = look["counts"]?.fields[kind]?.fields ?? [:], install = count(look["install"]?.fields[kind])
         var parts = [("added", "new"), ("replaced", kind == "settings" ? "changed" : "replaced"), ("removed", "removed"), ("twice", "kept twice")].compactMap { key, word in
-            counts[key]?.number.flatMap { $0 > 0 ? "\(Int($0)) \(word)" : nil }
+            let n = count(counts[key])
+            return n > 0 ? "\(n) \(word)" : nil
         }
         if install > 0 { parts.append("\(install) to install") }
         return look.isEmpty ? "" : parts.isEmpty ? "No change" : parts.joined(separator: ", ")

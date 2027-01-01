@@ -76,9 +76,8 @@ public final class SetupStore {
     public let macName: String
     /// A folder that left: to the Trash, or a test's own.
     let trash: (URL) throws -> Void
-    /// The roots that have to be there: a person picked it, or it stood when the change under way began. One that is not there
-    /// is a drive that is out, never an empty folder.
-    var awaited: Set<SetupRoot>
+    /// The roots a person picked. One that is not there is a drive that is out, never an empty folder.
+    let picked: Set<SetupRoot>
     let now: () -> Date
 
     public init(settings: any SetupSettings, support: URL, notes: URL, canvases: URL, marks: SetupMarks, home: String, macName: String,
@@ -91,7 +90,7 @@ public final class SetupStore {
         self.marks = marks
         self.home = home.hasSuffix("/") ? String(home.dropLast()) : home
         self.macName = macName
-        awaited = picked
+        self.picked = picked
         self.now = now
         self.trash = trash
     }
@@ -167,7 +166,7 @@ public final class SetupStore {
         }
     }
 
-    public func snapshot() throws -> Snapshot {
+    public func snapshot(_ roots: [SetupRoot] = SetupRoot.allCases) throws -> Snapshot {
         var snapshot = Snapshot()
         for key in settings.keys() {
             switch marks.mark(setting: key) {
@@ -176,7 +175,7 @@ public final class SetupStore {
             case nil: snapshot.leave(key, .unmarked, "setting:\(key)")
             }
         }
-        for root in SetupRoot.allCases { try walk(root, into: &snapshot) }
+        for root in roots { try walk(root, into: &snapshot) }
         // One that would not read back from a file stays here by name, and the rest is saved.
         for place in snapshot.values.keys where SetupPlace(place.description) != place {
             snapshot.values[place] = nil
@@ -203,7 +202,7 @@ public final class SetupStore {
             let path = parts.joined(separator: "/"), url = url(root, path)
             var facts = stat()
             guard lstat(url.path(percentEncoded: false), &facts) == 0 else {
-                if errno == ENOENT { return }
+                if errno == ENOENT { return try standing(root) }
                 throw SetupError("\(path) could not be read: \(String(cString: strerror(errno)))")
             }
             let name = parts[parts.count - 1], place = "\(root.rawValue)/\(path)", mark = marks.mark(file: place), leads = globs.contains { SetupMarks.leads($0, parts) }
@@ -306,12 +305,15 @@ public final class SetupStore {
     func isOut(_ root: SetupRoot) -> Bool {
         var facts = stat()
         let path = roots[root]!.path(percentEncoded: false), at = path.hasSuffix("/") ? String(path.dropLast()) : path
-        return stat(at, &facts) != 0 && (awaited.contains(root) || lstat(at, &facts) == 0)
+        return stat(at, &facts) != 0 && (picked.contains(root) || lstat(at, &facts) == 0)
     }
 
-    /// Asked after a place was found empty and before anything is made in it: a drive that went out takes its files with it.
+    /// Whether a name in Pilot's folder is short enough to be written, and to be moved aside when it leaves.
+    func fits(_ path: String) -> Bool { SetupPlace.isPlain(path) && setups.path(percentEncoded: false).utf8.count + "Now/Removed/support/".utf8.count + path.utf8.count + 40 < Int(PATH_MAX) }
+
+    /// Asked after a place was found empty and before anything is made in it: a folder that went takes its files with it.
     func standing(_ root: SetupRoot) throws {
-        if isOut(root) { throw SetupError("your \(root.rawValue) folder is not there.") }
+        if access(path(of: root), F_OK) != 0 { throw SetupError("your \(root.rawValue) folder is not there.") }
     }
 
     /// Whether a folder in a root is a plain one, or is not there yet.

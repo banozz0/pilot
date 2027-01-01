@@ -17,7 +17,7 @@ import PilotCore
 
     private func open(_ mac: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
         _ = try mac.apply.ready(file, kinds: kinds, pilot: "1.2")
-        return try #require(mac.apply.run())
+        return try #require(try mac.apply.start())
     }
 
     private func back(_ mac: MadeUpMac, to kept: String?) throws -> SetupResult {
@@ -46,7 +46,7 @@ import PilotCore
 
         let gone = try back(bert, to: result.kept)
         #expect(gone.end == .done, "\(gone.why ?? "")")
-        #expect(MadeUpMac.differs(before, bert.state()) == [])
+        #expect(MadeUpMac.lost(before, bert.state()) == [])
         #expect(gone.left == [])
 
         // Going back kept the other setup too, so that is a press away again.
@@ -74,7 +74,9 @@ import PilotCore
     /// Stops the change before each thing it writes, as a power cut does, then starts again.
     @Test(arguments: 0..<8) func aStopAtEveryStepIsFinishedAtTheNextStart(_ part: Int) throws {
         let whole = bert.twin()
-        _ = try open(whole)
+        // The notes come after it, at every stop too: SetupNotesTests.
+        _ = try whole.apply.ready(file, kinds: Self.all, pilot: "1.2")
+        _ = whole.apply.run()
         let wanted = whole.state(dates: false)
         let pressed = bert.twin()
         _ = try pressed.apply.ready(file, kinds: Self.all, pilot: "1.2")
@@ -173,12 +175,12 @@ import PilotCore
         #expect(!full.apply.isWaiting && full.apply.run() == nil)
         #expect(MadeUpMac.differs(before, full.state()) == [])
 
-        // A note that cannot be read stops it, whatever was ticked: a copy without that note would not be whole.
-        let closed = bert.twin(), note = closed.root.appending(path: "notes/Inbox.md").path(percentEncoded: false)
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: note)
+        // A list that cannot be read stops it, whatever was ticked: a copy without it would not be whole.
+        let closed = bert.twin(), list = closed.root.appending(path: "support/snippets.json").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: list)
         #expect(throws: (any Error).self) { try closed.apply.ready(file, kinds: [.keys], pilot: "1.2") }
         #expect(!closed.apply.isWaiting)
-        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: list)
         #expect(MadeUpMac.differs(before, closed.state()) == [])
 
         // The copy was removed between the press and Pilot's end.
@@ -201,7 +203,7 @@ import PilotCore
             try bytes.write(to: copy)
             let result = try #require(mac.apply.run())
             if result.end == .unchanged { refused += 1 } else { #expect(try back(mac, to: result.kept).end == .done, "byte \(at)") }
-            #expect(MadeUpMac.differs(before, mac.state()) == [], "byte \(at)")
+            #expect(MadeUpMac.lost(before, mac.state()) == [], "byte \(at)")
         }
         #expect(refused > 6)
     }
@@ -210,14 +212,13 @@ import PilotCore
     @Test func whatPilotSavedAsItClosedIsKeptToo() throws {
         let waiting = try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
         bert.settings.held["launcher.look"] = "picked at the last moment"
-        bert.write("notes/Late.md", "# Late\n")
-        bert.write("notes/Inbox.md", "# Typed as Pilot closed\n")
+        bert.write("support/aliases.json", "[]")
         let before = bert.state()
         bert.clock += 5
         let result = try #require(bert.apply.run())
         #expect(result.end == .done && result.kept != waiting.kept)
         #expect(try back(bert, to: result.kept).end == .done)
-        #expect(MadeUpMac.differs(before, bert.state()) == [])
+        #expect(MadeUpMac.lost(before, bert.state()) == [])
     }
 
     @Test func settingsMacOSDoesNotSaveArePutBack() throws {
@@ -300,10 +301,8 @@ import PilotCore
         #expect(!binds.isDisabled("scripts.run:bert.sh") && !off.contains("scripts.run:bert.sh"))
         #expect(bert.text("support/Scripts/bert.sh")?.contains("echo bert") == true)
         #expect(result.after.extensions.isEmpty)
-        // A web app comes at once, what runs in it or widens its site later.
-        let mail = try #require(result.after.webApps.first)
-        #expect(mail.name == "Mail" && mail.account == "Work" && mail.externalBrowser == "com.apple.Safari" && mail.settings?.fields["windowSize"]?.string == "phone")
-        #expect(mail.sameSiteHosts == nil && mail.settings?.fields["js"] == nil && mail.settings?.fields["extensions"] == nil)
+        // A web app comes by its name, address and account: what runs in it or widens its site is made again by hand.
+        #expect(result.after.webApps == [.init(name: "Mail", url: "https://mail.example.com/in?box=1#top", account: "Work")])
         #expect(result.after.off.contains("Scripts/anna.sh") && result.after.off.contains("Extensions/anna-ext"))
     }
 
@@ -342,8 +341,7 @@ import PilotCore
         _ = try open(bert)
         let before = bert.state()
         let waits = try bert.store.waitingOff()
-        #expect(waits.map(\.name).filter { !$0.hasPrefix("WebApps/") } == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
-        #expect(waits.contains { $0.title == "Add-ons of Mail" } && waits.count == 5)
+        #expect(waits.map(\.name) == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
         bert.clock += 60
         _ = try bert.apply.ready(on: ["Scripts/anna.sh"], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
@@ -354,7 +352,6 @@ import PilotCore
         _ = try bert.apply.ready(on: [], pilot: "1.2")
         let all = try #require(bert.apply.run())
         #expect(all.end == .done)
-        #expect(all.after.webApps.first?.sameSiteHosts == ["example.org"] && all.after.webApps.first?.settings?.fields["js"]?.string == "alert(1)")
         #expect(bert.text("support/Extensions/anna-ext/run.sh") != nil && bert.settings.held[SetupMarks.offKey] == nil)
         #expect(bert.text("support/ExtensionData/anna-ext/preferences.json")?.contains("anna") == true)
         #expect(try bert.store.waitingOff() == [])
@@ -377,7 +374,7 @@ import PilotCore
         #expect(bert.text("notes/Inbox 2.md") == "# Inbox of anna\n![a](attachments/shot%201%202.png)\n")
         #expect(bert.text("notes/attachments/shot 1.png") == "picture of bert" && bert.text("notes/attachments/shot 1 2.png") == "picture of anna")
         #expect(bert.text("notes/Same 2.md") == nil)
-        #expect(bert.text("notes/pins.json")?.contains("Inbox 2.md") == true)
+        #expect(bert.text("notes/pins.json") == #"["Inbox.md","bert.md"]"#)
         #expect(bert.text("canvases/Plan.pilotcanvas")?.contains("bert") == true)
         let copy = try #require(bert.text("canvases/Plan 2.pilotcanvas"))
         #expect(copy.contains("anna") && copy.contains("cat 2.png") && !copy.contains("44444444-4444-4444-8444-444444444444"))
@@ -400,10 +397,10 @@ import PilotCore
         #expect(new.text("support/Setups/Off/ExtensionData/github/preferences.json")?.contains("anna") == true)
         #expect(try back(new, to: result.kept).end == .done)
         // A limit never gets lower, also not by going back.
-        #expect(MadeUpMac.differs(before, new.state()) == ["setting clipboard.expireSecrets", "setting clipboard.keepCount", "setting clipboard.secretMinutes"])
-        // What left is in the Trash, to the last note.
+        #expect(MadeUpMac.lost(before, new.state()) == ["setting clipboard.expireSecrets", "setting clipboard.keepCount", "setting clipboard.secretMinutes"])
+        // What left is in the Trash, and the notes are where they came.
         let gone = FileManager.default.enumerator(atPath: new.trash.path(percentEncoded: false))?.compactMap { $0 as? String } ?? []
-        #expect(gone.contains { $0.hasSuffix("notes/Inbox.md") } && gone.contains { $0.hasSuffix("attachments/shot 1.png") })
+        #expect(gone.contains { $0.hasSuffix("support/snippets.json") } && !gone.contains { $0.contains("notes/") } && new.text("notes/pins.json")?.contains("anna.md") == true)
     }
 
     @Test func aLinkInAFolderIsNeverFollowed() throws {

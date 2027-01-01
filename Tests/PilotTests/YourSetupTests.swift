@@ -34,6 +34,21 @@ import Testing
         }
     }
 
+    /// What is used is what was shown: no box moves after the press, and the button waits for the look at these very boxes.
+    @Test func thePressUsesWhatWasShown() {
+        let shown: Set = ["keys", "notes"]
+        #expect(SetupPhase.ready(shown).goes(with: shown) && !SetupPhase.ready(shown).goes(with: ["keys"]) && !SetupPhase.ready([]).goes(with: []))
+        for phase in [SetupPhase.looking, .keeping("Keeping"), .closing] { #expect(!phase.goes(with: shown)) }
+        #expect(SetupPhase.looking.picks && !SetupPhase.keeping("Keeping").picks && !SetupPhase.closing.picks)
+        #expect(SetupPhase.keeping("Keeping").stops && !SetupPhase.closing.stops)
+    }
+
+    /// A count from a file anybody may have written is never one Pilot cannot hold.
+    @Test func aCountIsNeverTooLarge() {
+        for (number, count) in [(1e300, 1_000_000_000), (-1e300, 0), (.nan, 0), (.infinity, 1_000_000_000), (3, 3)] as [(Double, Int)] { #expect(SetupWords.count(.number(number)) == count) }
+        #expect(SetupWords.count(nil) == 0 && SetupWords.count(.string("7")) == 0)
+    }
+
     /// What a setup from another Mac may hold is what Settings lets a person pick (Packaging/setup-items.json, `ranges`).
     @Test func theRangesAreTheSettingsOwn() throws {
         let list = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/setup-items.json").standardizedFileURL

@@ -29,13 +29,13 @@ extension SetupStore {
     /// Kept copies stay this many, and none goes before it is this old.
     static let keptMost = 10, keptDays = 30.0
 
-    /// Writes everything of this Mac's setup into Setups, as it is to the byte, reads the copy back and compares it with what
-    /// was read here. Throws, with nothing changed, when any of that fails.
+    /// Writes everything a change may touch into Setups, as it is to the byte, reads the copy back and compares it with what
+    /// was read here. Throws, with nothing changed, when any of that fails. Notes and canvases are not in it: no change touches them.
     public func keep(before: String, pilot: String) throws -> KeptCopy {
         try FileManager.default.createDirectory(at: setups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let here = try snapshot()
+        let here = try snapshot([.support])
         var contents = SetupContents(pilot: pilot, mac: macName, saved: now(), list: marks.version)
-        contents.kept = .init(covers: marks.covers, roots: Dictionary(uniqueKeysWithValues: roots.filter { !here.missing.contains($0.key) }.map { ($0.key.rawValue, $0.value.path(percentEncoded: false)) }), before: before, unread: here.unread.sorted())
+contents.kept = .init(covers: marks.covers.filter { $0.hasPrefix("setting:") || $0.hasPrefix("support/") }, before: before, unread: here.unread.sorted())
         var setup = Setup(contents: contents)
         setup.values = here.values
         let stamp = now().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
