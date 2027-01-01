@@ -760,12 +760,15 @@ extension ExtensionCatalogue {
         /// sha256 checked before it is read and each file in it after (PackArchive): whichever has them all first (W50).
         public func files(_ files: [File], of theme: Theme, into folder: URL, seeded: [String: URL] = [:],
                           progress: (Int, Int) -> Void = { _, _ in }) async throws {
-            let whole: (@Sendable () async throws -> [String: Data])? = theme.archive.map { archive in {
-                let data = try await fetch(Self.release(archive.name), archive.size)
-                SpeedCounts.add("files fetched")
-                guard data.count == archive.size, sha256(data) == archive.sha256 else { throw Problem.mismatch(path: archive.name) }
-                return try PackArchive.members(data, listing: theme.files)
-            } }
+            var whole: (@Sendable () async throws -> [String: Data])?
+            if let archive = theme.archive {
+                whole = {
+                    let data = try await fetch(Self.release(archive.name), archive.size)
+                    SpeedCounts.add("files fetched")
+                    guard data.count == archive.size, sha256(data) == archive.sha256 else { throw Problem.mismatch(path: archive.name) }
+                    return try PackArchive.members(data, listing: theme.files)
+                }
+            }
             try await download(files, from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 },
                                seeded: seeded, whole: whole, progress: progress)
         }
