@@ -137,7 +137,7 @@ struct OpenTimesProbe {
         Self.say("\(named) (\(look))", times: times, after: { panel?.orderOut(nil); menu.putAway(look) }) {
             let start = ContinuousClock.now
             let rows = Self.rows(engine), read = Self.ms(start)
-            let nav = MenuNavigator(entries: rows, branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.rows, aliases: AliasBook.shared.aliases,
+            let nav = MenuNavigator(entries: rows, branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.favourites, aliases: AliasBook.shared.aliases,
                                     root: MenuRootSettings.shared.offered, hub: look == .hub)
             let model = MenuModel(nav: nav)
             model.look = look

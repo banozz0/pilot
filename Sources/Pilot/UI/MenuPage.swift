@@ -4,7 +4,7 @@ import SwiftUI
 /// Launcher (C3, Sven 2026-10-10, design Wa6fPGPUhV2VcmJ4vGXZQ5; titled Menu until the page map, Sven 2026-10-17):
 /// everything Hyper+Space shows, on one page with its tabs. Your menu is the launcher itself, its rows the setting (DrawnLauncherPage);
 /// Abilities every ability Pilot has (AbilitiesList, story 155), with Folders and Passwords (story 160) under the
-/// abilities they configure since the page map. More holds Translate's pair (TranslateBlock), Aliases and quicklinks as
+/// abilities they configure since the page map. More holds the favourites (FavouritesCard), Translate's pair (TranslateBlock), Aliases and quicklinks as
 /// one card; and how apps show (Sven's notes on build 19).
 struct MenuPage: View {
     /// None offscreen without one: Translate's block needs the engine's settings.
@@ -25,6 +25,7 @@ struct MenuPage: View {
 
     /// More's index (simplify-pages T15). A row added to or moved off a block changes its count here.
     static let entries = [
+        MoreEntry(id: .favourites, symbol: "star", controls: 1),
         MoreEntry(id: .translate, symbol: "character.bubble", controls: 2),
         MoreEntry(id: .aliases, symbol: "character.textbox", controls: 1, name: AliasesCard.title),
         MoreEntry(id: .appsShowAs, symbol: "square.grid.2x2", controls: 1),
@@ -38,6 +39,7 @@ struct MenuPage: View {
             let settings = engine?.settings
             // Translate shows only with the engine's settings.
             KitMore(entries: Self.entries.filter { settings != nil || $0.id != .translate }) {
+                FavouritesCard().moreBlock(.favourites)
                 if let settings { TranslateBlock(settings: settings).moreBlock(.translate) }
                 AliasesCard(aliases: aliases, links: links, asked: Binding(get: { editAlias }, set: { if $0 == nil { tookAlias() } }))
                     .moreBlock(.aliases)

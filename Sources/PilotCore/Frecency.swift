@@ -106,18 +106,3 @@ public struct FrecencyStore: Sendable {
         try JSONFile(url: typedURL).save(frecency.typed.filter { !$0.value.isEmpty })
     }
 }
-
-/// The menu's favourites on disk (Cmd+K, card agent-bo-95422968): a JSON list of entry ids, kept on the Mac.
-public struct FavouritesStore: Sendable {
-    /// ~/Library/Application Support/Pilot/favourites.json
-    public static let standard = FavouritesStore(url: PilotFolder.support.appending(path: "favourites.json"))
-
-    public let url: URL
-
-    public init(url: URL) { self.url = url }
-
-    /// None before the first favourite. A file that does not decode throws, so no save wipes it.
-    public func load() throws -> Set<String> { Set(try JSONFile(url: url).load(or: [String]()).compactMap { RetiredActions.current(key: $0) }) }
-
-    public func save(_ favourites: Set<String>) throws { try JSONFile(url: url).save(favourites.sorted()) }
-}

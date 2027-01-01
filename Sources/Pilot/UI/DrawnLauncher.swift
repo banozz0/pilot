@@ -43,7 +43,7 @@ final class LauncherHome {
                     let key = row["target"]?.string ?? ""
                     group = row["heading"]?.string ?? group
                     guard !hub || now[group, default: []].count < 8 else { continue }
-                    now[group, default: []].append(MenuEntry(title: row["title"]?.string ?? "", target: MenuEntry.Target(key: key) ?? (key.hasPrefix("file:") ? .file(String(key.dropFirst(5))) : .action(key))))
+                    now[group, default: []].append(MenuEntry(title: row["title"]?.string ?? "", target: .told(key)))
                 }
                 guard !now.isEmpty, hub == (now["apps"] != nil) else { continue }
                 if !hub { favourites = now["Favourites"] ?? [] } else if now != groups { groups = now }

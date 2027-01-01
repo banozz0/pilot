@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "settings": {
     "settings": [
       "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
@@ -148,7 +148,7 @@
     "keys": ["support/binds.json", "support/rings.json"],
     "snippets": [
       "support/snippets.json", "support/quicklinks.json", "support/aliases.json", "support/ai-commands.json", "support/Speech/vocabulary.json",
-      "support/favourites.json", "support/workspace-presets.json", "support/reminders.json",
+      "support/favourites.json", "support/favourites-order.json", "support/workspace-presets.json", "support/reminders.json",
       "support/Scripts/**", "support/GIFs/**"
     ],
     "notes": [

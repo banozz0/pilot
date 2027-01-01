@@ -335,6 +335,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case plainCombos, conflicts
     /// Menu's parts (C3): every ability Pilot has (story 155), the rows' aliases and the quicklinks.
     case abilities, aliases, quicklinks
+    /// Launcher's More too: the rows that lead Hyper+Space, in his order.
+    case favourites
     /// Files' place on its front: what the menu's file search leaves out.
     case fileSearch
     /// Files' tabs: folders dressed in Pilot's designs or a picture, and Reset (P43; in Extras in two dev builds), and the
@@ -447,7 +449,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var page: AppPage {
         switch self {
         case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning, .hyperKey: .binds
-        case .abilities, .aliases, .quicklinks, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
+        case .abilities, .aliases, .quicklinks, .favourites, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
         case .fileSearch, .folders, .openWith, .appsForKeys: .files
         case .reports, .installLists: .upkeep
         case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
@@ -490,7 +492,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// The places that are blocks on their page's More tab.
     private static let onMoreTab: Set<AppSection> = [
                                                      .voiceTakes, .voiceReplacements, .voiceModels,
-                                                     .translate, .aliases, .quicklinks,
+                                                     .favourites, .translate, .aliases, .quicklinks,
                                                      .appsShowAs]
 
     /// The places that are blocks on their page's front (Sven, 2026-11-11, after 2276: back from More): a link or the search
@@ -511,7 +513,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// scrolls to that card and opens the popup. Nil for a part on the page itself.
     public var popupCard: AppSection? {
         switch self {
-        case .reports, .floatApps, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
+        case .reports, .floatApps, .favourites, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -563,6 +565,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .abilities: "Abilities"
         case .aliases: "Aliases"
         case .quicklinks: "Quicklinks"
+        case .favourites: "Favourites"
         case .fileSearch: "File search"
         case .folders: "Folder designs"
         case .reports: "Reports"
@@ -656,6 +659,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                           "fill a login", "generate a password", "password generator", "passwords"]
         case .aliases: ["alias", "aliases", "short name"]
         case .quicklinks: ["quicklink", "keyword", "search link", "bookmark"]
+        case .favourites: ["favourite", "favourites", "favorites", "pinned rows", "pin a row", "command number", "cmd 1"]
         case .fileSearch: ["file search", "hidden files", "never index", "index", "find files"]
         case .folders: ["folder", "folder icon", "folder design", "folder colour", "custom icon", "dress folders", "reset folder icon"]
         case .reports: ["report", "run", "output", "exit code"]
@@ -765,7 +769,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .recording: ["recording", "screen recording", "record", "movies", "mp4", "countdown", "count down", "recordings folder", "camera", "camera background", "blur", "camera filter", "bubble shape"]
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
-        case .launcherLook: ["menu look", "hub", "column", "favourites", "suggestions", "search box", "action bar", "hyper space look"]
+        case .launcherLook: ["menu look", "hub", "column", "suggestions", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
         }
     }

@@ -86,6 +86,9 @@ enum StoreSync {
         "binds.json": ({ Engine.shared?.binds.fileURL }, { Engine.shared?.binds.load() }),
         "rings.json": ({ Engine.shared?.rings.store.fileURL }, { Engine.shared?.rings.store.load() }),
         "aliases.json": ({ AliasesStore.standard.url }, { AliasBook.shared.reload() }),
+        // The page changes these by command, one row at a time, so they are only read again here (FavouriteBook).
+        "favourites.json": ({ FavouritesStore.standard.url }, { FavouriteBook.shared.reload() }),
+        "favourites-order.json": ({ FavouritesStore.standard.orderURL }, { FavouriteBook.shared.reload() }),
         "quicklinks.json": ({ QuicklinksStore.standard.url }, {
             if let read = try? QuicklinksStore.standard.load(), read != QuicklinkBook.shared.links { QuicklinkBook.shared.links = read }
         }),

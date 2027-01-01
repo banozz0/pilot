@@ -218,7 +218,7 @@ struct LineMenuRenders {
     }
 
     /// Four favourites, one of each sort the first screen lists.
-    static let favourites: Set<String> = ["app:com.apple.Notes", "action:system.darkMode", "file:/Applications", "branch:update"]
+    static let favourites: Favourites = ["app:com.apple.Notes", "action:system.darkMode", "file:/Applications", "branch:update"]
 
     /// Every state, named for its frame.
     static func states() throws -> [(String, MenuModel)] {

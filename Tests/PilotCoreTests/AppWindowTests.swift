@@ -257,6 +257,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("launcher") == [AppPlace(.menu)] && AppPlace.search("agents.md").isEmpty)
         #expect(AppPlace.search("homebrew").contains(AppPlace(.general, .helpers)) && AppPlace.search("export") == [AppPlace(.binds, .exportImport)])
         #expect(AppPlace.search("border").contains(AppPlace(.tiling)) && AppPlace.search("fps") == [AppPlace(.captures, .recordingQuality)])
+        #expect(AppPlace.search("favourites").first == AppPlace(.menu, .favourites) && AppPlace.search("favorites").first == AppPlace(.menu, .favourites))
         #expect(AppPlace.search("alias").first == AppPlace(.menu, .aliases) && AppPlace.search("never index") == [AppPlace(.files, .fileSearch)])
         #expect(AppPlace.search("wallpaper").first == AppPlace(.wallpapers) && AppPlace.search("cursor").first == AppPlace(.cursor))
         #expect(AppPlace.search("convert") == [AppPlace(.files)] && AppPlace.search("heic") == [AppPlace(.files)])

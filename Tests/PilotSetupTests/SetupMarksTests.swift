@@ -62,7 +62,7 @@ import Testing
     @Test func aChangedListHasANewVersion() throws {
         let text = try String(contentsOf: MadeUpMac.repo.appending(path: "Packaging/setup-items.json"), encoding: .utf8)
         let list = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(#""version""#) }.joined(separator: "\n")
-        #expect(marks.version == 5 && SetupValue.sha(Data(list.utf8)) == "1fc067d9619b8eb20dd227e7ff5163d227ead2908c9ad6ea6d5409d7bb6ce12e",
+        #expect(marks.version == 6 && SetupValue.sha(Data(list.utf8)) == "c4ac44f3e985800bfe801ad077d3b3c78912b6f43812721ce2e0019954a9e8d1",
                 "setup-items.json changed: raise its version by one, then put both new values here")
     }
 
