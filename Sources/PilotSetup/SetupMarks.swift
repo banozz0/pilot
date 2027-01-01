@@ -57,6 +57,10 @@ public struct SetupMarks: Codable, Sendable {
     var after: [String: SetupKind]
     var union: Set<String>
     var keepsMore: [String: KeepsMore]
+    /// The least and the most each number may be, as Settings allows it: one past it is refused, never brought inside.
+    var ranges: [String: [Double]]
+    /// The same for the numbers inside a setting or a list kept as JSON, by their path in it ("*" is any item).
+    var inside: [String: [String: [Double]]]
     var asks: [String]
     var stays: [String: [String]]
     var files: [String: [String]]
@@ -135,6 +139,30 @@ public struct SetupMarks: Codable, Sendable {
             }
         }
     }
+
+    /// Whether every number of a setting from another Mac is one Settings would take. Pilot counts on with them, and a number
+    /// nobody could pick would end it.
+    func fits(_ value: Any, as key: String) -> Bool {
+        if let data = value as? Data { return (try? SetupJSON.read(data)).map { fits($0, inside: key, most: 1_000_000) } ?? true }
+        let isNumber = shapes(of: key).contains { [.whole, .number, .numbers].contains($0) }
+        guard let range = ranges[key] else { return !isNumber }
+        return (value as? [Double] ?? [(value as? NSNumber)?.doubleValue ?? .nan]).allSatisfy { range[0] <= $0 && $0 <= range[1] }
+    }
+
+    /// The same for what is kept as JSON; `most` is for a number no range names.
+    func fits(_ json: SetupJSON.Value, inside name: String, most: Double) -> Bool {
+        let ranges = (inside[name] ?? [:]).map { ($0.key.split(separator: ".").map(String.init), $0.value) }
+        func look(_ value: SetupJSON.Value, _ path: [String]) -> Bool {
+            if let number = value.number {
+                let range = ranges.first { Self.matches($0.0, path) }?.1 ?? [-most, most]
+                return range[0] <= number && number <= range[1]
+            }
+            return value.fields.allSatisfy { look($0.value, path + [$0.key]) } && value.items.enumerated().allSatisfy { look($0.element, path + [String($0.offset)]) }
+        }
+        return look(json, [])
+    }
+
+    private static func matches(_ glob: [String], _ path: [String]) -> Bool { glob.count == path.count && zip(glob, path).allSatisfy { $0 == "*" || $0 == $1 } }
 
     /// Whether a limit's `next` keeps at least as much as `now`. A value Pilot does not read says nothing, so it never does.
     func keepsEnough(_ next: SetupValue?, over now: SetupValue?, _ key: String) -> Bool {

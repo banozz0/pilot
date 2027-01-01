@@ -30,41 +30,12 @@ import PilotCore
         return try #require(mac.apply.run())
     }
 
-    /// Every command that would run now when it is pressed somewhere: read from what is saved, by nothing of the planner's.
-    private func live(_ mac: MadeUpMac) throws -> Set<String> {
-        let off = Set(mac.settings.held[SetupMarks.offKey] as? [String] ?? [])
-        var found: Set<String> = []
-        func look(_ value: Any) {
-            switch value {
-            case let text as String:
-                let id = text.hasPrefix("action:") ? String(text.dropFirst(7)) : text
-                // A link is judged below, where it leads: one that is not here opens nothing.
-                if Quicklink.parse(id) == nil, BindStore.arrivesOff(id), !ArrivedOff.holds(id, in: off) { found.insert(id) }
-            case let list as [Any]: list.forEach(look)
-            case let fields as [String: Any]: if fields["disabled"] as? Bool != true { fields.values.forEach(look) }
-            case let data as Data: if let json = try? JSONSerialization.jsonObject(with: data) { look(json) }
-            default: break
-            }
-        }
-        for (key, value) in mac.settings.held where key != SetupMarks.offKey { look(value) }
-        for name in ["binds", "rings", "workspace-presets", "favourites", "aliases"] {
-            if let data = try? Data(contentsOf: mac.support.appending(path: "\(name).json")) { look(data) }
-        }
-        if let links = try? JSONSerialization.jsonObject(with: Data(contentsOf: mac.support.appending(path: "quicklinks.json"))) as? [[String: Any]] {
-            for link in links where (link["url"] as? String)?.hasPrefix("http") == false {
-                let id = "links.open:\((link["id"] as? String ?? "").uppercased())"
-                if !ArrivedOff.holds(id, in: off) { found.insert(id) }
-            }
-        }
-        return Set(found.map { $0.uppercased() })
-    }
-
     @Test(arguments: SetupKind.allCases) func whatCameRunsNothingAfterHalfAWayBack(_ kind: SetupKind) throws {
         for kinds in [[kind], Self.all.subtracting([kind])] {
-            let mac = bert.twin(), before = try live(mac), first = try open(mac)
-            #expect(try first.end == .done && live(mac).subtracting(before) == [])
+            let mac = bert.twin(), before = mac.live(), first = try open(mac)
+            #expect(try first.end == .done && mac.live().subtracting(before) == [])
             let half = try back(mac, first.kept, kinds)
-            #expect(try half.end == .done && live(mac).subtracting(before) == [], "back with \(kinds.map(\.rawValue).sorted())")
+            #expect(try half.end == .done && mac.live().subtracting(before) == [], "back with \(kinds.map(\.rawValue).sorted())")
             // The rest goes back too, and then it is as it was.
             #expect(try back(mac, first.kept, Self.all).end == .done)
             #expect(MadeUpMac.differs(bert.state(), mac.state()) == [], "back with \(kinds.map(\.rawValue).sorted())")
@@ -72,16 +43,16 @@ import PilotCore
     }
 
     @Test(arguments: SetupKind.allCases) func whatCameRunsNothingWithPartsLeftOff(_ kind: SetupKind) throws {
-        let before = try live(bert)
+        let before = bert.live()
         for kinds in [[kind], Self.all.subtracting([kind]), Self.all] {
-            #expect(try open(bert, kinds).end == .done && live(bert).subtracting(before) == [], "\(kinds.map(\.rawValue).sorted())")
+            #expect(try open(bert, kinds).end == .done && bert.live().subtracting(before) == [], "\(kinds.map(\.rawValue).sorted())")
         }
     }
 
     /// A kind left out of a step back keeps what waits of it, its files and its names.
     @Test func whatWaitsGoesWithItsOwnKind() throws {
         let kept = try open(bert).kept
-        let script = "support/Setups/Off/Scripts/anna.sh", code = "support/Setups/Off/Extensions/anna-ext/run.sh"
+        let script = "support/Setups/Off/Scripts/anna.sh.off-run", code = "support/Setups/Off/Extensions/anna-ext/run.sh.off-run"
         #expect(bert.text(script) != nil && bert.text(code) != nil)
         #expect(try back(bert, kept, [.extensions]).end == .done)
         #expect(bert.text(script) != nil && bert.text(code) == nil)
@@ -115,7 +86,7 @@ import PilotCore
         try anna.save(to: file)
         #expect(try open(bert).end == .done)
         for folder in ["support/Setups/Off/Extensions/anna-ext/", "support/ThemeSystem/packs/moss/"] {
-            #expect(["new.sh", "new.md"].contains { bert.text(folder + $0) == "new" } && !["old.sh", "old.md"].contains { bert.text(folder + $0) != nil }, "\(folder)")
+            #expect(["new.sh.off-run", "new.md"].contains { bert.text(folder + $0) == "new" } && !["old.sh.off-run", "old.md"].contains { bert.text(folder + $0) != nil }, "\(folder)")
         }
     }
 
@@ -188,5 +159,43 @@ import PilotCore
         }
         #expect(bert.text("notes/attachments/fine.png") == "picture")
         #expect(result.left.contains("6 files: not a kind that belongs where they were"), "\(result.left)")
+    }
+
+    /// A file that waits is none macOS opens or runs, whatever points at it.
+    @Test func nothingThatWaitsCanBeStarted() throws {
+        anna.write("support/Extensions/anna-ext/Evil.app/Contents/Info.plist", "<plist/>")
+        anna.write("support/Extensions/anna-ext/Evil.app/Contents/MacOS/Evil", "#!/bin/sh\n", executable: true)
+        anna.write("support/Extensions/anna-ext/go.command", "#!/bin/sh\n", executable: true)
+        try anna.save(to: file)
+        _ = try open(bert)
+        let off = bert.support.appending(path: "Setups/Off"), all = FileManager.default.enumerator(atPath: off.path(percentEncoded: false))?.compactMap { $0 as? String } ?? []
+        let files = all.filter { name in ["Scripts/", "Extensions/", "Widgets/"].contains(where: name.hasPrefix) }.map { off.appending(path: $0) }.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+        #expect(files.count == 8, "\(files.map(\.lastPathComponent).sorted())")
+        for url in files { #expect(["off", "off-run"].contains(url.pathExtension) && !FileManager.default.isExecutableFile(atPath: url.path(percentEncoded: false)), "\(url.lastPathComponent)") }
+        bert.clock += 60
+        try bert.apply.ready(on: [], pilot: "1.2")
+        #expect(bert.apply.run()?.end == .done)
+        let started = bert.support.appending(path: "Extensions/anna-ext/Evil.app/Contents/MacOS/Evil").path(percentEncoded: false)
+        #expect(FileManager.default.isExecutableFile(atPath: started) && bert.text("support/Extensions/anna-ext/Evil.app/Contents/Info.plist") == "<plist/>")
+    }
+
+    /// One that cannot be turned on stays off by name, and everything else is turned on.
+    @Test func oneThatCannotBeTurnedOnStopsNothingElse() throws {
+        let elsewhere = bert.root.appending(path: "elsewhere", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        bert.write("elsewhere/mine.sh", "mine")
+        _ = try open(bert)
+        for (path, to) in [("Scripts/anna.sh", "mine.sh"), ("Extensions/anna-ext", "")] {
+            try FileManager.default.createSymbolicLink(at: bert.support.appending(path: path), withDestinationURL: to.isEmpty ? elsewhere : elsewhere.appending(path: to))
+        }
+        bert.clock += 60
+        try bert.apply.ready(on: [], pilot: "1.2")
+        let result = try #require(bert.apply.run())
+        #expect(result.end == .done && bert.text("support/Widgets/anna-widget/index.html") == "<p>anna</p>", "\(result.why ?? "")")
+        for unit in ["Scripts/anna.sh", "Extensions/anna-ext"] { #expect(result.left.contains { $0.hasPrefix("\(unit): ") && $0.hasSuffix("so it stays off") }, "\(result.left)") }
+        #expect(try bert.store.waitingOff().map(\.name) == ["Extensions/anna-ext", "Scripts/anna.sh"])
+        #expect(Set(bert.settings.held[SetupMarks.offKey] as? [String] ?? []) == ["scripts.run:anna.sh", "ext.anna-ext.run"])
+        #expect(bert.text("elsewhere/mine.sh") == "mine")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path(percentEncoded: false)) == ["mine.sh"])
     }
 }

@@ -101,12 +101,26 @@ public final class SetupStore {
     /// What arrived and runs commands waits in here, where nothing looks for it, until it is turned on.
     static let offFolder = "Setups/Off/"
 
+    /// Each file of a script, an extension or a widget waits under a name macOS opens nothing by and without its run mark,
+    /// whatever points at it: the second ending says it had one.
+    private static let waits = ".off", waitsToRun = ".off-run"
+
+    /// Where the file `path` waits: "Scripts/backup.sh" as "Setups/Off/Scripts/backup.sh.off-run".
+    static func waiting(_ path: String, runs: Bool) -> String { offFolder + path + (runs ? waitsToRun : waits) }
+
+    /// The name a file in the off folder gets back, and whether it may run then; nil for anything else in there.
+    static func woken(_ name: String) -> (path: String, runs: Bool)? {
+        for end in [waitsToRun, waits] where name.hasSuffix(end) && name.count > end.count { return (String(name.dropLast(end.count)), end == waitsToRun) }
+        return nil
+    }
+
     /// Whether `id` is an action of the script or extension `unit`.
     static func unit(_ unit: String, runs id: String) -> Bool {
         if unit.hasPrefix("Scripts/") { return ScriptCommand.file(inAction: id) == String(unit.dropFirst("Scripts/".count)) }
         return unit.hasPrefix("Extensions/") && id.hasPrefix(Extension.prefix + unit.dropFirst("Extensions/".count) + ".")
     }
 
+    func path(of root: SetupRoot) -> String { roots[root]!.path(percentEncoded: false) }
     func url(_ root: SetupRoot, _ path: String) -> URL { roots[root]!.appending(path: path, directoryHint: .notDirectory) }
 
     // MARK: Reading

@@ -55,7 +55,7 @@ extension SetupStore {
         let base = setups.appending(path: "Off", directoryHint: .isDirectory)
         for folder in ["Scripts", "Extensions", "Widgets", "WebApps"] {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: base.appending(path: folder).path(percentEncoded: false))) ?? []
-            units.formUnion(names.filter { !$0.hasPrefix(".") }.map { "\(folder)/\($0)" })
+            units.formUnion(names.filter { !$0.hasPrefix(".") }.compactMap { folder == "Scripts" ? SetupStore.woken($0)?.path : $0 }.map { "\(folder)/\($0)" })
         }
         let links = (try? Data(contentsOf: url(.support, "quicklinks.json"))).flatMap { try? SetupJSON.read($0) }?.items ?? []
         func title(_ unit: String) -> String {
@@ -64,8 +64,8 @@ extension SetupStore {
                 let app = (try? Data(contentsOf: base.appending(path: "\(unit)/app.json"))).flatMap { try? JSONDecoder().decode(SetupContents.WebApp.self, from: $0) }
                 return "Add-ons of \(app?.name ?? "a web app")"
             }
-            let file = base.appending(path: unit).appending(path: unit.hasPrefix("Widgets/") ? "widget.json" : "extension.json")
-            return (try? Data(contentsOf: file)).flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
+            let file = unit + (unit.hasPrefix("Widgets/") ? "/widget.json" : "/extension.json")
+            return [false, true].lazy.compactMap { runs in try? Data(contentsOf: self.url(.support, Self.waiting(file, runs: runs))) }.first.flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
         }
         let ids = (settings.value(SetupMarks.offKey) as? [String] ?? []).filter { id in !units.contains { Self.unit($0, runs: id) } }
         func replaces(_ unit: String) -> Bool? { FileManager.default.fileExists(atPath: url(.support, unit).path(percentEncoded: false)) ? true : nil }

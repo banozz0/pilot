@@ -5,7 +5,9 @@ import PilotCore
 /// Settings in memory, as typed property-list values. What was not flushed is lost in a crash, as macOS may lose it.
 final class MemorySettings: SetupSettings {
     var held: [String: Any] = [:] { didSet { if !isSetting { saved = held } } }
-    private var saved: [String: Any] = [:], isSetting = false
+    /// What a crash leaves.
+    private(set) var saved: [String: Any] = [:]
+    private var isSetting = false
     var failsToSave = false
     func keys() -> [String] { held.keys.sorted() }
     func value(_ key: String) -> Any? { held[key] }
@@ -41,7 +43,10 @@ final class MadeUpMac {
     var home: String { "/Users/\(name)" }
     var clock = Date(timeIntervalSince1970: 1_798_800_000)
 
+    /// The roots the person picked.
+    var picked: Set<SetupRoot> = []
     lazy var store = SetupStore(settings: through ?? settings, support: support, notes: notes, canvases: canvases, marks: Self.marks, home: home, macName: "\(name)'s Mac",
+                                picked: picked,
                                 now: { [unowned self] in clock },
                                 trash: { [trash] url in
                                     try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
@@ -101,7 +106,7 @@ final class MadeUpMac {
 
     /// A setting of the right shape for its name, with this Mac's name in it.
     func value(for key: String) -> Any {
-        if Self.marks.keepsMore[key] != nil { return key == "clipboard.expireSecrets" ? false as Any : 700 }
+        if Self.marks.keepsMore[key] != nil { return key == "clipboard.expireSecrets" ? false as Any : Int(Self.marks.ranges[key]![1]) / 2 }
         if Self.marks.isUnion(key) { return ["\(name)-only", "both"] }
         switch key {
         case "capture.settings": return Data(#"{"capturesFolder":"\#(home)/Pictures/Shots","format":"\#(name)"}"#.utf8)
@@ -127,8 +132,8 @@ final class MadeUpMac {
         }
         switch Self.marks.shapes(of: key).first {
         case .switch: return name == "anna"
-        case .whole: return name == "anna" ? 7 : 3
-        case .number: return name == "anna" ? 0.75 : 0.25
+        case .whole: return Int(Self.marks.ranges[key]![0]) + (name == "anna" ? 4 : 2)
+        case .number: let range = Self.marks.ranges[key]!; return range[0] + (range[1] - range[0]) * (name == "anna" ? 0.75 : 0.25)
         case .texts: return ["\(key) of \(name)"]
         case .numbers: return name == "anna" ? [1.5, 2, 3, 4] : [5.5, 6, 7, 8]
         case .json: return Data(#"{"by":"\#(name)"}"#.utf8)
@@ -221,6 +226,35 @@ final class MadeUpMac {
         }
         for (key, value) in settings.held { state["setting \(key)"] = try! SetupValue.setting(value).identity }
         return state
+    }
+
+    /// Every command that would run now when it is pressed somewhere, with `settings` or those a crash leaves: read from what
+    /// is saved, by nothing of the planner's.
+    func live(_ held: [String: Any]? = nil) -> Set<String> {
+        let held = held ?? settings.held, off = Set(held[SetupMarks.offKey] as? [String] ?? [])
+        var found: Set<String> = []
+        func look(_ value: Any) {
+            switch value {
+            case let text as String:
+                let id = text.hasPrefix("action:") ? String(text.dropFirst(7)) : text
+                // A link is judged below, where it leads: one that is not here opens nothing.
+                if Quicklink.parse(id) == nil, BindStore.arrivesOff(id), !ArrivedOff.holds(id, in: off) { found.insert(id) }
+            case let list as [Any]: list.forEach(look)
+            case let fields as [String: Any]: if fields["disabled"] as? Bool != true { fields.values.forEach(look) }
+            case let data as Data: if let json = try? JSONSerialization.jsonObject(with: data) { look(json) }
+            default: break
+            }
+        }
+        for (key, value) in held where key != SetupMarks.offKey { look(value) }
+        for name in ["binds", "rings", "workspace-presets", "favourites", "aliases"] {
+            if let data = try? Data(contentsOf: support.appending(path: "\(name).json")) { look(data) }
+        }
+        let links = (try? Data(contentsOf: support.appending(path: "quicklinks.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]] ?? []
+        for link in links where (link["url"] as? String)?.hasPrefix("http") == false {
+            let id = "links.open:\((link["id"] as? String ?? "").uppercased())"
+            if !ArrivedOff.holds(id, in: off) { found.insert(id) }
+        }
+        return Set(found.map { $0.uppercased() })
     }
 
     /// What differs between two states, by name.

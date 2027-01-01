@@ -12,6 +12,8 @@ struct RegistryTests {
         #expect(Key(keyCode: 4, modifiers: .leftAlt, hyper: false).label == "Left Alt+H")
         #expect(KeyNames.code(for: KeyNames.name(for: 999)) == 999)
         #expect(KeyNames.name(for: 999) == "key999")
+        // macOS takes a code of 16 bits; a file may name any number.
+        #expect(["key-5", "key65536", "key99999999999"].allSatisfy { KeyNames.code(for: $0) == nil } && KeyNames.code(for: "key65535") == 65_535)
     }
 
     @Test("Registering records the default key; a second action on the same default key or id is refused")

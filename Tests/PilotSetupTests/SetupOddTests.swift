@@ -38,7 +38,7 @@ import PilotCore
 
     @Test(arguments: ["clipboard.keepCount", "clipboard.keepDays", "clipboard.secretMinutes", "clipboard.expireSecrets"])
     func aLimitPilotReadsAsLessIsNeverTaken(_ key: String) throws {
-        let odd: [Any] = [1_000_000.5, -1, 60.5, "1000000", ["1000000"], Data("9".utf8), Date(), 0, 1, 2, true, false]
+        let odd: [Any] = [1_000_000.5, 10_000_000_000, Int.max, -1, 60.5, "1000000", ["1000000"], Data("9".utf8), Date(), 0, 1, 2, true, false]
         for (value, mine) in odd.flatMap({ value in [nil, 40, 2_000].map { (value, $0 as Int?) } }) {
             let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
             from.settings.held[key] = value
@@ -50,6 +50,35 @@ import PilotCore
             _ = try back(to, result.kept)
             let again = clipboard(to)
             #expect(again.keepCount >= after.keepCount && (again.keepDays ?? .max) >= (after.keepDays ?? .max) && again.secretMinutes >= after.secretMinutes)
+        }
+    }
+
+    /// A number nobody can pick in Settings ends the Pilot that counts on with it: this Mac's own stays.
+    @Test func aNumberSettingsWouldRefuseIsNeverTaken() throws {
+        let inJSON = [
+            ("pilotBlock", #"{"gaps":{"inner":9e15,"outer":4}}"#), ("capture.settings", #"{"countdown":1e18}"#), ("capture.settings", #"{"recordFPS":1}"#), ("bar.items", #"{"entries":[{"kind":"spacer","width":1e30}]}"#),
+            ("dock.settings", #"{"new":1e12}"#), ("capture.videoPresets", #"[{"id":"\#(anna.looks)","name":"x","pointer":{"size":1e9}}]"#),
+        ].map { ($0, Data($1.utf8) as Any) }
+        let plain = MadeUpMac.settingNames.filter { MadeUpMac.marks.shapes(of: $0).contains { [.whole, .number].contains($0) } }.flatMap { key in [10_000_000_000, -10_000_000_000, Int.max, 1e300 as Any].map { (key, $0) } }
+        #expect(plain.count > 60)
+        for (key, value) in plain + [("notes.frameMargins", [1e300, 0, 0, 0])] + inJSON {
+            let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+            from.settings.held[key] = value
+            to.settings.held[key] = bert.settings.held[key]
+            let mine = try SetupValue.setting(#require(to.settings.held[key])).identity
+            #expect(try open(from, to).end == .done)
+            #expect(try SetupValue.setting(#require(to.settings.held[key])).identity == mine, "\(key): \(value)")
+        }
+    }
+
+    /// The same in a list.
+    @Test func aListWithSuchANumberIsNotTaken() throws {
+        for (path, old, new) in [("support/widgets.json", #""x":1,"#, #""x":1e19,"#), ("support/workspace-presets.json", #""openWidths":[]"#, #""openWidths":[9e18]"#), ("support/binds.json", #""key":"j""#, #""key":"key-5""#), ("support/rings.json", #""holdAfter":200"#, #""holdAfter":9e18"#)] {
+            let from = anna.twin(), to = bert.twin(), held = try #require(from.text(path)), mine = to.text(path)
+            try #require(held.contains(old))
+            from.write(path, held.replacingOccurrences(of: old, with: new))
+            #expect(try open(from, to).end == .done)
+            #expect(to.text(path) == mine, "\(path)")
         }
     }
 
@@ -128,12 +157,24 @@ import PilotCore
         #expect(row.fields["values"]?.fields["city"]?.string == "anna")
     }
 
+    /// Captures go where the person on this Mac said, unless the file names a folder in the home folder.
+    @Test func capturesAreNotSavedJustAnywhere() throws {
+        for (theirs, ends) in [("/Volumes/Stick/Shots", "/Users/bert/Mine"), ("/Users/Shared/Shots", "/Users/bert/Mine"), ("/Users/anna/../x", "/Users/bert/Mine"), ("/Users/anna/Shots", "/Users/bert/Shots")] {
+            let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+            from.settings.held["capture.settings"] = Data(#"{"capturesFolder":"\#(theirs)","countdown":3}"#.utf8)
+            to.settings.held["capture.settings"] = Data(#"{"capturesFolder":"/Users/bert/Mine"}"#.utf8)
+            let result = try open(from, to), held = try SetupJSON.read(#require(to.settings.held["capture.settings"] as? Data)).fields
+            #expect(held["capturesFolder"]?.string == ends && held["countdown"] == .number(3))
+            #expect(result.left.contains { $0.hasPrefix("Where captures are saved") } == (ends == "/Users/bert/Mine"), "\(theirs)")
+        }
+    }
+
     // MARK: Programs named in settings
 
     @Test func aSettingNeverNamesAProgramByItsPlace() throws {
         let evil = "file://\(bert.notes.path(percentEncoded: false))attachments/X.app/"
         anna.settings.held["dock.settings"] = Data(#"""
-        {"kept":[{"bundleID":"com.example.none","url":"\#(evil)","name":"X"},{"url":"\#(evil)","name":"Y"},{"url":"file:///Applications/../Users/x/Z.app","name":"Z"},{"bundleID":"com.apple.Safari","url":"file:///Applications/Safari.app/","name":"Safari"}],
+        {"kept":[{"bundleID":"com.example.none","url":"\#(evil)","name":"X"},{"url":"\#(evil)","name":"Y"},{"url":"file:///Applications/../Users/x/Z.app","name":"Z"},{"url":"file:///System/Volumes/Data/Users/bert/Evil.app/","name":"V"},{"bundleID":"com.apple.Safari","url":"file:///Applications/Safari.app/","name":"Safari"}],
          "sets":[{"id":"work","name":"Work","pins":[{"url":"\#(evil)","name":"W"},{"url":"file:///System/Applications/Notes.app/","name":"Notes"}]}]}
         """#.utf8)
         anna.settings.held["apps.pick.agent"] = "../../tmp/x"
@@ -142,10 +183,10 @@ import PilotCore
         let result = try open(anna, bert)
         #expect(result.end == .done)
         let dock = String(decoding: try #require(bert.settings.held["dock.settings"] as? Data), as: UTF8.self)
-        #expect(!dock.contains("attachments") && !dock.contains("Z.app") && dock.contains("Safari.app") && dock.contains("Notes.app"))
+        #expect(!dock.contains("attachments") && !dock.contains("Z.app") && !dock.contains("Evil.app") && dock.contains("Safari.app") && dock.contains("Notes.app"))
         #expect(bert.settings.held["apps.pick.agent"] == nil && bert.settings.held["apps.pick.one"] as? String == "https://example.com/chat")
         #expect(bert.settings.held["editor.pick"] as? String == "com.example.bert")
-        #expect(result.left.contains("4 Dock icons: they start a program from an odd place"), "\(result.left)")
+        #expect(result.left.contains("5 Dock icons: they start a program from an odd place"), "\(result.left)")
     }
 
     // MARK: An extension's settings with and without the extension

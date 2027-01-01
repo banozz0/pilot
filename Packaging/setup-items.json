@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "settings": {
     "settings": [
       "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
@@ -102,6 +102,22 @@
     "clipboard.secretMinutes": { "standard": 5 },
     "clipboard.expireSecrets": { "standard": 1, "lower": true },
     "capture.historyCap": { "standard": 0, "zeroIsAll": true }
+  },
+  "ranges": {
+    "workspaces.count": [1, 9], "capture.historyCap": [0, 20], "clipboard.keepCount": [1, 1000000], "clipboard.keepDays": [0, 365],
+    "clipboard.secretMinutes": [1, 1440], "passwords.length": [12, 64], "passwords.clearAfter": [30, 300], "notifications.popupSeconds": [1, 600],
+    "notes.reopenMinutes": [0, 240], "notes.frameMargins": [0, 1000], "look.transparency": [0, 100], "look.windowBorderWidth": [1, 8],
+    "look.defocusStrength": [0, 5], "look.defocusDim": [0, 80], "look.defocusShakeSwings": [3, 8], "look.defocusShakeWithin": [0.4, 1.5],
+    "speech.rate": [0.2, 0.8], "overlay.delay": [0.2, 2]
+  },
+  "inside": {
+    "pilotBlock": { "gaps.inner": [0, 100], "gaps.outer": [0, 100], "scrolling.sliver": [1, 20], "scrolling.onScreen": [2, 3] },
+    "capture.settings": { "countdown": [0, 10], "delay": [3, 10], "recordFPS": [30, 60], "bubbleSpot.*": [-1, 2] },
+    "capture.backdropPresets": { "*.backdrop.pad": [0, 160], "*.backdrop.radius": [0, 40], "*.backdrop.shadow": [0, 1] },
+    "capture.videoPresets": { "*.backdrop.pad": [0, 160], "*.backdrop.radius": [0, 40], "*.backdrop.shadow": [0, 1], "*.pointer.size": [1, 3] },
+    "bar.items": { "entries.*.width": [4, 600] },
+    "workspace-presets.json": { "presets.*.apps.*.percent": [0, 100], "presets.*.openWidths.*": [0, 100] },
+    "widgets.json": { "*.x": [-100000, 100000], "*.y": [-100000, 100000], "*.width": [0, 10000], "*.height": [0, 10000] }
   },
   "asks": ["ai.baseURL.*"],
   "stays": {

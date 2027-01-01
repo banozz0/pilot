@@ -82,7 +82,7 @@ enum SetupMerge {
     static let settings: [String: @Sendable (Data) throws -> Void] = [
         "capture.backdropPresets": { _ = try JSONDecoder().decode([BackdropPreset].self, from: $0) },
         "capture.videoPresets": { _ = try JSONDecoder().decode([VideoPreset].self, from: $0) },
-        "capture.settings": { _ = try JSONDecoder().decode(CaptureSettings.self, from: $0) },
+        captures: { _ = try JSONDecoder().decode(CaptureSettings.self, from: $0) },
         WorkspaceLayout.key: { _ = try JSONDecoder().decode([String: WorkspaceLayout].self, from: $0) },
         "bar.items": { _ = try JSONDecoder().decode(BarSettings.self, from: $0) },
         "pill.layout": { _ = try JSONDecoder().decode(Pill.Layout.self, from: $0) },
@@ -97,7 +97,25 @@ enum SetupMerge {
         try SetupJSON.line(rows(here.flatMap { try? SetupJSON.read($0) }.flatMap { $0.isList ? $0 : nil }, SetupJSON.read(file), by: "id").0)
     }
 
+    static let captures = "capture.settings"
+
+    /// The file's capture settings, with this Mac's own folders where the file's are outside the home folder: a drive's, or a
+    /// place nobody here picked. How many those were.
+    static func captures(_ here: Data?, _ file: Data, home: String) throws -> (Data, kept: Int) {
+        guard case .object(var merged) = try SetupJSON.read(file) else { throw SetupError("is not what Pilot saves") }
+        let mine = here.flatMap { try? SetupJSON.read($0) }?.fields ?? [:]
+        var kept = 0
+        for name in ["capturesFolder", "recordingsFolder"] {
+            guard let folder = merged[name]?.string, !folder.hasPrefix(home + "/") || folder.split(separator: "/").contains("..") else { continue }
+            merged[name] = mine[name]
+            kept += 1
+        }
+        return (try SetupJSON.line(Value.object(merged)), kept)
+    }
+
     static let dock = "dock.settings"
+    /// Where apps are, by name: "/System/" alone would take in the whole disk, which is at /System/Volumes/Data as well.
+    private static let apps = ["/Applications/", "/System/Applications/", "/System/Library/CoreServices/", "/System/Cryptexes/App/System/Applications/"]
 
     /// The file's Dock with the docks only this Mac has, without the icons that start a program from anywhere but where apps
     /// are, and how many those were: an icon whose app is not here opens by its place.
@@ -107,7 +125,7 @@ enum SetupMerge {
         func plain(_ pins: Value?) -> Value? {
             pins.map { .array($0.items.filter { pin in
                 guard let url = pin.fields["url"]?.string.flatMap(URL.init(string:)) else { return true }
-                let path = url.path(percentEncoded: false), isApp = ["/Applications/", "/System/", home + "/Applications/"].contains(where: path.hasPrefix)
+                let path = url.path(percentEncoded: false), isApp = (apps + [home + "/Applications/"]).contains(where: path.hasPrefix)
                 if url.isFileURL, (url.host() ?? "").isEmpty, isApp, !path.split(separator: "/").contains("..") { return true }
                 dropped += 1
                 return false

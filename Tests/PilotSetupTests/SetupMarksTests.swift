@@ -51,11 +51,18 @@ import Testing
         #expect(missing == [], "no mark in Packaging/setup-items.json: does it go along, or stay?")
     }
 
+    /// A number from another Mac is checked against what Settings allows, so each has to say what that is.
+    @Test func everyNumberHasItsRange() {
+        let numbers = MadeUpMac.settingNames.filter { key in marks.shapes(of: key).contains { [.whole, .number, .numbers].contains($0) } }
+        #expect(numbers.count > 15 && numbers.filter { marks.ranges[$0]?.count != 2 } == [], "no range in Packaging/setup-items.json")
+        for (key, range) in marks.ranges { #expect(range[0] < range[1] && marks.fits(range[1], as: key) && !marks.fits(range[1] * 2 + 1, as: key) && !marks.fits(Double.infinity, as: key) && !marks.fits(Double.nan, as: key)) }
+    }
+
     /// A file says which version of the list made it, so the list never changes under the same number.
     @Test func aChangedListHasANewVersion() throws {
         let text = try String(contentsOf: MadeUpMac.repo.appending(path: "Packaging/setup-items.json"), encoding: .utf8)
         let list = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(#""version""#) }.joined(separator: "\n")
-        #expect(marks.version == 3 && SetupValue.sha(Data(list.utf8)) == "b3c8f0e63439ab76456386a56b92dfb5af3ee87effd8d1d0a7d06f98fa9b400f",
+        #expect(marks.version == 4 && SetupValue.sha(Data(list.utf8)) == "afb2d477648aa691726de8e670b450e7ae11180e7012c6660a5436860f42ca2d",
                 "setup-items.json changed: raise its version by one, then put both new values here")
     }
 

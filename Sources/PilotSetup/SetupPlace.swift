@@ -122,6 +122,14 @@ public struct SetupValue: Sendable {
         return value
     }
 
+    /// The same bytes with it: a program that was turned on.
+    var running: SetupValue {
+        guard !executable else { return self }
+        var value = self
+        (value.executable, value.identity) = (true, hash + "+x")
+        return value
+    }
+
     public static func bytes(_ data: Data, executable: Bool = false) -> SetupValue {
         let hash = sha(data)
         return SetupValue(content: .bytes(data), identity: hash + (executable ? "+x" : ""), hash: hash, executable: executable)
