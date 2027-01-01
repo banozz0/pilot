@@ -58,6 +58,9 @@ public enum BindsKeyboard {
             }
         }
 
+        /// Right Control is a key with Hyper alone (RightControlTap): no other tab has anything to bind on it.
+        public func takes(_ code: Int64) -> Bool { self == .hyper || KeyNames.tapped[code] == nil }
+
         /// The modifier signs a compact key cap shows after the layer key's: "⇧", "⇧⌃"; none for Hyper and Plain.
         public var signs: String {
             switch self {

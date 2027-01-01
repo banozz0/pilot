@@ -56,6 +56,7 @@ class DrawnView: NSView {
     func write(_ panel: DrawnPanel, _ make: () -> Piece) {
         guard panel.stale else { return }
         panel.stale = false
+        panel.owner = self
         panel.sheet = panel.reads.during({
             let sheet = DrawnSheet(style), piece = make()
             piece.put(sheet, .zero)
@@ -99,7 +100,7 @@ class DrawnView: NSView {
     override func keyDown(with event: NSEvent) {
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return super.keyDown(with: event) }
         if event.keyCode == 48, NSApp.isFullKeyboardAccessEnabled { return step(event.modifierFlags.contains(.shift) ? -1 : 1) }
-        if let focus, event.keyCode == 49 || event.keyCode == 36 { return focus.panel.press(focus.spot) }
+        if let focus, event.keyCode == 49 || event.keyCode == 36 { return event.isARepeat ? () : focus.panel.press(focus.spot) }
         if !take(event) { super.keyDown(with: event) }
     }
 
@@ -107,11 +108,15 @@ class DrawnView: NSView {
     private var focus: (panel: DrawnPanel, spot: Int)? {
         panels.lazy.compactMap { panel in panel.ringed.flatMap { panel.sheet.spots.indices.contains($0) ? (panel, $0) : nil } }.first
     }
+    /// The mouse or another view took over: the next Return is not for what Tab was on.
+    func unring() { panels.forEach { $0.ringed = nil } }
+    override func resignFirstResponder() -> Bool { unring(); return super.resignFirstResponder() }
+
     private func step(_ by: Int) {
         let all = panels.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
         let at = focus.flatMap { now in all.firstIndex { $0.panel === now.panel && $0.spot == now.spot } }
         let next = at.map { $0 + by } ?? (by > 0 ? 0 : all.count - 1)
-        panels.forEach { $0.ringed = nil }
+        unring()
         guard all.indices.contains(next) else { return by > 0 ? window!.selectNextKeyView(self) : window!.selectPreviousKeyView(self) }
         let (panel, spot) = all[next]
         panel.ringed = spot
@@ -348,10 +353,11 @@ class DrawnPageView: DrawnView {
 /// A menu row that runs what it is given.
 final class DrawnMenuItem: NSMenuItem {
     private let run: @MainActor () -> Void
-    init(_ title: String, _ run: @escaping @MainActor () -> Void) {
+    init(_ title: String, deletes: Bool = false, _ run: @escaping @MainActor () -> Void) {
         self.run = run
         super.init(title: title, action: #selector(act), keyEquivalent: "")
         target = self
+        if deletes { attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)]) }
     }
     @available(*, unavailable) required init(coder: NSCoder) { fatalError("not from a nib") }
     @objc private func act() { let run = run; MainActor.assumeIsolated { run() } }

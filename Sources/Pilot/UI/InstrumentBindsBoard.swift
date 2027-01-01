@@ -59,10 +59,7 @@ struct InstrumentBindsBoard: View {
                      scale: CGFloat, words: CGFloat?) -> some View {
         let action = spot.code.flatMap { binds.bound[$0]?.first }
         let info = action.flatMap { binds.infos[$0] }
-        let hyper = BindsKeyboard.isLayerKey(spot, layerKeys: layerKeys, layer: layer)
-        let held = !hyper && BindsKeyboard.isHeld(spot, layer: layer)
-        // A bind Pilot does not know draws free, as today's board does.
-        let kind: InstrumentBoardKey.Kind = hyper ? .hyper : held ? .held : info != nil ? .bound : spot.code == nil || spot.modifier != nil ? .modifier : .free
+        let kind = InstrumentBoardKey.Kind.of(spot, bound: info != nil, layer: layer, layerKeys: layerKeys), hyper = kind == .hyper
         let shows = marks.shows(spot)
         let cap = InstrumentBoardKey(
             legend: BindsKeyboard.printed(spot), name: words == nil ? nil : hyper ? "Hyper" : shows.name, glyph: hyper ? nil : shows.glyph, centred: shows.centred, kind: kind,
@@ -72,7 +69,7 @@ struct InstrumentBindsBoard: View {
             least: scale, words: words ?? 1, function: spot.onFunctionRow, spacing: spacing,
             notch: spot.isoReturn ? KeyShape.Notch(step: unit * 0.25, upper: InstrumentBoardFit.key) : nil)
         return Group {
-            if let code = spot.code, spot.modifier == nil || kind == .bound {
+            if let code = spot.code, kind.picks(spot) {
                 Button { pick(code) } label: { cap }
                     .buttonStyle(.plain)
                     .opensOnDoubleClick { open(code) }
@@ -236,6 +233,15 @@ struct InstrumentBoardFit {
 struct InstrumentBoardKey: View {
     enum Kind: Equatable {
         case free, modifier, held, hyper, bound
+
+        /// What `spot` is on `layer`; `bound`: it holds an action Pilot knows (one it does not draws free).
+        static func of(_ spot: BindsKeyboard.Spot, bound: Bool, layer: BindsKeyboard.Layer, layerKeys: [LayerKey]) -> Kind {
+            if BindsKeyboard.isLayerKey(spot, layerKeys: layerKeys, layer: layer) { return .hyper }
+            if BindsKeyboard.isHeld(spot, layer: layer) { return .held }
+            return bound ? .bound : spot.code == nil || spot.modifier != nil ? .modifier : .free
+        }
+        /// Whether a click picks it: right Control only while a bind is on it.
+        func picks(_ spot: BindsKeyboard.Spot) -> Bool { spot.code != nil && (spot.modifier == nil || self == .bound) }
 
         /// `role`, or the ink on the layer key's fill, on a held modifier's and on a module's colour (`group`).
         func ink(_ role: KeyPath<StyleColors, Paint>, group: Int?) -> KeyPath<StyleColors, Paint> {

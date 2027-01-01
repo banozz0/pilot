@@ -2,7 +2,7 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Whether Binds' Keyboard part is the drawn one (speed spec T30): yes, on this branch. `PILOT_DRAWN=0` shows the SwiftUI page.
+/// Whether Binds' Keyboard part is the drawn one (speed spec T30): yes. `PILOT_DRAWN=0` shows the SwiftUI page.
 @MainActor enum DrawnBinds {
     static let isOn = ProcessInfo.processInfo.environment["PILOT_DRAWN"] != "0"
 }
@@ -76,6 +76,7 @@ final class DrawnBindsView: DrawnPageView {
     private let state: DrawnBindsState
     private let keyboard = DrawnPanel("Keyboard"), inspector = DrawnPanel("Picked key")
     private let listener = LayerKeyListener()
+    private let attended = DrawnReads()
     private var board = KeyboardCaptions.current
 
     /// The tab's binds, read again once one changes.
@@ -101,7 +102,8 @@ final class DrawnBindsView: DrawnPageView {
     /// A Hyper press picks its key while the board shows in the window in front, with no editor open.
     override func attend() {
         if !shown || window == nil { listener.stop() }
-        guard shown, let window, window.isKeyWindow, state.editing == nil, engine.settings.layerKeyChosen else { return engine.pickKeys(nil) }
+        let ready = attended.during({ engine.settings.layerKeyChosen && state.editing == nil }, changed: { [weak self] in self?.attend() })
+        guard ready, shown, let window, window.isKeyWindow else { return engine.pickKeys(nil) }
         engine.pickKeys { [weak self] key in
             guard let self else { return }
             state.tab = BindsKeyboard.Layer(hyper: key) ?? state.tab
@@ -184,6 +186,7 @@ final class DrawnBindsView: DrawnPageView {
     @discardableResult private func run(returnKey: Bool, on code: Int64?) -> Bool {
         switch BindsKeyboard.Command(returnKey: returnKey, picked: code, bound: binds?.bound ?? [:]) {
         case .rebind(let action): state.editing = .init(action: action)
+        case .bind(let code) where !state.tab.takes(code): return false
         case .bind(let code): state.editing = .init(action: nil, startKey: startKey(code))
         case .clear(let action): clear(action)
         case nil: return false
@@ -270,12 +273,12 @@ final class DrawnBindsView: DrawnPageView {
         pick.submenu = presets
         menu.addItem(pick)
         menu.addItem(.separator())
-        for row in PresetMenuItems.rows(current) { menu.addItem(DrawnMenuItem(row.title) { PresetAsk.shared.start(row.ask) }) }
+        for row in PresetMenuItems.rows(current) { menu.addItem(DrawnMenuItem(row.title, deletes: row.deletes) { PresetAsk.shared.start(row.ask) }) }
         menu.addItem(.separator())
         menu.addItem(DrawnMenuItem("Import or export binds…") { model.go(AppPlace(.exportImport)) })
         menu.addItem(DrawnMenuItem("Save keyboard map…") { BindsMapSave.run(engine: engine) })
         menu.addItem(.separator())
-        menu.addItem(DrawnMenuItem("Reset all to defaults…") { state.confirmingResetAll = true })
+        menu.addItem(DrawnMenuItem("Reset all to defaults…", deletes: true) { state.confirmingResetAll = true })
         menu.popUp(positioning: nil, at: CGPoint(x: rect.minX, y: rect.maxY + 4), in: panel)
     }
 
@@ -306,15 +309,22 @@ final class DrawnBindsView: DrawnPageView {
         let fit = InstrumentBoardFit.best(marks, boards: board, width: width, measure: measure, whole: true)
         let spacing = InstrumentBoardFit.Spacing(width: width), unit = InstrumentBoardFit.unit(fit.board, width: width)
         let key = key
-        var keys = fit.board.spots.map { spot in
+        let keys = fit.board.spots.map { spot in
             let frame = InstrumentBoardFit.frame(spot, unit: unit, gap: spacing.gap)
             return (frame, spot.code != nil && spot.code == key,
                     keyPiece(spot, cell: frame.size, binds: binds, marks: marks, unit: unit, spacing: spacing, least: fit.scale, measure: measure, picked: spot.code != nil && spot.code == key))
         }
-        // The picked key last: its halo lies over its neighbours.
-        keys = keys.filter { !$0.1 } + keys.filter(\.1)
+        // The picked key last: its halo lies over its neighbours. Tab still takes the keys in the board's order.
+        let painted = keys.indices.filter { !keys[$0].1 } + keys.indices.filter { keys[$0].1 }
         return Piece(size: CGSize(width: width, height: InstrumentBoardFit.height(fit.board, gap: spacing.gap))) { sheet, at in
-            for (frame, _, piece) in keys { piece.put(sheet, CGPoint(x: at.x + frame.minX, y: at.y + frame.midY - piece.size.height / 2)) }
+            let first = sheet.spots.count
+            var spots = Array(repeating: [DrawnSpot](), count: keys.count)
+            for i in painted {
+                let (frame, _, piece) = keys[i], from = sheet.spots.count
+                piece.put(sheet, CGPoint(x: at.x + frame.minX, y: at.y + frame.midY - piece.size.height / 2))
+                spots[i] = Array(sheet.spots[from...])
+            }
+            sheet.spots.replaceSubrange(first..., with: spots.joined())
         }
     }
 
@@ -322,8 +332,7 @@ final class DrawnBindsView: DrawnPageView {
                           least: CGFloat, measure: @escaping (String) -> CGFloat, picked: Bool) -> Piece {
         let kit = kit, colors = style.colors, style = style, layerKeys = engine.settings.layerKeys
         let action = spot.code.flatMap { binds.bound[$0]?.first }, info = action.flatMap { binds.infos[$0] }
-        let hyper = BindsKeyboard.isLayerKey(spot, layerKeys: layerKeys, layer: state.tab)
-        let kind: InstrumentBoardKey.Kind = hyper ? .hyper : BindsKeyboard.isHeld(spot, layer: state.tab) ? .held : spot.code == nil ? .modifier : info == nil ? .free : .bound
+        let kind = InstrumentBoardKey.Kind.of(spot, bound: info != nil, layer: state.tab, layerKeys: layerKeys), hyper = kind == .hyper
         let bound = kind == .bound, module = bound ? action.map(binds.module) : nil
         let shows = marks.shows(spot), name = hyper ? "Hyper" : shows.name
         let notch = spot.isoReturn ? unit * 0.25 : 0
@@ -384,10 +393,10 @@ final class DrawnBindsView: DrawnPageView {
                 }
             }
         }
-        guard let code = spot.code else {
+        guard let code = spot.code, kind.picks(spot) else {
             return face.said(hyper ? "Hyper: \(layerKeys.label)" : spot.legend)
         }
-        return face.pressed(DrawnSpot(label: info.map { "\(spot.legend): \($0.label)" } ?? "\(spot.legend): free", tip: info?.label, on: picked,
+        return face.pressed(DrawnSpot(id: "key \(code)", label: info.map { "\(spot.legend): \($0.label)" } ?? "\(spot.legend): free", tip: info?.label, on: picked,
                                       act: { [weak self] in self?.pick(code) }, twice: { [weak self] in self?.run(returnKey: true, on: code) }))
     }
 
@@ -423,13 +432,14 @@ final class DrawnBindsView: DrawnPageView {
     private func pickedKey(_ binds: HomeBinds, _ width: CGFloat) -> [Piece] {
         guard let key else { return [] }
         if let action = binds.bound[key]?.first, binds.infos[action] != nil { return boundKey(binds, key, action, width) }
-        let kit = kit, colors = style.colors, name = board.full.caption(key)
-        return [Piece.column([
-            .column([kit.text("Free key", \.pageTitle, colors.text),
-                     kit.text(state.tab.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet.", \.caption, colors.text3, width: width - 40)], gap: 2),
-            caps(key),
-            kit.button("Bind something", kind: .primary, sign: "↵") { [weak self] in self?.state.editing = .init(action: nil, startKey: self?.startKey(key)) },
-        ], gap: 14).inset(20, top: 20, bottom: 20, width: width)]
+        let kit = kit, colors = style.colors, name = board.full.caption(key), bindable = state.tab.takes(key)
+        let says = !bindable ? "\(name) is a key with Hyper alone." : state.tab.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet."
+        var parts: [Piece] = [.column([kit.text("Free key", \.pageTitle, colors.text), kit.text(says, \.caption, colors.text3, width: width - 40)], gap: 2)]
+        if bindable {
+            parts.append(caps(key))
+            parts.append(kit.button("Bind something", kind: .primary, sign: "↵") { [weak self] in self?.state.editing = .init(action: nil, startKey: self?.startKey(key)) })
+        }
+        return [Piece.column(parts, gap: 14).inset(20, top: 20, bottom: 20, width: width)]
     }
 
     private func boundKey(_ binds: HomeBinds, _ key: Int64, _ action: String, _ width: CGFloat) -> [Piece] {
@@ -443,17 +453,17 @@ final class DrawnBindsView: DrawnPageView {
             kit.text(binds.infos[action]?.label ?? action, \.pageTitle, colors.text, width: room - 52, heading: true),
             kit.text("\(module) · \(custom ? "bound by you" : "\(store.preset.title) default")", \.caption, colors.text3, width: room - 52)], gap: 2)], gap: 12)
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
-        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = BindsKeyboardPage.warning(for: action, store: store)
+        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = BindsKeyboardPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
         var facts: [(String, String, KeyPath<StyleTypography, TypeRole>, Paint)] = [
             ("Route", action, \.mono, colors.text2), ("Used", "\(engine.today.count(of: action, now: .now)) today", \.caption, colors.text),
             ("Also in", "Launcher › \(module)", \.caption, colors.text)]
         if !more.isEmpty { facts.append(("And", more.joined(separator: ", "), \.caption, colors.text)) }
         facts.append(("Conflicts", clash.map { "macOS: \($0)" } ?? warning ?? "None", \.caption, clash != nil || warning != nil ? colors.accentText : colors.text2))
         let grid = self.facts(facts, room)
-        var acts = [kit.button("Change key", sign: "↵") { [weak self] in self?.state.editing = .init(action: action) },
-                    kit.button("Unbind", kind: .ghost, sign: "⌫") { [weak self] in self?.clear(action) }]
+        var acts = [kit.button("Change key", id: "change \(action)", sign: "↵") { [weak self] in self?.state.editing = .init(action: action) },
+                    kit.button("Unbind", id: "unbind \(action)", kind: .ghost, sign: "⌫") { [weak self] in self?.clear(action) }]
         if custom {
-            let reset = kit.button("", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Back to the \(store.preset.title) default") { [weak self] in
+            let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Back to the \(store.preset.title) default") { [weak self] in
                 self?.writing { try self?.engine.binds.reset(action) }
             }
             acts += [.space(max(0, room - acts[0].size.width - acts[1].size.width - reset.size.width - 24)), reset]
@@ -519,7 +529,7 @@ final class DrawnBindsView: DrawnPageView {
         let kit = kit, colors = style.colors, style = style, room = width - 24
         let onKey = engine.binds.store.binds.filter { $0.key.keyCode == key }
         let head = kit.text("\(board.full.caption(key)) on every tab", \.eyebrow, colors.text3, heading: true)
-        let rows = BindsKeyboard.Layer.allCases.map { other in
+        let rows = BindsKeyboard.Layer.allCases.filter { $0.takes(key) }.map { other in
             let action = onKey.filter { other.tab.holds($0.key) }.map(\.value).sorted().first, on = other == state.tab
             let title = InstrumentBindsPage.title(other), what = action.map { binds.infos[$0]?.label ?? $0 } ?? "free"
             let name = kit.text(title, \.caption, colors.text3), value = kit.text(what, \.caption, action == nil ? colors.text3 : colors.text, width: room - 120)

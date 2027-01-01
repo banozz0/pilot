@@ -2,7 +2,7 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-// Branch-only (speed spec T30): the drawn page's keys, mouse, search and VoiceOver tried off screen.
+// Dev builds only (speed spec T30): the drawn page's keys, mouse, search and VoiceOver tried off screen.
 
 extension DrawnBinds {
     /// The drawn page tried without a hand or a window on the screen: each line is what was done and what came of it.

@@ -3,7 +3,7 @@ import Darwin
 import PilotCore
 import SwiftUI
 
-/// Branch-only bench (speed spec T30): in an offscreen settings process of a dev build, `PILOT_PAGE_BENCH=<out.json>` walks
+/// Dev builds' bench (speed spec T30): in an offscreen settings process of a dev build, `PILOT_PAGE_BENCH=<out.json>` walks
 /// the pages of `PILOT_BENCH_PLAN` (`binds,upkeep,general,…`) `PILOT_BENCH_ROUNDS` times and writes each visit's times.
 /// `PILOT_BENCH_SAMPLE=1` samples the main thread a thousand times a second during the visits, its stacks beside the times.
 /// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=0` shows the SwiftUI Binds; one build shows all.

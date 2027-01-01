@@ -99,6 +99,8 @@ struct Piece {
 /// Something a click, a key or VoiceOver acts on.
 @MainActor
 struct DrawnSpot {
+    /// What it is, for finding it again once the sheet is written anew; its label where it has none.
+    var id: String?
     var label: String
     var tip: String?
     var on = false
@@ -182,6 +184,14 @@ final class DrawnSheet {
         var spot = spot
         spot.ops = start..<ops.count
         spots.append(spot)
+    }
+    /// Where spot `i` is in `next`, written after this; nil once it is gone, or when one of several alike is.
+    func place(of i: Int, in next: DrawnSheet) -> Int? {
+        guard spots.indices.contains(i) else { return nil }
+        let name = spots[i].id ?? spots[i].label
+        func alike(_ sheet: DrawnSheet) -> [Int] { sheet.spots.indices.filter { (sheet.spots[$0].id ?? sheet.spots[$0].label) == name } }
+        let old = alike(self), new = alike(next)
+        return old.count == new.count ? old.firstIndex(of: i).map { new[$0] } : nil
     }
     /// `body`'s words left to what it is part of.
     func quietly(_ body: () -> Void) { let was = inSpot; inSpot = true; body(); inSpot = was }
@@ -294,6 +304,8 @@ final class DrawnPanel: NSView {
     let movesWindow: Bool
     var sheet = DrawnSheet() {
         didSet {
+            ringed = ringed.flatMap { oldValue.place(of: $0, in: sheet) }
+            if spoken != nil { NSAccessibility.post(element: self, notification: .layoutChanged) }
             (pointed, held, spoken) = (nil, nil, nil)
             fitted.forEach { $0.removeFromSuperview() }
             fitted = []
@@ -307,6 +319,8 @@ final class DrawnPanel: NSView {
     private var pointed: Int?
     private var spoken: [NSAccessibilityElement]?
     private var fitted: [NSView] = []
+    /// The view that writes it.
+    weak var owner: DrawnView?
     /// The spot full keyboard access is on.
     var ringed: Int? { didSet { if ringed != oldValue { needsDisplay = true } } }
 
@@ -417,6 +431,7 @@ final class DrawnPanel: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
     override func mouseDown(with event: NSEvent) {
+        owner?.unring()
         guard let i = spot(at: convert(event.locationInWindow, from: nil)) else { return movesWindow ? window?.performDrag(with: event) ?? () : super.mouseDown(with: event) }
         held = i
         if sheet.spots[i].shrinks { setNeedsDisplay(sheet.spots[i].rect) }
@@ -432,8 +447,8 @@ final class DrawnPanel: NSView {
 
     /// What a click, a key and VoiceOver do on spot `i`.
     func press(_ i: Int) {
+        guard sheet.spots.indices.contains(i), sheet.spots[i].enabled else { return }
         let spot = sheet.spots[i]
-        guard spot.enabled else { return }
         if let text = spot.info { show(text, spot.rect) } else if let opens = spot.opens { opens(self, spot.rect) } else { spot.act() }
     }
 
@@ -482,7 +497,11 @@ final class DrawnPanel: NSView {
             element.setAccessibilityHelp(spot.tip)
             element.setAccessibilitySelected(spot.on)
             element.setAccessibilityEnabled(spot.enabled)
-            element.act = { [weak self] in self?.press(i) }
+            // VoiceOver may hold this one while the sheet is written anew: it presses what it named, or nothing.
+            element.act = { [weak self, sheet = self.sheet] in
+                guard let self else { return }
+                if let at = self.sheet === sheet ? i : sheet.place(of: i, in: self.sheet) { press(at) }
+            }
             return (spot.rect, element)
         }
         all.sort { abs($0.0.midY - $1.0.midY) > 12 ? $0.0.midY < $1.0.midY : $0.0.minX < $1.0.minX }
@@ -549,7 +568,7 @@ struct DrawnParts {
     }
 
     /// A button (InstrumentButtonStyle).
-    func button(_ title: String, kind: InstrumentButtonStyle.Kind = .raised, symbol: String? = nil, sign: String? = nil, label: String? = nil, tip: String? = nil,
+    func button(_ title: String, id: String? = nil, kind: InstrumentButtonStyle.Kind = .raised, symbol: String? = nil, sign: String? = nil, label: String? = nil, tip: String? = nil,
                 tail: [Piece] = [], enabled: Bool = true, opens: ((DrawnPanel, CGRect) -> Void)? = nil, act: @escaping () -> Void) -> Piece {
         let ink = kind == .primary ? colors.onInverse : kind == .ghost ? colors.text2 : colors.text
         var parts: [Piece] = []
@@ -567,7 +586,7 @@ struct DrawnParts {
             }
         }
         .cut(to: style.density.control)
-        .pressed(DrawnSpot(label: label ?? title, tip: tip, enabled: enabled, shrinks: true, act: act, opens: opens))
+        .pressed(DrawnSpot(id: id, label: label ?? title, tip: tip, enabled: enabled, shrinks: true, act: act, opens: opens))
     }
     private func dim(_ paint: Paint, _ enabled: Bool) -> Paint { enabled ? paint : Paint(paint.rgb, paint.alpha * 0.45) }
 

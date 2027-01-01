@@ -72,8 +72,8 @@ struct BindsKeyboardPage: View {
     private var chosen: Bool { engine.settings.layerKeyChosen }
 
     /// A plain combo's macOS-shadow warning (section 7: it stays on the row); nil for a Hyper bind.
-    static func warning(for action: String, store: BindStore) -> String? {
-        store.trigger(for: action).flatMap(PlainComboShadow.warning)
+    static func warning(for action: String, store: BindStore, layerKeys: [LayerKey]) -> String? {
+        store.trigger(for: action).flatMap { PlainComboShadow.warning(for: $0) ?? RightControlTap.warning(for: $0, layerKeys: layerKeys) }
     }
 
     /// A bind's keys after Hyper's, as Instrument's big caps show them: the tab's modifiers and the key as `board`

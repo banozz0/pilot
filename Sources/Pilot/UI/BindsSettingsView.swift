@@ -361,6 +361,7 @@ struct BindEditor: View {
     func save(_ key: Key) {
         guard ready, let target else { return }
         if let mouse { return saveMouse(mouse) }
+        guard key.canBePressed else { return refusal = "Right Control is a key with Hyper alone. Pick Hyper on its own, or another key." }
         var binds = engine.binds
         do { try BindWrite.save(plan, target, to: key, from: action, in: &binds) } catch {
             return refusal = BindsPage.refusal(error, actions: actions)
