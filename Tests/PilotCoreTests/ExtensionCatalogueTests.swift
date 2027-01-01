@@ -492,9 +492,9 @@ struct ExtensionCatalogueTests {
     }
 
     /// Its archive and its files are asked side by side; each way alone is enough, the other refused, stuck, cut off or
-    /// changed. With both bad nothing is installed.
+    /// changed. With both bad, or stopped on the way, nothing is installed.
     @Test("A pack whose index names its archive comes whole from the archive or from its files, whichever is there first; one byte changed in the archive, nothing of it is taken (speed spec T36, W50)",
-          arguments: ["files refused", "files cut off", "archive changed", "archive cut off", "archive stuck", "both bad"])
+          arguments: ["files refused", "files cut off", "files stuck", "archive changed", "archive cut off", "archive stuck", "both bad", "stopped"])
     func archive(_ kind: String) async throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -509,24 +509,32 @@ struct ExtensionCatalogueTests {
         let source = ExtensionCatalogue.Source { path, _ in
             asked.withLock { $0.append(path) }
             let whole = path.hasPrefix("releases/"), manifest = path.hasSuffix("/manifest.json")
-            if whole, kind == "archive stuck" { try await Task.sleep(for: .seconds(60)) }
+            if kind == "stopped" || kind == (whole ? "archive stuck" : "files stuck") { try await Task.sleep(for: .seconds(60)) }
             if !whole, kind == "files refused" { throw ExtensionCatalogue.Problem.unreachable("refused") }
-            // Some files are in already when the others turn out cut off.
-            if whole, kind == "files cut off" { try await Task.sleep(for: .milliseconds(200)) }
+            // The bad way answers first, so it is the one that could be taken.
+            if kind == "files cut off" ? whole : !whole && ["archive changed", "archive cut off"].contains(kind) { try await Task.sleep(for: .milliseconds(200)) }
             let data = try Data(contentsOf: (whole ? dir : Self.repo.appending(path: "catalogue")).appending(path: path))
             let cut = whole ? kind == "archive cut off" : !manifest && ["files cut off", "both bad"].contains(kind)
             return cut ? data.prefix(data.count / 2) : data
         }
         let library = dir.appending(path: "themes").path
         let installer = ThemeInstaller(store: ThemePackStore(root: library, writableRoot: library), source: source, trash: { _ in })
-        if kind == "both bad" {
-            await #expect(throws: ExtensionCatalogue.Problem.self) { try await installer.install(theme, expecting: nil) }
+        let start = ContinuousClock.now
+        if kind == "both bad" || kind == "stopped" {
+            let get = Task { _ = try await installer.install(theme, expecting: nil) }
+            if kind == "stopped" {
+                while asked.withLock({ $0.count }) < 5, ContinuousClock.now - start < .seconds(10) { try await Task.sleep(for: .milliseconds(10)) }
+                get.cancel()
+                await #expect(throws: CancellationError.self) { try await get.value }
+                #expect(ContinuousClock.now - start < .seconds(20), "both ways stop at once")
+            } else {
+                await #expect(throws: ExtensionCatalogue.Problem.self) { try await get.value }
+            }
             #expect(try FileManager.default.contentsOfDirectory(atPath: library).isEmpty, "nothing of it is left")
             return
         }
-        let start = ContinuousClock.now
         try await installer.install(theme, expecting: nil)
-        #expect(ContinuousClock.now - start < .seconds(20), "a stuck archive is let go once the files are here")
+        #expect(ContinuousClock.now - start < .seconds(20), "a stuck way is let go once the other has them all")
         #expect(asked.withLock { $0 }.contains(ExtensionCatalogue.Source.release(archive.name)), "GitHub counts the download")
         #expect(installer.installed(["abyss"])["abyss"] == theme.digest)
     }
