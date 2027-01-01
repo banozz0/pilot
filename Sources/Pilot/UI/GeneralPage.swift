@@ -191,17 +191,8 @@ struct GeneralPage: View {
 
     /// The front's Startup: Launch at login and Run setup again.
     private var startup: some View {
-        @Bindable var settings = engine.settings
-        return KitBlock(title: "Startup", symbol: "power") {
-            BlockRow(first: true) {
-                Toggle("Launch at login", isOn: $settings.launchAtLogin)
-                    .toggleStyle(.pilotSwitchRow(info: "Pilot opens when you log in, so Hyper and your binds work from the start."))
-            }
-            if let problem = LoginItem.shared.problem {
-                BlockRow { FinePrint(text: "Launch at login: \(problem)", color: ink.red) }
-            } else if LoginItem.shared.status == .requiresApproval {
-                BlockRow { Text("Waiting for your OK in System Settings › General › Login Items.").font(ink.ui(12)).foregroundStyle(ink.muted) }
-            }
+        KitBlock(title: "Startup", symbol: "power") {
+            LaunchAtLoginRows(settings: engine.settings)
             // Q847: onboarding again from its first screen; nothing set up is undone, a run in progress resumes.
             BlockRow {
                 Text("Setup")
@@ -383,6 +374,28 @@ struct GeneralPage: View {
     }()
 }
 
+
+/// Launch at login, with what macOS says of it under the switch: a failure, or that it waits for an approval.
+struct LaunchAtLoginRows: View {
+    @Environment(\.ink) private var ink
+    @Bindable var settings: PilotSettings
+    var item: LoginItem = .shared
+    /// What macOS said as the rows showed and after each press of the switch: never asked while they draw.
+    @State private var status: LaunchAtLogin.Status?
+
+    var body: some View {
+        BlockRow(first: true) {
+            Toggle("Launch at login", isOn: $settings.launchAtLogin)
+                .toggleStyle(.pilotSwitchRow(info: "Pilot opens when you log in, so Hyper and your binds work from the start."))
+        }
+        .task(id: settings.launchAtLogin) { status = await item.read() }
+        if let problem = item.problem {
+            BlockRow { FinePrint(text: "Launch at login: \(problem)", color: ink.red) }
+        } else if (item.mainStatus ?? status) == .requiresApproval {
+            BlockRow { Text("Waiting for your OK in System Settings › General › Login Items.").font(ink.ui(12)).foregroundStyle(ink.muted) }
+        }
+    }
+}
 
 /// Terminal drop's download in Extras (T76; General › Data's until spec extras-page): Ghostty's pack on this Mac or not, with the model rows' Download, progress and
 /// Cancel, or Remove.

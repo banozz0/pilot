@@ -3,6 +3,7 @@ import AppKit
 import CoreAudio
 import PilotCore
 import SwiftUI
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -64,6 +65,24 @@ struct SettingsPagesTests {
             #expect(audio.adds == audio.removes, "hide \(cycle): \(audio.adds) added, \(audio.removes) removed")
         }
         #expect(audio.adds == 10, "each show the reads waited for follows the sound once")
+    }
+
+    @Test("Launch at login's rows never ask macOS for the login item while they draw: asked off the main thread, its answer comes under the switch")
+    func loginItemReadOffMain() async throws {
+        testApp()
+        let asked = Mutex((main: 0, off: 0))
+        let item = LoginItem(service: .init(status: { @Sendable in
+            let main = Thread.isMainThread
+            asked.withLock { if main { $0.main += 1 } else { $0.off += 1 } }
+            return .requiresApproval
+        }, register: {}, unregister: {}))
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
+        defer { window.close() }
+        let first = view.fittingSize.height, limit = Date.now + 5
+        while view.fittingSize.height <= first, Date.now < limit { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(view.fittingSize.height > first, "the line that waits for an approval came")
+        #expect(asked.withLock { $0 } == (0, 1))
     }
 
     static func clipboard() -> ClipboardSettingsView {
