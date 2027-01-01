@@ -76,9 +76,6 @@ extension StyleTokens {
     }
 
     private func recoloured(_ colors: StyleColors, dark: Bool) -> StyleTokens {
-        var tokens = StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density)
-        tokens.scale = scale
-        tokens.inked = true
-        return tokens
+        StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density, scale: scale, inked: true)
     }
 }

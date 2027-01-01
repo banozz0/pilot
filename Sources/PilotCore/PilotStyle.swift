@@ -140,7 +140,7 @@ public struct StyleDensity: Equatable, Sendable {
 
 /// Everything a restyled surface draws from: one style in one theme, dark or light as the theme is.
 /// The tokens live in one shared box: a view holding them (`@Environment(\.style)` keeps its value inline) copies one
-/// reference, not a hundred-odd fields, and its compiled copy and destroy code shrinks with it (about 13 KB a view type,
+/// reference, all of it, not a hundred-odd fields, and its compiled copy and destroy code shrinks with it (about 13 KB a view type,
 /// 2026-10-16).
 public struct StyleTokens: Equatable, Sendable {
     private final class Box: Sendable {
@@ -151,17 +151,19 @@ public struct StyleTokens: Equatable, Sendable {
         let radii: StyleRadii
         let depth: StyleDepths
         let density: StyleDensity
+        let scale: Double
+        let inked: Bool
         init(kind: PilotStyle, dark: Bool, colors: StyleColors, type: StyleTypography, radii: StyleRadii, depth: StyleDepths,
-             density: StyleDensity) {
+             density: StyleDensity, scale: Double, inked: Bool) {
             self.kind = kind; self.dark = dark; self.colors = colors; self.type = type; self.radii = radii; self.depth = depth
-            self.density = density
+            self.density = density; self.scale = scale; self.inked = inked
         }
     }
     private let box: Box
 
     init(kind: PilotStyle, dark: Bool, colors: StyleColors, type: StyleTypography, radii: StyleRadii, depth: StyleDepths,
-         density: StyleDensity) {
-        box = Box(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density)
+         density: StyleDensity, scale: Double = 1, inked: Bool = false) {
+        box = Box(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density, scale: scale, inked: inked)
     }
 
     /// Which style these are; a restyled view branches on it only where the two new styles really differ.
@@ -174,24 +176,21 @@ public struct StyleTokens: Equatable, Sendable {
     public var density: StyleDensity { box.density }
 
     public static func == (a: StyleTokens, b: StyleTokens) -> Bool {
-        a.scale == b.scale && a.inked == b.inked && (a.box === b.box || (a.kind == b.kind && a.dark == b.dark && a.colors == b.colors
-            && a.type == b.type && a.radii == b.radii && a.depth == b.depth && a.density == b.density))
+        a.box === b.box || (a.scale == b.scale && a.inked == b.inked && a.kind == b.kind && a.dark == b.dark && a.colors == b.colors
+            && a.type == b.type && a.radii == b.radii && a.depth == b.depth && a.density == b.density)
     }
 
     /// What every size here was multiplied by (scaled(_:)): 1 as a style is drawn, PilotStyle.scale in the app window and
     /// the menu; Ink's faces take it too, so a view's own point sizes grow with the tokens.
-    public internal(set) var scale: Double = 1
+    public var scale: Double { box.scale }
     /// Recoloured for a bar colour the theme did not pick (inked(on:)): a view that keeps the theme's own colours (Theme)
     /// takes these instead.
-    public internal(set) var inked = false
+    public var inked: Bool { box.inked }
 
     /// These tokens with `type` in place of their own, at the same scale: the Hyper+Space menu's Classic face, JetBrains
     /// Mono in every role (menu Rail and Classic T8).
     public func retyped(_ type: StyleTypography) -> StyleTokens {
-        var tokens = StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density)
-        tokens.scale = scale
-        tokens.inked = inked
-        return tokens
+        StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density, scale: scale, inked: inked)
     }
 
     /// These tokens with every type role's size, a row's and a control's height times `factor` (C3): the surface one
@@ -206,10 +205,8 @@ public struct StyleTokens: Equatable, Sendable {
         }
         var density = density
         (density.row, density.control) = ((density.row * factor).rounded(), (density.control * factor).rounded())
-        var tokens = StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density)
-        tokens.scale = scale * factor
-        tokens.inked = inked
-        return tokens
+        return StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density,
+                           scale: scale * factor, inked: inked)
     }
 
     /// `style`'s tokens in `theme`, dark or light as the theme is: Instrument's colours from it (instrumentColors).
