@@ -22,7 +22,25 @@ enum SetupChange {
     static func list() async throws(ControlError) -> JSONValue {
         var list = try await YourSetup.ask("list").fields
         if unsaid, let made { list["result"] = made }
+        if case .object(var result)? = list["result"] {
+            result["after"] = result["after"].map(withoutKeysHere)
+            list["result"] = .object(result)
+        }
         return .object(list)
+    }
+
+    /// A key that is on this Mac already need not be typed again.
+    static func withoutKeysHere(_ after: JSONValue) -> JSONValue {
+        guard case .object(var fields) = after, let names = fields["passwords"]?.items else { return after }
+        let here = YourSetup.keysHere()
+        fields["passwords"] = .array(names.filter { name in !here.contains { name == .string($0) } })
+        return .object(fields)
+    }
+
+    static func preview(_ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
+        var look = try await YourSetup.ask("preview", more).fields
+        look["after"] = look["after"].map(withoutKeysHere)
+        return .object(look)
     }
 
     /// A sandbox, a probe or a test run changes nothing outside its folder: no Dock, no apps, no window, no restart.
@@ -119,11 +137,10 @@ enum SetupChange {
         for (verb, list) in [("ext", "extensions"), ("widget", "widgets")] {
             for id in missing(list, after) { _ = await ControlSocket.own(verb, ["get", id]) }
         }
-        let apps = Set(WebAppDirectory.list().map(\.url))
-        for app in after["webApps"]?.items ?? [] {
-            guard let name = app.fields["name"]?.string, let url = app.fields["url"]?.string, let spec = try? WebAppSpec(name: name, url: url), !apps.contains(spec.url),
-                  !exists(WebAppStamper.applicationsFolder.appending(path: spec.appFileName)) else { continue }
-            do { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
+        for (spec, there) in webAppsToMake(after) {
+            do {
+                if let there { _ = try await WebAppEdit.save(there, as: spec) } else { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } }
+            } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
         }
         _ = try? await YourSetup.ask("settle")
     }
@@ -132,6 +149,27 @@ enum SetupChange {
     nonisolated static func missing(_ list: String, _ after: [String: JSONValue]) -> [String] {
         let folder = PilotFolder.support.appending(path: list == "widgets" ? "Widgets" : "Extensions")
         return (after[list]?.items ?? []).compactMap { $0.fields["id"]?.string }.filter { Extension.isName($0) && !exists(folder.appending(path: $0)) }
+    }
+
+    /// The web apps this Mac lacks, and those here that lack the code just turned on. What one here has of its own stays. A
+    /// name that is another app's in Applications is left alone.
+    nonisolated static func webAppsToMake(_ after: [String: JSONValue], here: [InstalledWebApp] = WebAppDirectory.list(), taken: (String) -> Bool = {
+        exists(WebAppStamper.applicationsFolder.appending(path: $0))
+    }) -> [(spec: WebAppSpec, there: InstalledWebApp?)] {
+        (after["webApps"]?.items ?? []).compactMap { app in
+            guard let name = app.fields["name"]?.string, let url = app.fields["url"]?.string, var spec = try? WebAppSpec(name: name, url: url) else { return nil }
+            spec.externalBrowser = app.fields["externalBrowser"]?.string
+            spec.account = app.fields["account"]?.string
+            spec.sameSiteHosts = app.fields["sameSiteHosts"]?.items.compactMap(\.string) ?? []
+            if let settings = app.fields["settings"], let data = try? JSONEncoder().encode(settings), let read = try? JSONDecoder().decode(WebAppSettings.self, from: data),
+               WebAppEdit.check(read) == nil { spec.settings = read }
+            guard let there = here.first(where: { $0.bundleID == spec.bundleID }) else { return taken(spec.appFileName) ? nil : (spec, nil) }
+            var full = there.spec
+            if full.sameSiteHosts.isEmpty { full.sameSiteHosts = spec.sameSiteHosts }
+            if full.settings.js.isEmpty { full.settings.js = spec.settings.js }
+            if full.settings.extensions.isEmpty { full.settings.extensions = spec.settings.extensions }
+            return full == there.spec ? nil : (full, there)
+        }
     }
 
     // MARK: The press

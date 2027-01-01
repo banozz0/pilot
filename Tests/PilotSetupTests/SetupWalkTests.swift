@@ -302,13 +302,19 @@ import PilotCore
         #expect(!binds.isDisabled("scripts.run:bert.sh") && !off.contains("scripts.run:bert.sh"))
         #expect(bert.text("support/Scripts/bert.sh")?.contains("echo bert") == true)
         #expect(result.after.extensions.isEmpty)
+        // A web app comes at once, what runs in it or widens its site later.
+        let mail = try #require(result.after.webApps.first)
+        #expect(mail.name == "Mail" && mail.account == "Work" && mail.externalBrowser == "com.apple.Safari" && mail.settings?.fields["windowSize"]?.string == "phone")
+        #expect(mail.sameSiteHosts == nil && mail.settings?.fields["js"] == nil && mail.settings?.fields["extensions"] == nil)
         #expect(result.after.off.contains("Scripts/anna.sh") && result.after.off.contains("Extensions/anna-ext"))
     }
 
     @Test func whatArrivedOffIsTurnedOnAndGoesBack() throws {
         _ = try open(bert)
         let before = bert.state()
-        #expect(try bert.store.waitingOff().map(\.name) == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
+        let waits = try bert.store.waitingOff()
+        #expect(waits.map(\.name).filter { !$0.hasPrefix("WebApps/") } == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
+        #expect(waits.contains { $0.title == "Add-ons of Mail" } && waits.count == 5)
         bert.clock += 60
         _ = try bert.apply.prepare(on: ["Scripts/anna.sh"], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
@@ -319,6 +325,7 @@ import PilotCore
         _ = try bert.apply.prepare(on: [], pilot: "1.2")
         let all = try #require(bert.apply.run())
         #expect(all.end == .done)
+        #expect(all.after.webApps.first?.sameSiteHosts == ["example.org"] && all.after.webApps.first?.settings?.fields["js"]?.string == "alert(1)")
         #expect(bert.text("support/Extensions/anna-ext/run.sh") != nil && bert.settings.held[SetupMarks.offKey] == nil)
         #expect(bert.text("support/ExtensionData/anna-ext/preferences.json")?.contains("anna") == true)
         #expect(try bert.store.waitingOff() == [])
@@ -327,7 +334,7 @@ import PilotCore
         let first = try #require(bert.store.keptCopies().dropFirst().first?.name)
         #expect(try back(bert, to: first).end == .done)
         #expect(MadeUpMac.differs(before, bert.state()) == [])
-        #expect(try bert.store.waitingOff().count == 4)
+        #expect(try bert.store.waitingOff() == waits)
     }
 
     @Test func keysAndNotesOfBothMacsStay() throws {

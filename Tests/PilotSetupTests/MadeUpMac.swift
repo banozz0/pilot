@@ -222,7 +222,7 @@ final class MadeUpMac {
         let login = "anna:\(Self.canary)"
         let facts = SetupFacts(pilot: "1.2", theme: .init(id: "void", title: "Void"), webApps: [
             .init(name: "Mail", url: "https://\(login)@mail.example.com/in?box=1#top", externalBrowser: "com.apple.Safari", account: "Work", sameSiteHosts: ["example.org"],
-                  settings: .object(["windowSize": .string("phone")]))])
+                  settings: .object(["windowSize": .string("phone"), "js": .string("alert(1)"), "extensions": .array([.string("dark")])]))])
         try SetupFile.write(store.outgoing(facts), to: url)
     }
 }

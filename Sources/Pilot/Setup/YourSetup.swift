@@ -63,9 +63,18 @@ enum YourSetup {
             }
             return .object(fields)
         }
+        let keys = keysHere().map(JSONValue.string)
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        return .object(["pilot": .string(pilot), "theme": theme, "webApps": .array(web), "left": .array(left),
+        return .object(["pilot": .string(pilot), "theme": theme, "webApps": .array(web), "left": .array(left), "keys": .array(keys),
                         "macOS": .string("\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"), "macID": id.map(JSONValue.string) ?? .null])
+    }
+
+    /// The keys typed into Pilot itself, by name; macOS is asked whether they are there, never for them.
+    nonisolated static func keysHere() -> [String] {
+        guard PilotStore.folder == nil, !isTestRun else { return [] }
+        let store = KeychainAIKeys()
+        return AIProvider.allCases.filter { $0.key != .none && store.hasKey($0) }.map { $0.title.hasSuffix("key") ? $0.title : "\($0.title) API key" }
+            + (Giphy.keychain.exists() ? ["GIPHY key"] : [])
     }
 
     /// This Mac's own name in every file it saves, whatever the computer is called then: made at random at the first save.
@@ -128,8 +137,8 @@ enum YourSetup {
                 let file = path(words[1])
                 guard !FileManager.default.fileExists(atPath: file) else { throw ControlError(.badValue, "\(file) exists; give a new path") }
                 return try await gate.allow(.init("Save your setup", file), peer: call.peer) { () throws(ControlError) in try await ask("save", ["file": .string(file)]) }
-            case ("preview", 2): return try await ask("preview", more.merging(["file": .string(path(words[1]))]) { $1 })
-            case ("preview-back", 2): return try await ask("preview", more.merging(["back": .string(words[1])]) { $1 })
+            case ("preview", 2): return try await SetupChange.preview(more.merging(["file": .string(path(words[1]))]) { $1 })
+            case ("preview-back", 2): return try await SetupChange.preview(more.merging(["back": .string(words[1])]) { $1 })
             case ("open", 2), ("back", 2), ("on", 1):
                 if words[0] == "open" { more["file"] = .string(path(words[1])) } else if words[0] == "back" { more["back"] = .string(words[1]) }
                 let what = words[0] == "on" ? "Turn on what came from another Mac" : words[0] == "open" ? "Use the setup in" : "Put back the setup kept as"

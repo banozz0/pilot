@@ -63,12 +63,12 @@ struct OpenSetupSheet: View {
     /// The last change, and what of it waits.
     private func last(_ result: [String: JSONValue]) -> some View {
         let after = result["after"]?.fields ?? [:], done = result["end"]?.string == "done"
-        let missing = SetupChange.missing("extensions", after).count + SetupChange.missing("widgets", after).count
+        let missing = SetupChange.missing("extensions", after).count + SetupChange.missing("widgets", after).count + SetupChange.webAppsToMake(after).count
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
             SetupRows(rows: (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0))
             if missing > 0 {
                 BlockRow {
-                    SetupLine(symbol: "puzzlepiece.extension", title: "\(missing) not installed yet", detail: "They come from Pilot's own list")
+                    SetupLine(symbol: "puzzlepiece.extension", title: "\(missing) not installed yet", detail: "Extensions, widgets and web apps")
                     Spacer()
                     Button(busy ? "Trying…" : "Try again") { Task { busy = true; await read(["again"]); busy = false } }.buttonStyle(.pilot).disabled(busy)
                 }
@@ -203,10 +203,11 @@ struct SetupPreview: View {
     }
 
     private var waits: some View {
-        let after = look["after"]?.fields ?? [:], removed = look["removed"]?.items.compactMap(\.string) ?? [], newer = look["unknown"]?.items.count ?? 0
+        let after = look["after"]?.fields ?? [:], removed = look["removed"]?.items.compactMap(\.string) ?? [], there = look["leftThere"]?.items ?? []
         var rows = SetupWords.waits(after, left: look["left"], off: after["off"]?.items.count ?? 0)
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.few(removed.map { ($0 as NSString).lastPathComponent })), at: 0) }
-        if newer > 0 { rows.append(("arrow.up.circle", "\(newer) need\(newer == 1 ? "s" : "") a newer Pilot", "Left out for now")) }
+        let stayed = Int(there.compactMap { $0.fields["count"]?.number }.reduce(0, +))
+        if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
         if isFile { rows.append(("lock.shield", "macOS permissions", "One by one, as Pilot needs them")) }
         return KitBlock(title: isFile ? "Waits for you afterwards" : "Good to know") {
             SetupRows(rows: rows.isEmpty ? [("checkmark", "Nothing else", "")] : rows)
@@ -292,7 +293,7 @@ enum SetupWords {
         var parts = [("added", "new"), ("replaced", kind == "settings" ? "changed" : "replaced"), ("removed", "removed"), ("twice", "kept twice")].compactMap { key, word in
             counts[key]?.number.flatMap { $0 > 0 ? "\(Int($0)) \(word)" : nil }
         }
-        let install = kind == "widgets" ? SetupChange.missing("widgets", after).count : kind == "extensions" ? SetupChange.missing("extensions", after).count + (after["webApps"]?.items.count ?? 0) : 0
+        let install = kind == "widgets" ? SetupChange.missing("widgets", after).count : kind == "extensions" ? SetupChange.missing("extensions", after).count + SetupChange.webAppsToMake(after).filter { $0.there == nil }.count : 0
         if install > 0 { parts.append("\(install) to install") }
         return look.isEmpty ? "" : parts.isEmpty ? "No change" : parts.joined(separator: ", ")
     }

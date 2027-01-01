@@ -155,16 +155,28 @@ struct SetupImport {
             let old = (try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []
             if let value = try? SetupValue.setting(Set(old).union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
+        if kinds.contains(.extensions) { webApps() }
         plan.changes = next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) }.sorted { $0.place < $1.place }
         plan.after.off = Array(Set(plan.after.off)).sorted()
         let contents = file.contents
         if kinds.contains(.extensions) { plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) } }
         if kinds.contains(.widgets) { plan.after.widgets = contents.widgets.filter { valid($0.id) && !holds("Widgets/\($0.id)/widget.json") && store.marks.pilots.widgets.contains($0.id) } }
-        if kinds.contains(.extensions) { plan.after.webApps = contents.webApps.filter { ["http", "https"].contains(URL(string: $0.url)?.scheme?.lowercased() ?? "") } }
         if kinds.contains(.theme) { plan.after.theme = contents.theme }
         plan.after.passwords = contents.passwords
         if kinds.contains(.keys) { plan.after.apps = contents.apps.filter { !hasApp($0.id) }.map { $0.title ?? $0.id } }
         plan.counts = plan.counts.filter { $0.value.total > 0 }
+    }
+
+    /// A web app comes whole but for what runs in its page or takes other sites for its own: that waits until it is turned on.
+    private mutating func webApps() {
+        for app in file.contents.webApps where ["http", "https"].contains(URL(string: app.url)?.scheme?.lowercased() ?? "") {
+            let plain = app.withoutCode
+            plan.after.webApps.append(plain)
+            guard plain != app, let data = try? app.held() else { continue }
+            let unit = SetupContents.WebApp.folder + SetupValue.sha(Data("\(app.url) \(app.account ?? "")".utf8)).prefix(16)
+            set(.file(.support, "\(SetupStore.offFolder)\(unit)/app.json"), .bytes(data), nil)
+            plan.after.off.append(unit)
+        }
     }
 
     private func valid(_ id: String) -> Bool { Extension.isName(id) }
@@ -462,6 +474,14 @@ enum SetupTurnOn {
         }
         let wanted = units.filter { unit in names?.contains(unit.key) ?? true }
         for (unit, files) in wanted {
+            if unit.hasPrefix(SetupContents.WebApp.folder) {
+                // Pilot makes web apps itself, once it runs again.
+                for file in files {
+                    plan.after.webApps.append(try JSONDecoder().decode(SetupContents.WebApp.self, from: file.value.data()))
+                    next[.file(.support, SetupStore.offFolder + file.path)] = .some(nil)
+                }
+                continue
+            }
             // The whole of it in place of what is here: two versions of one extension are never mixed.
             if !unit.hasPrefix("Scripts/") {
                 for case .file(.support, let path) in here.values.keys where path.hasPrefix(unit + "/") { next[.file(.support, path)] = .some(nil) }

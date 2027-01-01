@@ -9,6 +9,8 @@ public struct SetupFacts: Codable, Sendable {
     public var macOS: String?, macID: String?
     /// What Pilot itself could not read of them.
     public var left: [SetupLeftOut]?
+    /// The keys typed into Pilot itself, by name: "OpenAI API key". Never the keys.
+    public var keys: [String]?
     public init(pilot: String, theme: SetupContents.Listed? = nil, webApps: [SetupContents.WebApp] = []) {
         self.pilot = pilot; self.theme = theme; self.webApps = webApps
     }
@@ -48,7 +50,7 @@ extension SetupStore {
         }
         setup.contents.extensions = extensions.sorted().map { listed($0, "Extensions", "extension.json") }
         setup.contents.widgets = widgets.sorted().map { listed($0, "Widgets", "widget.json") }
-        setup.contents.passwords = passwords(in: snapshot)
+        setup.contents.passwords = (facts.keys ?? []) + passwords(in: snapshot)
         setup.contents.apps = Self.apps(in: setup).map { .init(id: $0, title: title($0)) }
         return setup
     }

@@ -110,6 +110,13 @@ struct SaveSetupSheet: View {
         KitBlock(title: title, symbol: symbol) { ForEach(rows, id: \.self) { row in BlockRow(first: row == rows[0]) { Text(row).lineLimit(2).fixedSize(horizontal: false, vertical: true); Spacer() } } }
     }
 
+    /// A file's own count of what stayed on the Mac it is from: it holds no names.
+    static func reasons(_ left: [JSONValue]) -> String {
+        var counts: [String: Int] = [:]
+        for one in left { counts[one.fields["why"]?.string ?? "", default: 0] += Int(one.fields["count"]?.number ?? 0) }
+        return stays.compactMap { why, title in counts[why].map { "\(title): \($0)" } }.joined(separator: ", ")
+    }
+
     /// What stays, by reason: each with the first of its names.
     private var left: [String] {
         let all = (look?.fields["leftOut"]?.items ?? []).map(\.fields)
