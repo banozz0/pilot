@@ -1,0 +1,337 @@
+import Foundation
+import Testing
+import PilotCore
+@testable import PilotSetup
+
+/// The walk over every store and every kind, on two made-up Macs: nothing moves before the copy of this Mac is written and
+/// read back, a change that stops anywhere is finished or undone, and the way back is exact (spec setup-on-every-mac, T3, T4).
+@Suite struct SetupWalkTests {
+    let anna = MadeUpMac("anna"), bert = MadeUpMac("bert")
+    let file: URL
+    static let all = Set(SetupKind.allCases)
+
+    init() throws {
+        file = anna.root.appending(path: "Anna's Pilot.pilotsetup")
+        try anna.save(to: file)
+    }
+
+    private func open(_ mac: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
+        _ = try mac.apply.prepare(file, kinds: kinds, pilot: "1.2")
+        return try #require(mac.apply.run())
+    }
+
+    private func back(_ mac: MadeUpMac, to kept: String?) throws -> SetupResult {
+        mac.clock += 60
+        _ = try mac.apply.prepare(back: #require(kept), kinds: Self.all, pilot: "1.2")
+        return try #require(mac.apply.run())
+    }
+
+    @Test func aWholeSetupComesInAndGoesBackExactly() throws {
+        let before = bert.state(), canaries = bert.canaryState()
+        let result = try open(bert)
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(bert.canaryState() == canaries)
+        #expect(MadeUpMac.differs(before, bert.state()).count > 60)
+        // Every list was read and merged: nothing is left but what never comes in.
+        #expect(result.left == ["ai.baseURL.one: type it here again, so a key typed on this Mac is not sent there", "The theme worn is in use on this Mac, so it stays as it is"])
+        // Every setting that goes arrived, but those that only ever grow and the ones never written.
+        for key in MadeUpMac.settingNames {
+            let held = try SetupValue.setting(#require(bert.settings.held[key])).identity
+            if MadeUpMac.marks.asks(key) { #expect(before["setting \(key)"] == held, "\(key)") }
+            else if MadeUpMac.marks.isUnion(key) { #expect(bert.settings.held[key] as? [String] == ["bert-only", "both", "anna-only"], "\(key)") }
+            else if !["capture.settings", "files.imageTextFolders"].contains(key) { #expect(try held == SetupValue.setting(anna.settings.held[key]!).identity, "\(key)") }
+        }
+        #expect(bert.settings.held["files.imageTextFolders"] as? [String] == ["/Users/bert/Scans"])
+        #expect(result.after.switches == ["dock.switch": true, "topBar.switch": true])
+
+        let gone = try back(bert, to: result.kept)
+        #expect(gone.end == .done, "\(gone.why ?? "")")
+        #expect(MadeUpMac.differs(before, bert.state()) == [])
+        #expect(gone.left == [])
+
+        // Going back kept the other setup too, so that is a press away again.
+        #expect(try back(bert, to: gone.kept).end == .done)
+        #expect(bert.settings.held["launcher.look"] as? String == "launcher.look of anna")
+        #expect(bert.canaryState() == canaries)
+    }
+
+    @Test(arguments: SetupKind.allCases) func aKindLeftOffIsNotTouched(_ off: SetupKind) throws {
+        let before = bert.state()
+        #expect(try open(bert, Self.all.subtracting([off])).end == .done)
+        for name in MadeUpMac.differs(before, bert.state()) {
+            let mark = name.hasPrefix("setting ") ? MadeUpMac.marks.mark(setting: String(name.dropFirst("setting ".count))) : MadeUpMac.marks.mark(file: name)
+            if name.contains("ThemeSystem/packs/") || name.contains("Your folder designs/") { continue }
+            #expect(mark != .goes(off), "\(name)")
+        }
+    }
+
+    private func binds(_ mac: MadeUpMac) throws -> BindStore {
+        try BindStore(json: Data(contentsOf: mac.support.appending(path: "binds.json")), presets: Dictionary(uniqueKeysWithValues: BindStore.Base.allCases.map { ($0, [:]) }))
+    }
+
+    // MARK: Stops
+
+    /// Stops the change before each thing it writes, as a power cut does, then starts again.
+    @Test(arguments: 0..<8) func aStopAtEveryStepIsFinishedAtTheNextStart(_ part: Int) throws {
+        let whole = bert.twin()
+        _ = try open(whole)
+        let wanted = whole.state(dates: false)
+        for stop in stride(from: part, to: try steps(), by: 8) {
+            let mac = bert.twin()
+            _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+            stopping(mac, at: stop, with: SetupHalt())
+            _ = mac.apply.run()
+            let next = SetupApply(mac.store, hasApp: { _ in true })
+            #expect(next.isWaiting, "stop \(stop)")
+            #expect(next.run()?.end == .done, "stop \(stop)")
+            #expect(MadeUpMac.differs(wanted, mac.state(dates: false)) == [], "stop \(stop)")
+            #expect(!next.isWaiting)
+        }
+    }
+
+    /// A step that fails puts everything back.
+    @Test(arguments: 0..<8) func aStepThatFailsPutsEverythingBack(_ part: Int) throws {
+        let before = bert.state()
+        for stop in stride(from: part, to: try steps(), by: 8) {
+            let mac = bert.twin()
+            _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+            stopping(mac, at: stop, with: SetupError("the disk is full"))
+            let result = try #require(mac.apply.run())
+            #expect(result.end == .unchanged && result.why == "the disk is full", "stop \(stop)")
+            #expect(MadeUpMac.differs(before, mac.state()) == [], "stop \(stop)")
+            #expect(result.after == SetupAfter())
+        }
+    }
+
+    /// The way back is stopped half way, then finished at the next start.
+    @Test func aStopWhilePuttingBackIsFinishedToo() throws {
+        let before = bert.state(), count = try steps()
+        let mac = bert.twin()
+        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        var taken = 0, undone = 0
+        mac.apply.halt = { step in
+            if step.hasPrefix("undo ") {
+                undone += 1
+                if undone == 20 { throw SetupHalt() }
+            } else {
+                taken += 1
+                if taken == count { throw SetupError("the disk is full") }
+            }
+        }
+        _ = mac.apply.run()
+        #expect(undone == 20)
+        #expect(MadeUpMac.differs(before, mac.state()) != [])
+        #expect(SetupApply(mac.store, hasApp: { _ in true }).run()?.end == .unchanged)
+        #expect(MadeUpMac.differs(before, mac.state()) == [])
+    }
+
+    private func steps() throws -> Int {
+        let mac = bert.twin()
+        var count = 0
+        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        mac.apply.halt = { _ in count += 1 }
+        _ = mac.apply.run()
+        try #require(count > 100)
+        return count
+    }
+
+    private func stopping(_ mac: MadeUpMac, at stop: Int, with error: any Error) {
+        var count = 0
+        mac.apply.halt = { step in
+            guard !step.hasPrefix("undo ") else { return }
+            defer { count += 1 }
+            if count == stop { throw error }
+        }
+    }
+
+    // MARK: The kept copy comes first
+
+    @Test func nothingMovesWithoutAWholeCopyOfThisMac() throws {
+        let before = bert.state()
+        // No place to write it.
+        let full = bert.twin()
+        full.write("support/Setups", "in the way")
+        #expect(throws: (any Error).self) { try full.apply.prepare(file, kinds: Self.all, pilot: "1.2") }
+        #expect(!full.apply.isWaiting && full.apply.run() == nil)
+        #expect(MadeUpMac.differs(before, full.state()) == [])
+
+        // A note that cannot be read stops it, whatever was ticked: a copy without that note would not be whole.
+        let closed = bert.twin(), note = closed.root.appending(path: "notes/Inbox.md").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: note)
+        #expect(throws: (any Error).self) { try closed.apply.prepare(file, kinds: [.keys], pilot: "1.2") }
+        #expect(!closed.apply.isWaiting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note)
+        #expect(MadeUpMac.differs(before, closed.state()) == [])
+
+        // The copy was damaged or removed between the press and Pilot's end.
+        for damage in [true, false] {
+            let mac = bert.twin()
+            let waiting = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2"), copy = mac.store.setups.appending(path: waiting.kept)
+            if damage {
+                var bytes = try Data(contentsOf: copy)
+                bytes[bytes.count - 200] ^= 0xFF
+                try bytes.write(to: copy)
+            } else { try FileManager.default.removeItem(at: copy) }
+            #expect(mac.apply.run()?.end == .unchanged)
+            #expect(MadeUpMac.differs(before, mac.state()) == [])
+        }
+    }
+
+    /// What Pilot saved between the press and its end is in the copy the way back uses.
+    @Test func whatPilotSavedAsItClosedIsKeptToo() throws {
+        let waiting = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        bert.settings.held["launcher.look"] = "picked at the last moment"
+        bert.write("notes/Late.md", "# Late\n")
+        bert.write("notes/Inbox.md", "# Typed as Pilot closed\n")
+        let before = bert.state()
+        bert.clock += 5
+        let result = try #require(bert.apply.run())
+        #expect(result.end == .done && result.kept != waiting.kept)
+        #expect(try back(bert, to: result.kept).end == .done)
+        #expect(MadeUpMac.differs(before, bert.state()) == [])
+    }
+
+    @Test func settingsMacOSDoesNotSaveArePutBack() throws {
+        let before = bert.state()
+        _ = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        bert.settings.failsToSave = true
+        #expect(bert.apply.run()?.end != .done)
+        #expect(MadeUpMac.differs(before, bert.state()) == [])
+    }
+
+    // MARK: What may only grow
+
+    @Test func aLimitNeverGetsLower() throws {
+        let limits: [(key: String, more: Int, less: Int)] = [("clipboard.keepCount", 5_000, 50), ("clipboard.keepDays", 0, 7), ("clipboard.secretMinutes", 60, 1), ("capture.historyCap", 0, 20)]
+        for (key, more, less) in limits {
+            for (coming, here) in [(more, less), (less, more)] {
+                let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+                from.settings.held[key] = coming
+                to.settings.held[key] = here
+                let url = from.root.appending(path: "one.pilotsetup")
+                try from.save(to: url)
+                _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+                let result = try #require(to.apply.run())
+                #expect(to.settings.held[key] as? Int == more, "\(key)")
+                // Nor by going back: the rows that came since would go.
+                #expect(try back(to, to: result.kept).end == .done)
+                #expect(to.settings.held[key] as? Int == more, "\(key), back")
+            }
+        }
+        // A switch that deletes while it is on; unset is on.
+        let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+        from.settings.held["clipboard.expireSecrets"] = true
+        to.settings.held["clipboard.expireSecrets"] = false
+        let url = from.root.appending(path: "one.pilotsetup")
+        try from.save(to: url)
+        _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+        _ = to.apply.run()
+        #expect(to.settings.held["clipboard.expireSecrets"] as? Bool == false)
+    }
+
+    // MARK: What arrives
+
+    @Test func whatRunsCommandsArrivesOff() throws {
+        let result = try open(bert)
+        #expect(bert.text("support/Scripts/anna.sh") == nil)
+        #expect(bert.text("support/Extensions/anna-ext/extension.json") == nil)
+        #expect(bert.text("support/Setups/Off/Scripts/anna.sh")?.contains("echo anna") == true)
+        #expect(bert.text("support/Setups/Off/Extensions/anna-ext/run.sh") != nil)
+        let off = try #require(bert.settings.held[SetupMarks.offKey] as? [String])
+        #expect(off.contains("scripts.run:anna.sh") && off.contains("links.open:33333333-3333-4333-8333-333333333333"))
+        let binds = try binds(bert)
+        #expect(binds.isDisabled("scripts.run:anna.sh"))
+        // What ran here before still does.
+        #expect(!binds.isDisabled("scripts.run:bert.sh") && !off.contains("scripts.run:bert.sh"))
+        #expect(bert.text("support/Scripts/bert.sh")?.contains("echo bert") == true)
+        #expect(result.after.extensions.isEmpty)
+        #expect(result.after.off.contains("Scripts/anna.sh") && result.after.off.contains("Extensions/anna-ext"))
+    }
+
+    @Test func whatArrivedOffIsTurnedOnAndGoesBack() throws {
+        _ = try open(bert)
+        let before = bert.state()
+        #expect(try bert.store.waitingOff().map(\.name) == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
+        bert.clock += 60
+        _ = try bert.apply.prepare(on: ["Scripts/anna.sh"], pilot: "1.2")
+        #expect(bert.apply.run()?.end == .done)
+        #expect(FileManager.default.isExecutableFile(atPath: bert.root.appending(path: "support/Scripts/anna.sh").path(percentEncoded: false)))
+        #expect(try !binds(bert).isDisabled("scripts.run:anna.sh"))
+        #expect(bert.settings.held[SetupMarks.offKey] as? [String] == ["links.open:33333333-3333-4333-8333-333333333333"])
+        bert.clock += 60
+        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        let all = try #require(bert.apply.run())
+        #expect(all.end == .done)
+        #expect(bert.text("support/Extensions/anna-ext/run.sh") != nil && bert.settings.held[SetupMarks.offKey] == nil)
+        #expect(bert.text("support/ExtensionData/anna-ext/preferences.json")?.contains("anna") == true)
+        #expect(try bert.store.waitingOff() == [])
+        #expect(!FileManager.default.fileExists(atPath: bert.trash.path(percentEncoded: false)))
+        // The copy kept before the first press holds all of it off.
+        let first = try #require(bert.store.keptCopies().dropFirst().first?.name)
+        #expect(try back(bert, to: first).end == .done)
+        #expect(MadeUpMac.differs(before, bert.state()) == [])
+        #expect(try bert.store.waitingOff().count == 4)
+    }
+
+    @Test func keysAndNotesOfBothMacsStay() throws {
+        #expect(try open(bert).end == .done)
+        let binds = try binds(bert), actions = binds.binds.values
+        #expect(actions.contains("apps.open:com.example.anna") && actions.contains("apps.open:com.example.bert"))
+        // hyper+b is on both: the file's.
+        #expect(actions.contains("apps.open:com.apple.Safari.anna") && !actions.contains("apps.open:com.apple.Safari.bert"))
+        #expect(binds.appBinds.count == 2)
+        #expect(bert.text("notes/Inbox.md")?.contains("Inbox of bert") == true)
+        #expect(bert.text("notes/Inbox 2.md") == "# Inbox of anna\n![a](attachments/shot%201%202.png)\n")
+        #expect(bert.text("notes/attachments/shot 1.png") == "picture of bert" && bert.text("notes/attachments/shot 1 2.png") == "picture of anna")
+        #expect(bert.text("notes/Same 2.md") == nil)
+        #expect(bert.text("notes/pins.json")?.contains("Inbox 2.md") == true)
+        #expect(bert.text("canvases/Plan.pilotcanvas")?.contains("bert") == true)
+        let copy = try #require(bert.text("canvases/Plan 2.pilotcanvas"))
+        #expect(copy.contains("anna") && copy.contains("cat 2.png") && !copy.contains("44444444-4444-4444-8444-444444444444"))
+        #expect(bert.text("support/ThemeSystem/packs/worn/manifest.json")?.contains("bert") == true)
+
+        // The same file a second time adds nothing.
+        let once = bert.state()
+        bert.clock += 60
+        #expect(try open(bert).end == .done)
+        #expect(MadeUpMac.differs(once, bert.state()) == [])
+    }
+
+    @Test func anEmptyMacTakesItAllAndGoesBackToEmpty() throws {
+        let new = MadeUpMac("carl", filled: false), before = new.state()
+        let result = try open(new)
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(result.after.extensions.map(\.id) == ["github"] && result.after.webApps.count == 1 && result.after.theme?.id == "void")
+        #expect(new.text("support/snippets.json")?.contains("anna") == true && new.text("support/Extensions/github/extension.json") == nil)
+        // The settings of what is not there yet wait with it.
+        #expect(new.text("support/Setups/Off/ExtensionData/github/preferences.json")?.contains("anna") == true)
+        #expect(try back(new, to: result.kept).end == .done)
+        // A limit never gets lower, also not by going back.
+        #expect(MadeUpMac.differs(before, new.state()) == ["setting clipboard.expireSecrets", "setting clipboard.keepCount", "setting clipboard.secretMinutes"])
+        // What left is in the Trash, to the last note.
+        let gone = FileManager.default.enumerator(atPath: new.trash.path(percentEncoded: false))?.compactMap { $0 as? String } ?? []
+        #expect(gone.contains { $0.hasSuffix("notes/Inbox.md") } && gone.contains { $0.hasSuffix("attachments/shot 1.png") })
+    }
+
+    @Test func aLinkInAFolderIsNeverFollowed() throws {
+        let elsewhere = bert.root.appending(path: "elsewhere", directoryHint: .isDirectory), pictures = bert.root.appending(path: "notes/attachments")
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try FileManager.default.removeItem(at: pictures)
+        try FileManager.default.createSymbolicLink(at: pictures, withDestinationURL: elsewhere)
+        let result = try open(bert)
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path(percentEncoded: false)) == [])
+    }
+
+    @Test func oldCopiesGoOnlyWhenThereAreTenNewerOnes() throws {
+        for _ in 0..<12 {
+            _ = try bert.store.keep(before: "a try", pilot: "1.2")
+            bert.clock += 86_400
+        }
+        bert.store.tidyKept()
+        #expect(bert.store.keptCopies().count == 12)
+        bert.clock += 40 * 86_400
+        bert.store.tidyKept()
+        #expect(bert.store.keptCopies().count == 10)
+    }
+}

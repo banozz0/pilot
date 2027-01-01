@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "settings": {
+    "settings": [
+      "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
+      "tools.hidden", "abilities.added", "sound.oneVolume", "displays.brightnessKeys", "update.selfUpdatingCasks",
+      "tiling.on", "tiling.focusFollowsMouse", "windows.swipeWorkspaces", "workspaces.count", "workspaces.kept", "workspaces.layouts",
+      "capture.settings", "capture.backdropPresets", "capture.videoPresets", "capture.videoPresetEveryRecording", "capture.historyCap",
+      "clipboard.recording", "clipboard.keepCount", "clipboard.keepDays", "clipboard.saveImages", "clipboard.ignoredApps",
+      "clipboard.returnAction", "clipboard.sort", "clipboard.sortReversed", "clipboard.expireSecrets", "clipboard.secretMinutes",
+      "ai.provider", "ai.chatReset", "ai.answerStyle", "ai.fallback", "ai.model.*", "ai.effort.*", "ai.baseURL.*",
+      "translate.home", "translate.other", "speech.voice", "speech.rate", "speech.media", "speech.keepsLastUsed",
+      "dictation.model", "dictation.whileSpeaking", "dictation.copy", "dictation.pauseMedia", "dictation.otherSound", "dictation.cleanUp",
+      "dictation.fixByVoice", "dictation.askAI", "dictation.showIn", "dictation.popup", "dictation.waveColour", "dictation.barSide",
+      "menu.rootOrder", "menu.rootHidden", "menu.rootExtras", "menu.rootPlaces", "menu.fallbacks", "menu.giphyKind",
+      "menu.browserBookmarks", "menu.browserHistory", "files.showHidden", "files.excluded", "files.imageText", "files.imageTextFolders",
+      "finder.cut", "folders.repos", "folders.gifs", "giphy.rating", "editor.pick", "apps.pick.*",
+      "passwords.length", "passwords.symbols", "passwords.clearAfter", "keepAwake.times", "shelf.pictures",
+      "dmgInstall.on", "dmgInstall.when", "webApps.windowTop", "selection.pillSkip",
+      "notifications.enabled", "notifications.hideMacBanners", "notifications.showIn", "notifications.layer", "notifications.popupSeconds"
+    ],
+    "keys": [
+      "layerKey", "layerKeys", "layerKey.chosen", "quickTapEscape", "hyper.passwordFields", "binds.keySwaps", "dictation.tapKey", "dictation.tapMode",
+      "overlayMode", "overlayPicks", "overlay.delay", "overlay.enabled", "windows.dragModifier", "zoom.modifier", "zoom.skip", "stepBack.apps"
+    ],
+    "notes": [
+      "notes.reopenMinutes", "notes.pinned", "notes.tiled", "notes.window", "notes.look", "notes.solidColour", "notes.frameMargins", "canvas.pinned"
+    ],
+    "theme": [
+      "look.glass", "look.transparency", "look.glassBlur", "look.hiddenThemes", "look.windowBorder", "look.windowBorderWidth", "look.windowBorderColour",
+      "look.defocusStrength", "look.defocusDim", "look.defocusShake", "look.defocusShakeSwings", "look.defocusShakeWithin", "look.appsShowAs",
+      "look.cursorDrawn", "look.cursorShape", "look.cursorSize", "look.cursorColours", "look.cursorFill", "look.cursorOutline",
+      "look.cursorTrail", "look.cursorRing", "look.cursorRipple", "look.cursorSpotlight", "look.cursorEffectColour",
+      "theme.favourites", "folders.starred"
+    ],
+    "widgets": ["widgets.snapToGrid"],
+    "bar": [
+      "bar.items", "bar.pagePlacement", "bar.background", "bar.colour", "bar.itemColours", "pill.layout", "dock.settings",
+      "hiddenApps", "apps.hidden", "notifications.dockBellOn", "notifications.bellPlaces"
+    ]
+  },
+  "after": { "dock.switch": "bar", "topBar.switch": "bar" },
+  "union": ["canvas.pinned", "theme.favourites", "folders.starred", "clipboard.ignoredApps", "selection.pillSkip", "zoom.skip", "stepBack.apps", "files.excluded"],
+  "keepsMore": {
+    "clipboard.keepCount": { "standard": 500 },
+    "clipboard.keepDays": { "standard": 0, "zeroIsAll": true },
+    "clipboard.secretMinutes": { "standard": 5 },
+    "clipboard.expireSecrets": { "standard": 1, "lower": true },
+    "capture.historyCap": { "standard": 0, "zeroIsAll": true }
+  },
+  "asks": ["ai.baseURL.*"],
+  "stays": {
+    "It names this Mac's screens, windows or places": [
+      "displays.nicknames", "displays.rotations", "displays.screenSet", "workspaces.monitors", "topBar.leftOut", "topBar.strips", "hidden.*",
+      "capture.lastArea", "capture.editorSize", "capture.videoEditorSize", "imageViewer.size", "notifications.bellDisplay", "notifications.drawerSize",
+      "notifications.parkedFrom", "pilot.window.size", "notes.folder", "pointerSpeed.*", "NS*", "look.cursor", "look.cursorApplied", "hiddenApps.flagged", "tools.before"
+    ],
+    "Wallpapers stay on each Mac": ["wallpaper.*"],
+    "The theme in use is put on by Pilot itself": ["look.theme", "look.appliedPalette", "look.themeUndo", "folders.theme"],
+    "What Pilot did or asked on this Mac": [
+      "defaults.snapshot", "install.new", "onboarding.*", "setup.*", "extras.downloads", "rings.settledVersion", "bar.pilotMarkAlone", "bar.extensionsApart",
+      "bar.geometryDefaults2", "pilotBlock*", "workspaces.atLoginSession", "capture.askedScreenRecording", "captureScrollFrames", "ai.calendarRemembered",
+      "pilot.notifications.*", "notes.welcomed", "shelf.pictures.offered", "pomodoro.countdown", "catalogue.source", "extensions.catalogueClone", "SU*"
+    ],
+    "Where you were and what you used last": [
+      "appWindow.page", "appWindow.visits", "pilot.lastPage", "home.recentSettings", "notes.last", "notes.leftAt", "openWithRecent", "otherApps.recent",
+      "dock.stopwatch", "capture.backdropPanel", "*.lastUsed"
+    ],
+    "Read again on each Mac": ["ai.models.*", "ai.modelTitles.*", "defaultApp.*"],
+    "From an older Pilot, read by none": [
+      "look.style", "look.layout", "look.windowLayout", "look.strength", "look.material", "look.menuLayout", "look.menuLayoutLine", "look.paletteMemory",
+      "topBar.settings", "home.blocks", "home.blocks.lanes", "dropdown.layout", "pill.first", "stats.views", "general.bindNudges", "general.developer", "smartNudges.aiLimit",
+      "recommendations.show", "bar.lowBatteryAlerts", "clipboard.copyOnSelect", "loginItems.removed", "configs.agents.openGroups"
+    ]
+  },
+  "files": {
+    "keys": ["support/binds.json", "support/rings.json"],
+    "snippets": [
+      "support/snippets.json", "support/quicklinks.json", "support/aliases.json", "support/ai-commands.json", "support/Speech/vocabulary.json",
+      "support/favourites.json", "support/workspace-presets.json", "support/frecency.json", "support/frecency.typed.json", "support/reminders.json",
+      "support/Scripts/**", "support/GIFs/**"
+    ],
+    "notes": [
+      "support/note-reminders.json", "notes/*.md", "notes/pins.json", "notes/attachments/**",
+      "canvases/*.pilotcanvas", "canvases/.style.json", "canvases/pictures/**"
+    ],
+    "theme": ["support/ThemeSystem/packs/**", "support/Your folder designs/**"],
+    "widgets": ["support/widgets.json", "support/Widgets/**", "support/WidgetData/*/settings.json"],
+    "extensions": ["support/Extensions/**", "support/ExtensionData/*/preferences.json"]
+  },
+  "fields": ["support/ExtensionData/*/preferences.json", "support/WidgetData/*/settings.json"],
+  "keptOnly": ["support/Setups/Off/**"],
+  "fileStays": {
+    "It names this Mac's screens, windows or places": ["display-connections.json", "window-homes.json", "window-slots.json", ".aerospace.toml", "folder-designs", "Cursors", "WidgetData/*/trust.json", "WidgetData/github-me.json"],
+    "An extension's own data, which may hold sign-ins": ["ExtensionData/*/data", "ExtensionData/*/cache"],
+    "Clipboard history": ["clipboard.sqlite*"],
+    "Captures, recordings, reports and counts": [
+      "capture-history.json", "dictation-takes.json", "Recording pointers", "Reports", "DiagnosticReports", "notifications.json", "presses*.json", "stats*", "speedtest-runs*", "memory-log.txt", "setup-run.txt"
+    ],
+    "Downloaded again": ["Speech", "Terminal", "Upscale", "Tools", "Folder art", "GIPHY", "ThemeSystem/wallpapers"],
+    "Built again": ["Caches", "image-text.sqlite*", "files.cache*", "menus", "rates.json"],
+    "Pilot's own workings on this Mac": [
+      "link-token", "codex", "pilot.sock", "installed.json", "dmg-install-undo.json", "ghostty-config-backup*", "keys-sent-as-control.json", "symbolichotkeys-backup.plist",
+      "snapshots*", "Trash", "Setups", "ThemeSystem/state", "ThemeSystem/test-ghostty", "*.before-restore-*", "Notes", "Pilot Canvases", "other-sound.json", "effects.json", "home", "Home"
+    ]
+  },
+  "pilots": {
+    "themes": [
+      "abyss", "ayu-dark", "canopy", "catppuccin", "cumulus", "dracula", "floe", "folio", "garnet", "gelatin", "gruvbox", "halo", "isle", "jade", "jungle", "meadow",
+      "neon-rain", "night-train", "nord", "pier", "porcelain", "prism", "retro-82", "riso", "sakura", "terra", "tokyo-night", "void", "wisteria"
+    ],
+    "extensions": [
+      "ai-usage", "claude-sessions", "dev-utils", "easy-cd", "ghostex", "git", "github", "markets", "network", "news", "now-playing", "obsidian-search", "pomodoro",
+      "summarise", "todo", "video-downloader", "weather"
+    ],
+    "widgets": ["countdown", "moon-phase", "desk-ai-usage", "desk-calendar", "desk-clock", "desk-system", "desk-todo", "desk-weather"]
+  }
+}
