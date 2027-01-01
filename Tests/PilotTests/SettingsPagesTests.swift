@@ -74,6 +74,16 @@ struct SettingsPagesTests {
         return met()
     }
 
+    /// The rows' height with the switch alone, as macOS says on. Never measured on the rows a test watches: an answer that comes
+    /// fast enough is in them as they are first laid out, and their line would count as the start.
+    private static func switchAlone() throws -> CGFloat {
+        let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
+        defer { window.close() }
+        return view.fittingSize.height
+    }
+
     @Test("Launch at login's rows never ask macOS for the login item while they draw: asked off the main thread, its answer comes under the switch")
     func loginItemReadOffMain() async throws {
         testApp()
@@ -86,8 +96,8 @@ struct SettingsPagesTests {
         let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
         let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
         defer { window.close() }
-        let first = view.fittingSize.height
-        #expect(try await Self.comes { view.fittingSize.height > first }, "the line that waits for an approval came")
+        let switchAlone = try Self.switchAlone()
+        #expect(try await Self.comes { view.fittingSize.height > switchAlone }, "the line that waits for an approval came")
         #expect(asked.withLock { $0 } == (0, 1))
     }
 
@@ -99,7 +109,7 @@ struct SettingsPagesTests {
         let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
         let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
         defer { window.close() }
-        let switchAlone = view.fittingSize.height
+        let switchAlone = try Self.switchAlone()
         func waits(_ line: Bool) async throws -> Bool { try await Self.comes { (view.fittingSize.height > switchAlone) == line } }
         #expect(try await waits(true))
         said.withLock { $0 = .enabled }
