@@ -195,14 +195,6 @@ struct FillPagesTests {
         [root.accessibilityLabel?()].compactMap { $0 ?? nil } + (root.accessibilityChildren?() ?? []).flatMap { labels(in: $0 as AnyObject) }
     }
 
-    @Test("The layer key's keyboard fits its column, scaled down when narrow and never past its full size (Moody: at 760 it ran off the edge)")
-    func layerKeyFits() {
-        testApp()
-        let picture = NSHostingController(rootView: LayerKeyPicture(keys: [.capsLock, .rightCommand]).pilotTheme())
-        #expect(picture.sizeThatFits(in: CGSize(width: 300, height: 2000)).width <= 300)
-        #expect(picture.sizeThatFits(in: CGSize(width: 2000, height: 2000)).width <= 462)
-    }
-
     @Test("Setup's keyboard boards read the layout in use with Shift and with Option held: 1 types !, Option changes the letters")
     func heldBoards() {
         func legends(_ held: KeyboardCaptions.Held) -> [Int64: String] {
@@ -215,8 +207,8 @@ struct FillPagesTests {
         #expect(option[0].map { $0 == $0.lowercased() } == true, "⌥A drew \(option[0] ?? "nil")")
     }
 
-    @Test("The Pilot page's blocks sit in pairs only where two columns have room; narrower, one under the other")
-    func pilotPairs() {
+    @Test("A page's blocks sit in pairs only where two columns have room; narrower, one under the other")
+    func blockPairs() {
         // PageFlow's columns under KitPage, in Instrument (its gap is the density's padding, 18).
         #expect(PageFlow.columns(980, column: KitPage<EmptyView>.column(.instrument), gap: 18) == 2)
         #expect(PageFlow.columns(740, column: KitPage<EmptyView>.column(.instrument), gap: 18) == 1)

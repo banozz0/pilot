@@ -181,7 +181,7 @@ struct AppWindowTests {
     static let oldKeywords: [String: [String]] = [
         // Most used went with Home's blocks (pilot-ui-redesign T6).
         "home": ["status", "problems", "needs you"],
-        "binds": ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset"],
+        "binds": ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset", "hyper", "layer key", "caps lock"],
         "plainCombos": ["plain combo", "left option", "alt", "vim"],
         "conflicts": ["clash", "macos shortcut", "mission control"],
         "workspaces": ["app rule", "always opens on", "layout", "float"],
@@ -195,7 +195,7 @@ struct AppWindowTests {
         "setup": ["sound", "volume", "mute", "output", "input", "microphone", "speakers", "keep awake", "caffeinate", "sleep", "bluetooth",
                   "headphones", "airpods", "connect", "wi-fi", "wifi", "network", "join", "display", "resolution", "monitor", "screen",
                   "refresh rate"],
-        "general": ["hyper", "layer key", "caps lock", "escape", "overlay", "launch at login"],
+        "general": ["escape", "overlay", "launch at login"],
         "look": ["theme", "accent", "colours", "ghostty", "omarchy"],
         "permissions": ["accessibility", "secure input", "health", "diagnostics", "log"],
         "exportImport": ["export", "import", "pack", "second mac"],
@@ -217,7 +217,7 @@ struct AppWindowTests {
     }
 
     /// Old words whose controls left Pilot's front for a block on its More (simplify-pages T8).
-    static let movedToMore: [String: AppSection] = ["escape": .hyperKey, "overlay": .hyperKey, "secure input": .status, "health": .status,
+    static let movedToMore: [String: AppSection] = ["escape": .hyperKey, "overlay": .overlay, "secure input": .status, "health": .status,
                                                     "diagnostics": .status, "log": .status, "never record": .clipNever,
                                                     // System's input (simplify-pages T17).
                                                     "input": .soundInput, "microphone": .soundInput,
@@ -250,7 +250,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("gaps") == [AppPlace(.tiling)])
         #expect(AppPlace.search("GAPS") == [AppPlace(.tiling)])
         #expect(AppPlace.search("clip") == [AppPlace(.clipboard)])
-        #expect(AppPlace.search("caps lock") == [AppPlace(.general)])
+        #expect(AppPlace.search("caps lock") == [AppPlace(.binds)])
         #expect(AppPlace.search("editor") == [AppPlace(.files, .openWith)])
         #expect(AppPlace.search("api key") == [AppPlace(.ai, .aiSetup)] && AppPlace.search("claude").first == AppPlace(.ai))
         #expect(AppPlace.search("ask").contains(AppPlace(.ai)), "Ask was AI's name")

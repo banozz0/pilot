@@ -27,7 +27,7 @@ struct SettingsSearchTests {
         #expect(top("screen recording").prefix(2).last?.target == target("Screen & System Audio Recording", in: "Privacy & Security"))
         #expect(top("gaps").prefix(2).map(\.target) == [.action("action.Gaps on or off"), .action(SettingsSearch.actionID(AppPlace(.tiling)))],
                 "\(top("gaps").prefix(3).map(\.title))")
-        #expect(top("caps lock").first?.target == .action(SettingsSearch.actionID(AppPlace(.general))))
+        #expect(top("caps lock").first?.target == .action(SettingsSearch.actionID(AppPlace(.binds))))
     }
 
     @Test("wifi keeps Pilot's own Wi-Fi rows first, the Wi-Fi pane right under them")

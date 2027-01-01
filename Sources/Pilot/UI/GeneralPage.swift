@@ -3,451 +3,119 @@ import IOKit.hid
 import PilotCore
 import SwiftUI
 
-/// The Pilot page (General until simplify-pages T4): Pilot's own page as an app, the way an About and General pane open
-/// in Ice (Sven 2026-10-10: "it should be like the Pilot general app"). Its front (simplify-pages T8): who Pilot
-/// is, its mark, name, version and build, whether this build is current with Check for updates, and Support; the
-/// permission when it is missing (Home links here); then, back from its More (pages round 4, Sven's Q106), the Hyper key
-/// with where it sits and its options, Startup, what runs, a pointer to Notifications on Menu bar, every permission Pilot asks for
-/// with its fix, Pilot's data (its folder and the pilot command), the command-line tools, About and the hidden apps' card (the tools
-/// and the hidden apps were Install's until 2026-12-27). What the overlay shows lives on Keys ›
-/// Overlay, export and import on Keys (page map, Sven 2026-10-17), AI on its own page, the quick-notes folder on Notes; the on/off switch on Home and in the dropdown.
-struct GeneralPage: View {
-    @Environment(Engine.self) private var engine
-    @Environment(\.ink) private var ink
-    @Environment(\.style) private var style
-    @State private var confirming: LayerKeyChange?
-    /// Read when the page shows and when Pilot comes back to the front, not on every redraw (it lists a folder).
-    @State private var fullDisk: Bool?
-    /// The acknowledgement whose licence the sheet shows.
-    @State private var licence: Acknowledgement?
-    /// About's Acknowledgements, Resources listed once per page shown, not on every redraw.
-    @State private var acknowledgements = Acknowledgement.list(in: Acknowledgement.directory)
-    /// About's Acknowledgements are unfolded (Q455); closed whenever the page is built.
-    @State private var acknowledgementsOpen: Bool
-    /// The newest of Pilot's crash reports from the last week (SH12), read when About shows: Reveal crash reports waits on one.
-    @State private var crash: CrashReports.Report?
-    /// Data › Uninstall…'s sheet is up (Q423).
-    @State private var uninstalling = false
-    private let updates = PilotUpdates.shared
-    private let hiddenApps: HiddenApps
-
-    /// What Pilot is, in one line under its name.
-    static let tagline = "Your Mac from the keyboard: the Hyper key, tiling, workspaces and one menu for everything."
-    /// Support (Sven 2026-10-10): Pilot's GitHub Sponsors page.
-    static let supportURL = URL(string: "https://github.com/sponsors/banozz0")!
-    /// Accessibility's ⓘ, on Needs you and on Permissions.
-    static let accessibilityInfo = "Keys and windows: the Hyper key, every bind and the tiler run on it, so Pilot asks it first."
-
-    /// `acknowledgementsOpen` and a store of their own are for the renders; the app always opens the page with the list closed.
-    init(acknowledgementsOpen: Bool = false, hiddenApps: HiddenApps = .shared) {
-        self.hiddenApps = hiddenApps
-        _acknowledgementsOpen = State(initialValue: acknowledgementsOpen)
-    }
-
-    var body: some View {
-        let granted = engine.gate.isTrusted
-        KitLanding {
-            KitPage {
-                header
-                if !granted { needsYou.pageWide() }
-                YourSetupCard().pageWide().id(AppSection.yourSetup)
-                // The blocks flow into the page's columns (KitPage's PageFlow), each at its own height.
-                hyperKeys.id(AppSection.hyperKey)
-                startup
-                status.id(AppSection.status)
-                notifications
-                permissions(granted).id(AppSection.permissions)
-                data.id(AppSection.data)
-                // The tall one first, so the short ones level the columns.
-                HelpersBlock().id(AppSection.helpers)
-                about.id(AppSection.about)
-                HiddenAppsBlock(store: hiddenApps).id(AppSection.hiddenApps)
-            }
-        }
-        .layerKeyConfirm($confirming, settings: engine.settings, from: .settings)
-        .onFirstShown { updates.countOnce() }
-    }
-
-    // MARK: Pilot
-
-    /// Pilot itself: its mark, name, version and build, what it is, then its update state, Check for updates and Support.
-    private var header: some View {
-        Tile {
-            HStack(alignment: .center, spacing: 18) {
-                mark
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("Pilot").styleText(\.pageTitle).foregroundStyle(style.color(\.text)).accessibilityAddTraits(.isHeader)
-                        Text(versionLine).font(ink.mono(11.5)).foregroundStyle(ink.muted).lineLimit(1).textSelection(.enabled)
-                    }
-                    Text(Self.tagline).styleText(\.body).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        // A debug build's count; Sparkle's window says what it found.
-                        if updates.counts { updateChip }
-                        Button("Check for updates") { updates.check() }.buttonStyle(.pilot)
-                            .disabled(!updates.canCheck || updates.state == .checking)
-                            .help(updates.checkHelp)
-                        Button { NSWorkspace.shared.open(Self.supportURL) } label: {
-                            Label("Support", systemImage: "heart").labelStyle(.titleAndIcon)
-                        }
-                        .buttonStyle(.pilot).help("Back Pilot on GitHub Sponsors")
-                    }
-                    .padding(.top, 4)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 4)
-        }
-        .padding(.top, headerGap)
-    }
-
-    /// The header's gap under the page's title: KitBlock's per style.
-    private var headerGap: CGFloat {
-        style.density.padding
-    }
-
-    /// Pilot's mark in the style's own drawing: Instrument's four squares.
-    @ViewBuilder private var mark: some View {
-        InstrumentMark(size: 34).foregroundStyle(style.color(\.text2)).frame(width: 60, height: 60).styleSurface(\.card)
-    }
-
-    /// "Version 0.1.0 · build 1 · 1a2b3c4", or "development build" for a bare binary.
-    private var versionLine: String {
-        [Self.version, updates.shortCommit].compactMap(\.self).joined(separator: " · ")
-    }
-
-    private var updateChip: some View {
-        Chip(text: updates.label)
-            .help("Commits on main in \(updates.source ?? "the checkout") since this build; git-sync keeps main current")
-    }
-
-    private var needsYou: some View {
-        KitBlock(title: "Needs you", symbol: "exclamationmark.triangle") {
-            BlockRow(first: true) {
-                Image(systemName: "xmark.circle").foregroundStyle(ink.red).accessibilityHidden(true)
-                TitledText(title: Text(AccessPage.current.name), detail: "Keys and windows: Pilot does nothing without it").padding(.vertical, 4)
-                InfoMark(text: Self.accessibilityInfo)
-                Spacer()
-                Button("Grant") { engine.gate.request() }.buttonStyle(.pilotPrimary)
+/// What the Pilot page shows from outside its settings: nothing is read until it first shows, and again as it or Pilot comes
+/// back to the front.
+@MainActor @Observable
+final class PilotPageState {
+    /// Kept while the window's process lives, so a page opened again comes with what it knew.
+    static let shared = PilotPageState()
+    /// The page's popups; nothing of one is built while it is closed.
+    enum Popup: String, Identifiable {
+        case save, hidden, tools, folder, status, credits, uninstall
+        var id: String { rawValue }
+        /// The one a link or a search for `place` opens.
+        init?(_ place: AppSection) {
+            switch place {
+            case .hiddenApps: self = .hidden
+            case .helpers: self = .tools
+            case .data: self = .folder
+            case .status: self = .status
+            default: return nil
             }
         }
     }
+    var popup: Popup?
+    private(set) var use: OwnUse?
+    let item: LoginItem, hiddenApps: HiddenApps, grants = PilotGrants()
 
-    // MARK: Groups
+    /// What macOS says of Launch at login: read off the main thread, never as the page draws.
+    private(set) var login: LaunchAtLogin.Status?
+    private(set) var tools: Set<String>?
+    /// The newest of Pilot's crash reports from the last week (SH12).
+    private(set) var crash: CrashReports.Report?
+    /// A few of the hidden apps, and the dock's first in the picture of this Mac.
+    private(set) var few: [NSImage] = []
+    private(set) var dock: [NSImage] = []
+    private(set) var copied = false
+    private var asked: Task<Void, Never>?
 
-    /// The Hyper key: where it sits (simplify-pages T8's front block), then a switch per layer key, a quick tap and the
-    /// hold overlay.
-    private var hyperKeys: some View {
-        @Bindable var settings = engine.settings
-        return KitBlock(title: "Hyper key", symbol: "command") {
-            // Small: where the key sits, not a keyboard to read (Sven: the card was mostly empty under the picker).
-            LayerKeyPicture(keys: settings.layerKeys).frame(maxWidth: LayerKeyPicture.compactWidth).frame(maxWidth: .infinity).padding(.vertical, 10)
-            BlockRow {
-                Text("Hyper keys")
-                InfoMark(text: "Each key that is on is Hyper by itself, so Caps Lock+Space and right Command+Space both open the menu. A Control, Option or Command that is on is no longer itself; the other side still is, so only one side can be on. With left Command on, Cmd+C, Cmd+V and Cmd+Tab need right Command. Caps Lock becomes Hyper while Pilot runs and goes back to Caps Lock when it quits.")
-                Spacer()
-            }
-            // One switch per key; the last one on stays on, so Hyper always has a key.
-            ForEach(LayerKey.listed(with: settings.layerKeys)) { key in
-                BlockRow {
-                    Toggle(key.label, isOn: LayerKeyConfirm.ticked(key, settings, from: .settings, asking: $confirming))
-                        .toggleStyle(.pilotSwitchRow(info: key.note)).disabled(LayerKey.isLocked(key, in: settings.layerKeys))
-                }
-            }
-            PressAKey { LayerKeyConfirm.add($0, settings, asking: $confirming) } content: { listener, press in
-                BlockRow {
-                    TitledText(title: "Another key", detail: listener.line).padding(.vertical, 4)
-                    Spacer()
-                    Button(listener.button, action: press).buttonStyle(.pilot)
-                }
-            }
-            BlockRow {
-                Toggle("A quick tap sends Escape", isOn: $settings.quickTapEscape)
-                    .toggleStyle(.pilotSwitchRow(info: "Tap a layer key by itself and it sends Escape; held with another key, it is Hyper."))
-            }
-            BlockRow {
-                LabelledControls {
-                    Text("Hold Hyper to see your binds")
-                    InfoMark(text: "Hold the Hyper key this long to see that layer's binds; Shift or Ctrl turns the page.")
-                } controls: {
-                    // Off: the stepper dims, as the delay waits for the switch.
-                    overlayDelay.disabled(!settings.overlayEnabled)
-                    Button("Edit what shows") { AppWindowController.shared.open(AppPlace(.overlay)) }.buttonStyle(.pilot)
-                    Toggle("Show the overlay when I hold Hyper", isOn: $settings.overlayEnabled).toggleStyle(.pilotSwitch)
-                }
-            }
+    init(item: LoginItem = .shared, hiddenApps: HiddenApps = .shared) { (self.item, self.hiddenApps) = (item, hiddenApps) }
+
+    func read(_ engine: Engine) {
+        grants.read(engine)
+        readLogin()
+        pickFew()
+        dock = Self.icons(engine.dock.pinList(nil).compactMap(\.bundleID), 7)
+        Task {
+            async let tools = Task.detached { Helper.installed() }.value
+            async let crash = Task.detached { CrashReports.newest() }.value
+            (self.tools, self.crash) = await (tools, crash)
         }
     }
 
-    /// How long Hyper is held before the overlay shows (Sven, 2026-10-19), a tenth a step.
-    private var overlayDelay: some View {
-        @Bindable var settings = engine.settings
-        let seconds = settings.overlayDelay.formatted(.number.precision(.fractionLength(1)))
-        return Stepper(value: $settings.overlayDelay, in: HoldOverlay.delayRange, step: 0.1) {
-            Text("\(seconds) s").font(ink.mono(11.5)).foregroundStyle(ink.text2)
-        }
-        .accessibilityLabel("Hold before the overlay shows").accessibilityValue("\(seconds) seconds")
-    }
-
-    /// The front's Startup: Launch at login and Run setup again.
-    private var startup: some View {
-        KitBlock(title: "Startup", symbol: "power") {
-            LaunchAtLoginRows(settings: engine.settings)
-            // Q847: onboarding again from its first screen; nothing set up is undone, a run in progress resumes.
-            BlockRow {
-                Text("Setup")
-                InfoMark(text: "Opens Welcome from the start: the Hyper key, \(AccessPage.current.name), then Set up for what is not on this Mac yet. Nothing already set up is undone; a run still going picks up where it is.")
-                Spacer()
-                Button("Run setup again") { OnboardingWindow.again(engine: engine) }.buttonStyle(.pilot)
-            }
-        }
-    }
-
-    /// Permissions: each grant Pilot asks for with its fix. Ungranted, Accessibility's one home is Needs you on the
-    /// front (simplify-pages T2).
-    private func permissions(_ granted: Bool) -> some View {
-        KitBlock(title: "Permissions", symbol: "lock.shield") {
-            if granted {
-                BlockRow(first: true) {
-                    Text(AccessPage.current.name)
-                    InfoMark(text: Self.accessibilityInfo)
-                    Spacer()
-                    Chip(text: "granted")
-                }
-            }
-            BlockRow(first: !granted) {
-                Text("Full Disk Access")
-                InfoMark(text: "The file index: it lets the menu find files anywhere. macOS has no prompt for it: switch Pilot on in the pane.")
-                Spacer()
-                if fullDisk == true { Chip(text: "granted") }
-                else if fullDisk == nil { Chip(text: "…") }
-                else { Button("Open Settings") { SystemModule.openFullDiskAccess() }.buttonStyle(.pilot) }
-            }
-            .onFirstShown { fullDisk = FileIndex.hasFullDiskAccess() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                fullDisk = FileIndex.hasFullDiskAccess()
-            }
-            MicrophoneRow()
-            MorePermissionRows()
-        }
-    }
-
-    /// Status: what Pilot uses, and whether its parts are alive.
-    private var status: some View {
-        KitBlock(title: "Status", symbol: "waveform.path.ecg") {
-            OwnUseRow()
-            BlockRow {
-                Text("Keyboard")
-                InfoMark(text: "The part of Pilot that hears the Hyper key and runs your binds.")
-                Spacer()
-                engine.bindsArmed ? Chip(text: "running") : Chip(text: "stopped")
-            }
-            BlockRow {
-                Text("Password field lock")
-                InfoMark(text: "macOS hides typing from Pilot in a password field, so Hyper waits there. Pilot asks macOS for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each key you bound to Hyper, and neither logs nor counts those presses. Use Hyper in password fields, in Clipboard › Password fields, adds the Hyper key itself and your other binds, but not Option alone with a letter, digit or sign, which macOS keeps for typing. On: the app macOS names as holding it.")
-                Spacer()
-                switch engine.secureInput.holder {
-                case .app(let name)?: Chip(text: name)
-                case .quit?: Chip(text: "stuck")
-                case .unknown?: Chip(text: "on")
-                case nil: Chip(text: "off")
-                }
-            }
-            BlockRow {
-                Text(engine.observers.tiler.tilerName)
-                InfoMark(text: "The tiler that places your windows and runs the workspaces.")
-                Spacer()
-                if !engine.settings.tiling { Chip(text: "off") }
-                else if engine.observers.tiler.isAnswering { Chip(text: "running") } else { Chip(text: "not running") }
-            }
-        }
-    }
-
-    /// Pilot's folder and the pilot command's link; export and import of the binds is Binds' (page map, Sven 2026-10-17).
-    private var data: some View {
-        @Bindable var settings = engine.settings
-        return KitBlock(title: "Data", symbol: "folder") {
-            BlockRow(first: true) {
-                TitledText(title: "Pilot's folder", detail: "Binds, settings and history, in Application Support").padding(.vertical, 4)
-                InfoMark(text: "Opens the folder in Finder: what Pilot keeps of yours lives there, binds.json among it.")
-                Spacer()
-                Button("Show in Finder") { NSWorkspace.shared.open(PilotFolder.support) }.buttonStyle(.pilot)
-            }
-            CommandLineRow()
-            BlockRow {
-                Toggle("More pages", isOn: $settings.morePages).toggleStyle(.pilotSwitchRow(info: MorePages.help))
-            }
-            BlockRow {
-                TitledText(title: "Uninstall", detail: "Speech models, caches, your data or Pilot itself, to the Trash").padding(.vertical, 4)
-                InfoMark(text: "Lists everything Pilot put on this Mac with its size; nothing of another app's. Ticked items go to the Trash, where Finder can put them back.")
-                Spacer()
-                Button("Uninstall…") { uninstalling = true }.buttonStyle(.pilot)
-            }
-        }
-        .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet() }
-    }
-
-    // MARK: Notifications
-
-    /// Notifications live on Menu bar beside the bell's item (settings tidy, Sven 2026-11-14): one line here says where.
-    private var notifications: some View {
-        KitBlock(title: "Notifications", symbol: "bell") {
-            BlockRow(first: true) {
-                Text("Other apps' notifications as Pilot's cards, beside the bell").foregroundStyle(ink.text2)
-                Spacer()
-                AccentLink(title: "In Menu bar") { AppWindowController.shared.open(.notifications) }
-            }
-        }
-    }
-
-    // MARK: About
-
-    /// Send feedback, the Acknowledgements (SH10: every third-party piece Pilot bundles or downloads, each opening its
-    /// licence's full text in a sheet) and the licence.
-    private var about: some View {
-        KitBlock(title: "About", symbol: "info.circle") {
-            // Send feedback (card agent-bo-95423195): the browser on a new issue, prefilled.
-            // Two or three buttons: under the label in a page column (LabelledControls).
-            BlockRow(first: true) {
-                LabelledControls {
-                    TitledText(title: "Send feedback", detail: "A GitHub issue with this Mac's facts filled in").padding(.vertical, 4)
-                    InfoMark(text: "Opens a new GitHub issue in your browser with this Mac's facts filled in; nothing is sent until you submit it.")
-                } controls: {
-                    ForEach(Feedback.Kind.allCases, id: \.self) { kind in
-                        Button(kind.label) { SendFeedback.open(kind, layerKeys: engine.settings.layerKeys) }.buttonStyle(.pilot)
-                    }
-                    // SH12 (Sven Q315): the report stays on this Mac; Finder shows it for the person to attach.
-                    if let crash {
-                        Button("Reveal crash reports") { NSWorkspace.shared.activateFileViewerSelecting([crash.url]) }.buttonStyle(.pilot)
-                            .help("\(crash.process) left a crash report on \(crash.date.formatted(date: .abbreviated, time: .shortened)). Attaching \(crash.name) to a bug report is your choice; it may hold paths from this Mac.")
-                    }
-                }
-            }
-            .task { crash = await Task.detached { CrashReports.newest() }.value }
-            .onPageReturn { Task { crash = await Task.detached { CrashReports.newest() }.value } }
-            // Q455: one row, closed on every visit, that unfolds the list in place.
-            BlockRow {
-                Button { withAnimation(Kit.change) { acknowledgementsOpen.toggle() } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.muted)
-                            .rotationEffect(.degrees(acknowledgementsOpen ? 90 : 0))
-                        TitledText(title: "Acknowledgements (\(acknowledgements.count))",
-                                   detail: "What Pilot bundles or downloads, each under its own licence").padding(.vertical, 4)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(acknowledgementsOpen ? "Expanded" : "Collapsed")
-                InfoMark(text: "Open the list, then click a row for its licence's full text.")
-                Spacer()
-            }
-            // In a box that scrolls, so the open list never leaves the column beside it empty (Sven 2026-12-27).
-            if acknowledgementsOpen { LongRows(count: acknowledgements.count) { ForEach(acknowledgements) { entry in
-                BlockRow {
-                    Button { licence = entry } label: {
-                        HStack(spacing: 10) {
-                            Text(entry.name)
-                            Spacer()
-                            Text("\(entry.what) · \(entry.licence)").font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.muted)
-                                .opacity(entry.files.isEmpty ? 0 : 1)
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(entry.files.isEmpty)
-                }
-            } } }
-            FinePrint(text: "Licence: MIT, free and open source. Updates arrive through Check for updates.").padding(.vertical, 8)
-        }
-        .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet() }
-    }
-
-    /// "0.1.0" from the bundle, "dev" for a bare binary: Instrument's sidebar foot.
-    static let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
-
-    /// "0.1.0 · build 1" from the bundle; a bare binary has none.
-    static let version: String = {
-        let info = Bundle.main.infoDictionary
-        guard let short = info?["CFBundleShortVersionString"] as? String else { return "development build" }
-        return "\(short) · build \(info?["CFBundleVersion"] as? String ?? "?")"
-    }()
-}
-
-
-/// Launch at login, with what macOS says of it under the switch: a failure, or that it waits for an approval.
-struct LaunchAtLoginRows: View {
-    @Environment(\.ink) private var ink
-    @Bindable var settings: PilotSettings
-    var item: LoginItem = .shared
-    /// What macOS said as the rows showed, after each press of the switch, and as Pilot or the page came back, where an
-    /// approval given in System Settings shows: never asked while they draw.
-    @State private var status: LaunchAtLogin.Status?
-    @State private var returns = 0
-
-    var body: some View {
-        BlockRow(first: true) {
-            Toggle("Launch at login", isOn: $settings.launchAtLogin)
-                .toggleStyle(.pilotSwitchRow(info: "Pilot opens when you log in, so Hyper and your binds work from the start."))
-        }
-        // A new reason to ask ends the ask before it, so an older answer never lands last.
-        .task(id: [returns, settings.launchAtLogin ? 1 : 0]) {
+    /// A new reason to ask ends the ask before it, so an older answer never lands last.
+    func readLogin() {
+        asked?.cancel()
+        asked = Task {
             let said = await item.read()
-            if !Task.isCancelled { status = said }
+            if !Task.isCancelled { login = said }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
-        .onPageReturn { returns += 1 }
-        if let problem = item.problem {
-            BlockRow { FinePrint(text: "Launch at login: \(problem)", color: ink.red) }
-        } else if (item.mainStatus ?? status) == .requiresApproval {
-            BlockRow { Text("Waiting for your OK in System Settings › General › Login Items.").font(ink.ui(12)).foregroundStyle(ink.muted) }
+    }
+
+    /// What macOS says of it, on a line under the switch: a failure, or that it waits for an approval.
+    var loginLine: (text: String, problem: Bool)? {
+        if let problem = item.problem { return ("Launch at login: \(problem)", true) }
+        return (item.mainStatus ?? login) == .requiresApproval ? ("Waiting for your OK in System Settings › General › Login Items.", false) : nil
+    }
+
+    func pickFew() { few = Self.icons(hiddenApps.bundles.sorted(), 5) }
+
+    /// The first `most` of `bundles` that have an icon; no more are read.
+    private static func icons(_ bundles: [String], _ most: Int) -> [NSImage] {
+        var found: [NSImage] = []
+        for bundle in bundles where found.count < most { if let icon = AppsModule.icon(bundle: bundle) { found.append(icon) } }
+        return found
+    }
+
+    /// Reads what Pilot itself uses every 5 s, as Activity Monitor does, until its task ends.
+    func readUse() async {
+        // The main app: this process's parent in the settings process.
+        let app = SettingsRole.isOn ? getppid() : getpid(), window = SettingsRole.isOn ? getpid() : nil
+        var last: OwnUse.Reading?
+        while !Task.isCancelled {
+            let now = await Task.detached(priority: .utility) { OwnUse.Reading.now(app: app) }.value
+            guard !Task.isCancelled else { return }
+            let new = OwnUse(now, since: last, window: window, before: use)
+            if new != use { use = new }
+            try? await Task.sleep(for: .seconds(last == nil ? 2 : 5), tolerance: .milliseconds(300))
+            last = now
+        }
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
         }
     }
 }
 
-/// Terminal drop's download in Extras (T76; General › Data's until spec extras-page): Ghostty's pack on this Mac or not, with the model rows' Download, progress and
-/// Cancel, or Remove.
-struct TerminalPackRow: View {
-    @State private var installed = false
-    @State private var failure: String?
-
-    var body: some View {
-        let downloads = ExtrasDownloads.shared
-        let state = downloads.terminal.flatMap { $0 == .ready ? nil : $0 } ?? (installed ? .ready : .absent)
-        BlockRow {
-            TitledText(title: "Terminal", detail: failure.map { "Not removed: \($0)" }
-                ?? (installed ? "On this Mac; Hyper+T opens it" : "Ghostty for Hyper+T, downloaded on its first press")).padding(.vertical, 4)
-            InfoMark(text: "Remove ends its shell and deletes it; its memory comes back when Pilot quits.")
-            Spacer()
-            ModelStateControls(state: state, name: "the terminal", size: "\(TerminalPack.pin.megabytes) MB",
-                               download: downloads.fetchTerminal, cancel: downloads.cancelTerminal) {
-                Button("Remove") {
-                    do { try TerminalDrop.shared.removePack(); failure = nil } catch { failure = error.localizedDescription }
-                    installed = TerminalPack.isInstalled()
-                }.buttonStyle(.pilot)
-            }
-        }
-        .task { installed = TerminalPack.isInstalled() }
-        .onChange(of: downloads.terminal) { _, now in if now == .ready || now == nil { installed = TerminalPack.isInstalled() } }
-        ModelFailureRow(state: state)
-    }
-}
-
-/// The permissions past Accessibility, Full Disk Access and the microphone, so General lists every one Pilot asks for as
-/// macOS's Privacy & Security does (page map, Sven 2026-10-17): Screen Recording, Input Monitoring and System Events
-/// automation. Each state is read without a prompt; its button asks, or opens Privacy & Security once macOS will not ask
-/// again.
-struct MorePermissionRows: View {
-    @Environment(Engine.self) private var engine
-    @Environment(\.ink) private var ink
-    /// Read when the rows show and when Pilot comes back to the front, as Full Disk Access is.
-    @State private var screenRecording: Grant?
-    @State private var inputMonitoring: Grant?
-    /// System Events' last answer, kept while it sits idle (`systemEvents(answer:last:)`); nil before the first.
-    @State private var systemEvents: Grant?
-
-    /// A row's right side: granted, its ask, Privacy & Security, or not read.
+/// The permissions Pilot asks for: each state read without a prompt; its button asks, or opens Privacy & Security once macOS
+/// will not ask again.
+@MainActor @Observable
+final class PilotGrants {
+    /// A permission: granted, its ask, Privacy & Security, or not read.
     enum Grant: Equatable { case granted, ask, openSettings, notChecked }
+    private(set) var fullDisk: Bool?
+    private(set) var screenRecording: Grant?
+    private(set) var inputMonitoring: Grant?
+    /// System Events' last answer, kept while it sits idle (`systemEvents(answer:last:)`); nil before the first.
+    private(set) var systemEvents: Grant?
+    /// macOS said so itself: idle, System Events may be allowed already.
+    private var answered = false
 
     /// Screen Recording as Menu bar › Other apps and the Window shelf read it (ADR 0012): not read at all while Show exact
     /// menu bar items is off and the shelf has not read it (Window pictures Off, or no Stage workspace shown yet); else
@@ -478,52 +146,11 @@ struct MorePermissionRows: View {
         }
     }
 
-    static let screenRecordingInfo = "Menu bar › Other apps › Show exact menu bar items draws other apps' items with it, and "
-        + "\(AppPlace(.windowShelf).path)'s pictures (Stills by default) show your shelved windows. Pilot reads it only for those, once a Stage workspace shows."
-    static let inputMonitoringInfo = "\(AppPlace(.mouse).path) needs it to tell a media key a mouse sends from your keyboard's."
-    static let systemEventsInfo = "Sleep, restart, shut down and log out go through System Events, the one app Pilot automates. "
-        + "While it is idle macOS may not say, so Allow can show though it is allowed."
-
     static let automationPane = "com.apple.preference.security?Privacy_Automation"
 
-    var body: some View {
-        row("Screen Recording", info: Self.screenRecordingInfo, screenRecording,
-            ask: { PermissionDragPanel.openScreenRecording() }, settings: { PermissionDragPanel.openScreenRecording() })
-        row("Input Monitoring", info: Self.inputMonitoringInfo, inputMonitoring,
-            ask: requestInputMonitoring, settings: requestInputMonitoring)
-        row("Automation: System Events", info: Self.systemEventsInfo, systemEvents,
-            ask: {
-                // Onboarding's ask: macOS prompts once; the row reads the answer once System Events has run.
-                SystemModule.systemEvents("count processes")
-                Task { try? await Task.sleep(for: .seconds(2)); await probeSystemEvents() }
-            },
-            settings: { SystemModule.pane(Self.automationPane) })
-            .onFirstShown { read() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in read() }
-    }
-
-    private func row(_ title: String, info: String, _ grant: Grant?, ask: @escaping () -> Void, settings: @escaping () -> Void) -> some View {
-        BlockRow {
-            Text(title)
-            InfoMark(text: info)
-            Spacer()
-            switch grant {
-            case .granted?: Chip(text: "granted")
-            case .ask?: Button("Allow") { ask() }.buttonStyle(.pilot)
-            case .openSettings?: Button("Open Settings") { settings() }.buttonStyle(.pilot)
-            case .notChecked?: Chip(text: "not checked")
-            case nil: Chip(text: "…")
-            }
-        }
-    }
-
-    /// MouseButtons' ask: macOS's prompt the first time, Privacy & Security once it was refused.
-    private func requestInputMonitoring() {
-        engine.mouseButtons.requestAccess()
-        inputMonitoring = Self.inputMonitoring(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent))
-    }
-
-    private func read() {
+    func read(_ engine: Engine) {
+        fullDisk = FileIndex.hasFullDiskAccess()
+        MicrophoneGrant.shared.refresh()
         // Each lacksPermission is false while its switch is off, before any Screen Recording read.
         let shelf = engine.shelf.pictures
         screenRecording = Self.screenRecording(exactItems: BarItemsStore.shared.settings.exactMenuItems, shelf: shelf.mode != .off && shelf.checked,
@@ -535,119 +162,96 @@ struct MorePermissionRows: View {
     /// The TCC read runs off the main thread, as onboarding's does.
     private func probeSystemEvents() async {
         let answer = await Task.detached { ControlStatus.mayControlSystemEvents() }.value
+        if answer != -600 { answered = true }
         systemEvents = Self.systemEvents(answer: answer, last: systemEvents)
     }
-}
 
-/// Where the layer keys sit on a Mac keyboard, each lit in the accent with its sign.
-struct LayerKeyPicture: View {
-    @Environment(\.ink) private var ink
-    let keys: [LayerKey]
-
-    /// Each row's keys in units: the lit key's row and index by layer key.
-    private static let rows: [[CGFloat]] = [
-        [1.5] + Array(repeating: 1, count: 12) + [1.5],
-        [1.75] + Array(repeating: 1, count: 11) + [2.25],
-        [2.25] + Array(repeating: 1, count: 10) + [2.75],
-        // fn, Control, Option, Command, Space, Command, Option, Control (an external keyboard's), the arrows.
-        [1, 1, 1, 1.25, 5, 1.25, 1, 1, 2.5],
-    ]
-
-    private func lit(_ row: Int, _ index: Int) -> LayerKey? {
-        keys.first { Self.place($0).map { $0 == (row, index) } ?? false }
+    struct Row {
+        let symbol: String, name: String, info: String, grant: Grant?
+        /// Off while macOS has not said so itself: the row shows its guess, the count leaves it out.
+        var sure = true
+        let ask: () -> Void
     }
 
-    /// A layer key's row and index; nil for a custom key but right Shift, which this board lacks.
-    private static func place(_ key: LayerKey) -> (Int, Int)? {
-        switch key {
-        case .capsLock: (1, 0)
-        case .leftControl: (3, 1)
-        case .leftOption: (3, 2)
-        case .leftCommand: (3, 3)
-        case .rightCommand: (3, 5)
-        case .rightOption: (3, 6)
-        case .rightControl: (3, 7)
-        case .custom: key.side == nil ? nil : (2, 11)
-        }
+    static func access(_ engine: Engine) -> Row {
+        Row(symbol: "hand.raised", name: AccessPage.current.name, info: "Keys and windows: the Hyper key, every bind and the tiler run on it, so Pilot asks it first.",
+            grant: engine.gate.isTrusted ? .granted : .ask) { engine.gate.request() }
     }
 
-    /// General's width for it: the key's place, small (Sven 2026-10-10).
-    static let compactWidth: CGFloat = 300
-
-    /// Every row is 15 units wide; a gap is this share of a unit; full size is 27 pt keys.
-    private static let width: CGFloat = 15, gapShare: CGFloat = 4 / 27, fullUnit: CGFloat = 27
-    private static let rowUnits = width + (width - 1) * gapShare
-
-    var body: some View {
-        // The caption sits under the keys, never over them: four keys' names wrap to two lines (P68).
-        VStack(spacing: 8) {
-            // With no key on this board the caption alone names them.
-            if keys.contains(where: { Self.place($0) != nil }) { keyboard }
-            Text("\(keys.label) is Hyper while Pilot runs").font(ink.ui(11.5)).foregroundStyle(ink.muted)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement().accessibilityLabel("\(keys.label) is the Hyper key")
-    }
-
-    private var keyboard: some View {
-        // The keys scale to the column they get, never past full size (Moody: fixed keys ran off a 760 window).
-        GeometryReader { frame in
-            let unit = frame.size.width / Self.rowUnits, gap = unit * Self.gapShare
-            VStack(alignment: .leading, spacing: gap) {
-                ForEach(Self.rows.indices, id: \.self) { r in
-                    HStack(spacing: gap) {
-                        ForEach(Self.rows[r].indices, id: \.self) { i in
-                            let key = lit(r, i), on = key != nil
-                            let cap = RoundedRectangle(cornerRadius: ink.radius(4), style: .continuous)
-                            cap.fill(on ? ink.accent : ink.keyFill)
-                                .overlay {
-                                    // A style's caps carry its key edge: Instrument's hairline ring (its dark caps on its dark card).
-                                    let depth = ink.style.depth.key
-                                    if depth.outline > 0 { cap.strokeBorder(ink.outline, lineWidth: depth.outline) }
-                                    else if let ring = depth.ring { cap.strokeBorder(Color(ring), lineWidth: 1) }
-                                    if let key { Text(key.symbol).font(ink.ui(13 * unit / Self.fullUnit, .bold)).foregroundStyle(ink.onAccent) }
-                                }
-                                .frame(width: Self.rows[r][i] * unit + (Self.rows[r][i] - 1) * gap, height: unit)
-                        }
-                    }
+    func rows(_ engine: Engine) -> [Row] {
+        let microphone: Grant? = switch MicrophoneGrant.shared.status { case .authorized: .granted; case .notDetermined: .ask; case nil: nil; default: .openSettings }
+        return [
+            Self.access(engine),
+            Row(symbol: "internaldrive", name: "Full Disk Access", info: "The file index: it lets the menu find files anywhere. macOS has no prompt for it: switch Pilot on in the pane.",
+                grant: fullDisk.map { $0 ? .granted : .openSettings }) { SystemModule.openFullDiskAccess() },
+            Row(symbol: "mic", name: "Microphone", info: "Dictation needs it to hear you, and so does a screen recording with your voice.", grant: microphone) {
+                Task { await MicrophoneGrant.shared.ask() }
+            },
+            Row(symbol: "display", name: "Screen Recording", info: "Menu bar › Other apps › Show exact menu bar items draws other apps' items with it, and "
+                + "\(AppPlace(.windowShelf).path)'s pictures (Stills by default) show your shelved windows. Pilot reads it only for those, once a Stage workspace shows.",
+                grant: screenRecording) { PermissionDragPanel.openScreenRecording() },
+            Row(symbol: "computermouse", name: "Input Monitoring", info: "\(AppPlace(.mouse).path) needs it to tell a media key a mouse sends from your keyboard's.",
+                grant: inputMonitoring) {
+                engine.mouseButtons.requestAccess()
+                self.inputMonitoring = Self.inputMonitoring(engine.mouseButtons.access)
+            },
+            Row(symbol: "chevron.left.forwardslash.chevron.right", name: "Automation: System Events", info: "Sleep, restart, shut down and log out go through System Events, the one app Pilot automates. "
+                + "While it is idle macOS may not say, so Allow can show though it is allowed.", grant: systemEvents, sure: answered) {
+                Task {
+                    await ControlPermits.allow(.automation, engine: engine)
+                    // The answer is there once System Events has run.
+                    try? await Task.sleep(for: .seconds(2))
+                    await self.probeSystemEvents()
                 }
-            }
-        }
-        .aspectRatio(Self.rowUnits / (4 + 3 * Self.gapShare), contentMode: .fit)
-        .frame(maxWidth: Self.rowUnits * Self.fullUnit)
+            },
+        ]
     }
+
+    /// How many are known to be missing: one not read, or that macOS has not said, is not.
+    func missing(_ engine: Engine) -> Int { rows(engine).count { $0.sure && ($0.grant == .ask || $0.grant == .openSettings) } }
 }
 
-/// The pilot command (ADR 0013): link it into ~/.local/bin, and say when that folder is not on the shell's PATH.
-struct CommandLineRow: View {
-    @Environment(\.ink) private var ink
-    private let link = CommandLineLink.shared
+/// The Pilot page, drawn by hand (four settings pages, Sven 2027-01-01: two halves, the long lists in popups).
+struct GeneralPage: View {
+    @Environment(Engine.self) private var engine
+    @Environment(AppWindowModel.self) private var model
+    @Environment(\.pageShown) private var shown
+    @Environment(\.blockLanding) private var landing
+    @State private var state: PilotPageState
+
+    /// A store of their own is for the renders.
+    init(hiddenApps: HiddenApps = .shared) { _state = State(initialValue: hiddenApps === HiddenApps.shared ? .shared : PilotPageState(hiddenApps: hiddenApps)) }
 
     var body: some View {
-        BlockRow {
-            TitledText(title: "pilot command", detail: "Read and change Pilot from a terminal or an AI").padding(.vertical, 4)
-            InfoMark(text: "Links the pilot command into ~/.local/bin, so a terminal or an AI agent can read and change Pilot's settings.")
-            Spacer()
-            switch link.state {
-            case .linked: Chip(text: "in ~/.local/bin")
-            case .notLinked: Button("Link to ~/.local/bin") { link.makeLink() }.buttonStyle(.pilot)
-            case .taken: Chip(text: "~/.local/bin/pilot is taken")
-            case .noCommand: Chip(text: "only in Pilot.app")
+        // What Pilot uses is read only while the page or its Status shows in the window in use.
+        let reads = shown && (model.live || state.popup == .status)
+        DrawnPilotHost(state: state)
+            .sheet(item: $state.popup) { PilotPopup(popup: $0, state: state).pilotSheet() }
+            .onChange(of: landing?.place, initial: true) {
+                guard let landing, let popup = landing.place.flatMap(PilotPageState.Popup.init) else { return }
+                state.popup = popup
+                landing.landed()
             }
-        }
-        .onFirstShown {
-            link.refresh()
-            // Once a launch: the shell's PATH rarely changes while Pilot runs, and only these two states show the hint.
-            if link.onPath == nil, link.state == .linked || link.state == .notLinked { Task { await link.readPath() } }
-        }
-        if let problem = link.problem {
-            BlockRow { FinePrint(text: problem, color: ink.red) }
-        } else if link.state == .taken {
-            BlockRow { FinePrint(text: "Another program is ~/.local/bin/pilot; Pilot leaves it. Its own copy: \(link.command.path(percentEncoded: false))") }
-        } else if link.onPath == false, link.state != .noCommand {
-            BlockRow { FinePrint(text: #"~/.local/bin is not on your shell's PATH: add export PATH="$HOME/.local/bin:$PATH" to ~/.zshrc"#, color: ink.yellow) }
-        }
+            .onFirstShown {
+                PilotUpdates.shared.countOnce()
+                AfterCommit.observe(repeats: false) { [hidden = state.hiddenApps] in hidden.reflag() }
+            }
+            .onDisappear { state.popup = nil }
+            .task(id: reads) { if reads { await state.readUse() } }
     }
+
+    /// Support (Sven 2026-10-10): Pilot's GitHub Sponsors page.
+    static let supportURL = URL(string: "https://github.com/sponsors/banozz0")!
+
+    /// "0.1.0" from the bundle, "dev" for a bare binary: Instrument's sidebar foot.
+    static let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+
+    /// "0.1.0 · build 1" from the bundle; a bare binary has none.
+    static let version: String = {
+        let info = Bundle.main.infoDictionary
+        guard let short = info?["CFBundleShortVersionString"] as? String else { return "development build" }
+        return "\(short) · build \(info?["CFBundleVersion"] as? String ?? "?")"
+    }()
 }
 
 extension View {

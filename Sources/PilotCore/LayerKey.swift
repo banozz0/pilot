@@ -188,7 +188,7 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
     /// Whether `keys` holds both sides of one modifier.
     public static func hasTwins(_ keys: [LayerKey]) -> Bool { keys.contains { $0.twin.map(keys.contains) ?? false } }
 
-    /// Whether General's switch for `key` is greyed: the last key on stays on, and a key whose twin is on cannot join
+    /// Whether the chip for `key` is greyed: the last key on stays on, and a key whose twin is on cannot join
     /// it. A store holding both twins (old or hand-edited) greys neither, so either can be turned off.
     public static func isLocked(_ key: LayerKey, in keys: [LayerKey]) -> Bool {
         keys == [key] || !keys.contains(key) && key.twin.map(keys.contains) == true

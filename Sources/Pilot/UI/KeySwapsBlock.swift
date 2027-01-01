@@ -23,7 +23,7 @@ struct KeySwapsBlock: View {
                 picker("First key", $a)
                 Image(systemName: "arrow.left.arrow.right").foregroundStyle(ink.muted).accessibilityHidden(true)
                 picker("Second key", $b)
-                InfoMark(text: "Only these keys can be swapped. A Hyper key cannot: pick another Hyper key on the Pilot page first.")
+                InfoMark(text: "Only these keys can be swapped. A Hyper key cannot: pick another Hyper key on the Keys page first.")
                 Spacer()
                 Button("Swap") { settings.keySwaps.append(KeySwap(a, b)) }.buttonStyle(.pilotPrimary).disabled(refusal != nil)
             }

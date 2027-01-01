@@ -62,7 +62,7 @@ final class ControlPermits {
             default: return "notAsked"
             }
         case .automation:
-            // System Events idle answers -600 whatever the grant (GeneralPage.systemEvents(answer:last:)).
+            // System Events idle answers -600 whatever the grant (PilotGrants.systemEvents(answer:last:)).
             switch await Task.detached(operation: { ControlStatus.mayControlSystemEvents() }).value {
             case 0: return "granted"
             case -1743: return "denied"

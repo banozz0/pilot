@@ -2,21 +2,6 @@ import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Pilot › Your setup: everything set up on this Mac, in one file.
-struct YourSetupCard: View {
-    @State private var saving = false
-    var body: some View {
-        KitBlock(title: "Your setup", symbol: "macbook.and.iphone") {
-            BlockRow(first: true) {
-                SetupLine(symbol: "square.and.arrow.down", title: "Save to a file", detail: "Everything you set up, in one file")
-                Spacer()
-                Button("Save…") { saving = true }.buttonStyle(.pilot).accessibilityLabel("Save your setup to a file")
-            }
-        }
-        .sheet(isPresented: $saving) { SaveSetupSheet().pilotSheet() }
-    }
-}
-
 /// A row's picture, title and line.
 struct SetupLine: View {
     let symbol: String, title: String, detail: String
