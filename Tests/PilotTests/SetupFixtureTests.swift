@@ -112,10 +112,13 @@ struct SetupFixtureTests {
     func installsInOtherPlaces() throws {
         let home = try Self.sandbox()
         defer { try? FileManager.default.removeItem(atPath: home) }
-        for command in [".nvm/versions/node/v22.11.0/bin/claude", ".local/share/fnm/aliases/default/bin/fish", ".local/share/bob/nvim-bin/nvim"] {
+        for command in [".nvm/versions/node/v22.11.0/bin/claude", ".local/share/fnm/aliases/default/bin/fish", "Library/Application Support/bob/nvim-bin/nvim"] {
             try Self.make(home + "/" + command, Data())
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/" + command)
         }
+        // nvm's own default after its first install is a name, and a newer Node came later without Claude Code.
+        try Self.make(home + "/.nvm/alias/default", Data("lts/*\n".utf8))
+        try Self.make(home + "/.nvm/versions/node/v24.1.0/bin/node", Data())
         let commands = ThemeInstalls.commandFolders(home: home, path: nil)
         // The made-up home's folders alone: this Mac's own hold a real fish, nvim or zed.
         let installs = ThemeInstalls(applications: [], commands: commands.filter { $0.hasPrefix(home) }) { $0 == "dev.zed.Zed-Preview" }
