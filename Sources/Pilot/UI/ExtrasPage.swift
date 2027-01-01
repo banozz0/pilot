@@ -97,6 +97,7 @@ struct ExtraPopup: View {
         case .canvas: CGSize(width: 560, height: 390)
         case .zoomBox: CGSize(width: 560, height: 340)
         case .terminalDrop: CGSize(width: 560, height: 310)
+        case .finderCut: CGSize(width: 560, height: 285)
         default: CGSize(width: 560, height: 240)
         }
     }
@@ -112,6 +113,7 @@ struct ExtraPopup: View {
         case .rings: RingsPage(go: go)
         case .shakeToDim: ShakeToDimPage()
         case .diskImages: DiskImagesPage()
+        case .finderCut: FinderCutPage()
         // On Desktop › Cursor and on Voice.
         case .cursorEffects, .dictation: EmptyView()
         }

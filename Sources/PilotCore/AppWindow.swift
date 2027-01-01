@@ -398,8 +398,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case focusedBorder
     /// Extras' tools (Sven, 2026-12-27; `SmallTool.extras`), each a card whose popup a link opens, under the names
     /// their links had where they were: Read aloud (Voice), Shake to dim (`focusedDim`, Tiling), Rings (Launcher), Disk
-    /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop).
-    case readAloud, canvas, rings, zoomBox, focusedDim, terminalDrop, webApps, widgets, dmgInstall
+    /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop). Finder cut and paste was a card on Files.
+    case readAloud, canvas, rings, zoomBox, focusedDim, terminalDrop, webApps, widgets, dmgInstall, finderCut
     /// Cursor's place: the trail and the halos.
     case cursorEffects
     /// The keyboard's lock for cleaning: a place under the board beside `overlay`, `keySwaps` and `exportImport` (pages-fill,
@@ -455,7 +455,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps, .yourSetup: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
-        case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall: .extras
+        case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall, .finderCut: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
         case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
@@ -600,6 +600,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keepAwake: "Keep awake"
         case .installLists: "Apps that update themselves"
         case .dmgInstall: "DMG auto install"
+        case .finderCut: "Finder cut and paste"
         case .menuExtras: "More rows"
         case .translate: "Translate"
         case .captureOptions: "Capture options"
@@ -700,6 +701,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                           "insomnia", "amphetamine", "coffee", "display sleep", "how long"]
         case .installLists: ["self-updating", "casks", "update themselves"]
         case .dmgInstall: ["dmg", "dmg install", "disk image", "disk images", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
+        case .finderCut: ["finder", "⌘x then ⌘v moves files", "moves files", "move files", "cut files", "command x", "cmd x"]
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
         case .translate: ["translate", "translation", "language", "translate into"]
         case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",

@@ -12,11 +12,11 @@ final class FileSearchSettings {
 
     /// The Files view opens with dot names and bundle insides shown; ⌘⇧. flips it for one menu.
     var showHidden: Bool { didSet { defaults.set(showHidden, forKey: Self.hiddenKey) } }
-    /// ⌘X then ⌘V moves files in Finder (FinderCut); on at first.
+    /// ⌘X then ⌘V moves files in Finder (FinderCut), the switch of its card on Tools › Extras; on at first.
     var finderCut: Bool {
         didSet {
             defaults.set(finderCut, forKey: Self.finderCutKey)
-            FinderCut.on.store(finderCut, ordering: .relaxed)
+            FinderCut.switched(finderCut)
         }
     }
     /// The never-index list, as Sven sees it: `~/Library`, `node_modules`.

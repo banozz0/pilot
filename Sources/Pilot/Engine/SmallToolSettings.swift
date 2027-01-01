@@ -41,6 +41,7 @@ final class SmallToolSettings {
     @ObservationIgnored var look: () -> Look = { .shared }
     @ObservationIgnored var cursor: () -> CursorEffects = { .shared }
     @ObservationIgnored var disk: () -> DMGInstallSwitch = { .shared }
+    @ObservationIgnored var files: () -> FileSearchSettings = { .shared }
     @ObservationIgnored var pilot: () -> PilotSettings? = { Engine.shared?.settings }
     @ObservationIgnored var abilities: () -> AbilitySettings = { .shared }
     /// Whether an action holds a key or a mouse button.
@@ -57,6 +58,7 @@ final class SmallToolSettings {
         case .shakeToDim: look().defocusShake
         case .cursorEffects: !effects.isEmpty
         case .diskImages: disk().isOn
+        case .finderCut: files().finderCut
         case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
         case .zoomBox: pilot().map { $0.zoomModifier != .off } ?? false
         case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps:
@@ -78,6 +80,7 @@ final class SmallToolSettings {
         switch tool {
         case .shakeToDim: look().defocusShake = on
         case .diskImages: disk().isOn = on
+        case .finderCut: files().finderCut = on
         case .cursorEffects: setEffects(on)
         case .dictation: setDictation(on)
         case .zoomBox: setZoomBox(on)

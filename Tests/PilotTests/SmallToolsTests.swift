@@ -11,7 +11,7 @@ struct SmallToolsTests {
     /// The switches over stores of their own, never the shared ones.
     @MainActor struct Rig {
         let defaults = UserDefaults(suiteName: testSuite())!
-        let look: Look, cursor: CursorEffects, disk: DMGInstallSwitch, pilot: PilotSettings, abilities: AbilitySettings, tools: SmallToolSettings
+        let look: Look, cursor: CursorEffects, disk: DMGInstallSwitch, files: FileSearchSettings, pilot: PilotSettings, abilities: AbilitySettings, tools: SmallToolSettings
         final class Bound { var ids: Set<String> = [] }
         let bound: Bound
 
@@ -19,6 +19,7 @@ struct SmallToolsTests {
             bound = Bound()
             cursor = CursorEffects(defaults: defaults)
             disk = DMGInstallSwitch(defaults: defaults)
+            files = FileSearchSettings(defaults: defaults)
             pilot = PilotSettings(defaults: defaults)
             abilities = AbilitySettings(defaults: defaults)
             tools = SmallToolSettings(defaults: defaults)
@@ -27,6 +28,7 @@ struct SmallToolsTests {
             tools.look = { [look] in look }
             tools.cursor = { [cursor] in cursor }
             tools.disk = { [disk] in disk }
+            tools.files = { [files] in files }
             tools.pilot = { [pilot] in pilot }
             tools.abilities = { [abilities] in abilities }
             tools.isBound = { [bound] in bound.ids.contains($0) }
@@ -50,12 +52,12 @@ struct SmallToolsTests {
             tools.set(tool, on: true)
             #expect(tools.isOn(tool), "\(tool.id) on")
         }
-        #expect(rig.look.defocusShake && rig.cursor.ring && rig.disk.isOn && rig.pilot.dictationKey != .off && rig.pilot.zoomModifier != .off && tools.hidden.isEmpty)
+        #expect(rig.look.defocusShake && rig.cursor.ring && rig.disk.isOn && rig.files.finderCut && rig.pilot.dictationKey != .off && rig.pilot.zoomModifier != .off && tools.hidden.isEmpty)
         for tool in SmallTool.allCases {
             tools.set(tool, on: false)
             #expect(!tools.isOn(tool), "\(tool.id) off")
         }
-        #expect(!rig.look.defocusShake && !rig.cursor.ring && !rig.disk.isOn && rig.pilot.dictationKey == .off && rig.pilot.zoomModifier == .off)
+        #expect(!rig.look.defocusShake && !rig.cursor.ring && !rig.disk.isOn && !rig.files.finderCut && rig.pilot.dictationKey == .off && rig.pilot.zoomModifier == .off)
         #expect(SmallToolSettings(defaults: rig.defaults).hidden == Set(SmallTool.allCases.filter(\.hides)))
     }
 

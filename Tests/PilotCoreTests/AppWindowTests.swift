@@ -140,6 +140,7 @@ struct AppWindowTests {
             // What moved to Extras (spec extras-page), by the page each was on.
             ("page=tiling&tab=focusedDim", AppPlace(.extras, .focusedDim)), ("page=menu&tab=rings", AppPlace(.extras, .rings)),
             ("page=binds&tab=rings", AppPlace(.extras, .rings)), ("page=install&tab=dmgInstall", AppPlace(.extras, .dmgInstall)),
+            ("page=files&tab=finderCut", AppPlace(.extras, .finderCut)), ("page=finderCut", AppPlace(.extras, .finderCut)),
             ("page=focusedDim", AppPlace(.extras, .focusedDim)), ("page=rings", AppPlace(.extras, .rings)), ("page=dmgInstall", AppPlace(.extras, .dmgInstall)),
             // The second set (Q821).
             ("page=install&tab=webApps", AppPlace(.extras, .webApps)), ("page=files&tab=folders", AppPlace(.files, .folders)),
@@ -275,7 +276,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("top bar").first == AppPlace(.menuBar) && AppPlace.search("karabiner").isEmpty)
         // A tool that moved is found by the words its settings had where they were (spec extras-page).
         let moved: [(String, AppSection)] = [("shake", .focusedDim), ("dim", .focusedDim), ("halo", .cursorEffects), ("trail", .cursorEffects),
-                                             ("ring", .rings), ("rings", .rings), ("dmg", .dmgInstall), ("terminal drop", .terminalDrop), ("read aloud", .readAloud),
+                                             ("ring", .rings), ("rings", .rings), ("dmg", .dmgInstall), ("⌘X then ⌘V moves files", .finderCut), ("finder", .finderCut), ("terminal drop", .terminalDrop), ("read aloud", .readAloud),
                                              ("keep awake", .keepAwake), ("caffeinate", .keepAwake), ("magnify", .zoomBox), ("whiteboard", .zoomBox),
                                              ("clean", .cleaning), ("lock keyboard", .cleaning), ("widgets", .widgets), ("übersicht", .widgets),
                                              ("web app", .webApps), ("folder icon", .folders)]

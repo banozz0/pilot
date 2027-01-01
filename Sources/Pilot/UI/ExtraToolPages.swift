@@ -96,6 +96,20 @@ struct DiskImagesPage: View {
     }
 }
 
+/// Extras › Finder cut and paste (a card on Files until Sven, 2027-01-01): how it works; its switch is the page's head.
+struct FinderCutPage: View {
+    var body: some View {
+        KitPage {
+            ExtraHead(tool: .finderCut)
+            KitBlock {
+                BlockRow(first: true) {
+                    Told(title: "⌘X then ⌘V moves files", detail: "Select files in Finder and press ⌘X. Open another folder and press ⌘V to move them there. When you rename a file or type in the search field, both keys still edit text.")
+                }
+            }
+        }
+    }
+}
+
 /// Extras › Zoom box (Captures' block until Q821): its key, and while it has one, what a zoom does and the apps where the
 /// key and a drag reach the app. The drag key of Tiling › Mouse and motion is greyed among its choices.
 struct ZoomBoxPage: View {
