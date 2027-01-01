@@ -241,6 +241,15 @@ public struct PilotTheme: Equatable, Sendable, Identifiable {
     ]
 }
 
+extension PilotTheme {
+    /// `colour`, a quiet, good or problem one, as Pilot writes words in it: its hue kept, its lightness moved only as far
+    /// as it takes to read at 4.5:1 on the ground, sidebar, surface and raised colour. The theme's own colour stays as it
+    /// is for marks, for its pack and for the other apps it is given to.
+    public func asWords(_ colour: UInt32) -> UInt32 {
+        [ground, sidebar, surface, raised].reduce(colour) { Contrast.legible($0, on: $1, floor: 4.5, lighter: dark) }
+    }
+}
+
 /// WCAG contrast, as the artifact computes it (its lum() and ratio()), on 0 to 255 channels.
 public enum Contrast {
     public static func rgb(_ hex: UInt32) -> [Double] { [Double(hex >> 16 & 0xFF), Double(hex >> 8 & 0xFF), Double(hex & 0xFF)] }

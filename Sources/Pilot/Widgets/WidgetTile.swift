@@ -134,8 +134,8 @@ struct DeskKit: Sendable {
         }
         dark = theme.dark
         // Off the veil (Light's glass) the faintest text steps up one, as the clipboard's does on glass (StyleTokens.seeThrough).
-        text = c(theme.text); text2 = c(theme.text2); text3 = c(veiled ? theme.text3 : theme.text2); accent = c(theme.accent)
-        good = c(theme.good); amber = c(theme.amber); problem = c(theme.problem); line2 = c(theme.line2)
+        text = c(theme.text); text2 = c(theme.text2); text3 = c(veiled ? theme.asWords(theme.text3) : theme.text2); accent = c(theme.accent)
+        good = c(theme.asWords(theme.good)); amber = c(theme.amber); problem = c(theme.asWords(theme.problem)); line2 = c(theme.line2)
         veil = !veiled ? .clear : theme.dark ? c(theme.ground).opacity(0.58) : c(theme.surface).opacity(0.66)
     }
 
