@@ -43,6 +43,7 @@ func runHeavyCompleteRefreshSession(
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
     if !isTilerEnabled { return }
+    if isUnitTest { return } // Pilot: refresh() asks the real apps for their windows, and a test would lay them out
     let res = await Result {
         try await withFaultBoundary { try await $refreshSessionEvent.withValue(event) {
             let shape = laidOut ? LayoutShape() : nil

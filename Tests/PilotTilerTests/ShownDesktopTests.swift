@@ -261,13 +261,7 @@ extension TilerTreeTests {
                 appFront.activated(a.pid, keys: keys, now: now + .milliseconds(300))
                 try macOS(1, now: now + .milliseconds(300))
             }
-            // What showPutAwayLetGoOn does, less the refresh it asks for: that would outlive the test and read the real screen.
-            let pid = appFront.letGo(keys)
-            #expect(pid == (onIt ? c.pid : nil))
-            if let pid {
-                appFront.opens(pid)
-                showPutAway(try window(4))
-            }
+            showPutAwayLetGoOn(keys)
             try macOS(lastFocused, now: now + .milliseconds(600))
             if !toldFirst { try quits() }
             #expect(shown(held) == [onIt ? 4 : 1])

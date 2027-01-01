@@ -76,6 +76,15 @@ extension TilerTreeTests {
             #expect(alive == [window.windowId], "a hung app keeps the windows the engine knows")
         }
 
+        /// A complete refresh in a test never asks the real apps of the Mac it runs on: one a test set off went on into the
+        /// next test and met a window it did not know (2027-01-01).
+        @Test func aCompleteRefreshReachesNoRealApp() async throws {
+            windowHomes.alive = [4_010] // the refresh puts the windows it found here
+            isTilerEnabled = true
+            await runHeavyCompleteRefreshSession(.pilotCall("test"), assumeCancellable: false)
+            #expect(windowHomes.alive == [4_010])
+        }
+
         // Card agent-bo-95423039: Ghostex's AX stalls threw AxTimeout out of the refresh session every few minutes, where
         // the catch-all called it an illegal error and recovered from a fault: every window unparked, the tree dropped.
 
