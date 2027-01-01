@@ -37,7 +37,7 @@ struct ShelfSettingsBlock: View {
                 if pictures.mode != .off, pictures.needsReopen, !pictures.lacksPermission {
                     BlockRow {
                         HStack(spacing: 10) {
-                            FinePrint(text: "Quit and reopen Pilot to finish allowing Screen Recording; until then the shelf shows icons.")
+                            FinePrint(text: "Quit and reopen Pilot. Screen Recording works after that. Until then, the shelf shows icons.")
                             Spacer()
                             Button("Quit & Reopen") { PermissionDragPanel.relaunch() }.buttonStyle(.pilot)
                         }
