@@ -114,6 +114,14 @@ public struct SetupValue: Sendable {
         return value
     }
 
+    /// A file's bytes without the mark that lets it run.
+    var plain: SetupValue {
+        guard executable else { return self }
+        var value = self
+        (value.executable, value.identity) = (false, hash)
+        return value
+    }
+
     public static func bytes(_ data: Data, executable: Bool = false) -> SetupValue {
         let hash = sha(data)
         return SetupValue(content: .bytes(data), identity: hash + (executable ? "+x" : ""), hash: hash, executable: executable)

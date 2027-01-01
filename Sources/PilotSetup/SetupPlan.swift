@@ -76,14 +76,21 @@ struct SetupImport {
     }
 
     private mutating func run() throws {
-        var taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)] = []
+        var taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)] = [], strange = 0
         for (place, value) in file.values.sorted(by: { $0.key < $1.key }) {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may be written, and where.
             guard let kind = kind(of: place) else { plan.left.append("\(SetupFile.name(place)): needs a newer Pilot"); continue }
             guard kinds.contains(kind) || Self.always(place) else { continue }
-            if let root = place.path?.root, here.missing.contains(root) { continue }
-            taken.append((place, homes(place, value), kind))
+            var value = homes(place, value)
+            if let (root, path) = place.path {
+                if here.missing.contains(root) { continue }
+                guard store.marks.belongs("\(root.rawValue)/\(path)") else { strange += 1; continue }
+                // What may run waits in Setups/Off; nothing else that comes may.
+                if root != .support || !path.hasPrefix("Scripts/") && SetupStore.code(path) == nil { value = value.plain }
+            }
+            taken.append((place, value, kind))
         }
+        if strange > 0 { plan.left.append("\(strange) \(strange == 1 ? "file: not a kind that belongs where it was" : "files: not a kind that belongs where they were")") }
         plan.left += here.missing.sorted { $0.rawValue < $1.rawValue }.map { "Your \($0.rawValue) folder is not there, so nothing was put in it" }
         plan.left += file.newer.map { "\($0): needs a newer Pilot" }
         on = commandsHere()
@@ -359,7 +366,7 @@ struct SetupImport {
             let spot = SetupPlace.file(root, folder.isEmpty ? candidate : "\(folder)/\(candidate)")
             let value = n > 1 && ext == CanvasFile.fileExtension ? Self.copied(value) : value
             if let old = at(spot) {
-                if old.identity == value.identity { return (places[spot.folded]?.path?.path as NSString?)?.lastPathComponent ?? candidate }
+                if old.plain.identity == value.identity { return (places[spot.folded]?.path?.path as NSString?)?.lastPathComponent ?? candidate }
                 continue
             }
             // A folder or a link may hold the name without being an item.
@@ -429,7 +436,12 @@ struct SetupImport {
     /// The one rule for what arrives off, for a key and for whatever else names it.
     private func arrivesOff(_ action: String) -> Bool {
         if let link = Quicklink.parse(action) { return !links.contains(link.id) }
-        return BindStore.arrivesOff(action) && !on.contains(action)
+        guard BindStore.arrivesOff(action), !on.contains(action) else { return false }
+        // A command of an extension that is here runs from the launcher already; with words typed on the other Mac it waits.
+        if let command = Extension.command(inAction: action), command.actionID == action, store.manifest(for: "ExtensionData/\(command.extension)/preferences.json") != nil {
+            return ArrivedOff.holds(action, in: offHere)
+        }
+        return true
     }
 
     private var offHere: Set<String> { Set((try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []) }
@@ -467,6 +479,10 @@ struct SetupImport {
             on.formUnion(keys.all.filter(BindStore.arrivesOff))
             on.subtract(keys.off)
         }
+        // A script that is here runs from the launcher, whether or not anything names it.
+        for (place, value) in here.values where value.executable {
+            if case .file(.support, let path) = place, path.hasPrefix("Scripts/") { on.insert(ScriptCommand.prefix + path.dropFirst("Scripts/".count)) }
+        }
         return on.subtracting(offHere)
     }
 
@@ -484,7 +500,7 @@ struct SetupImport {
     }
 
     /// The commands a setting or a list names, by id.
-    private static func names(_ place: SetupPlace, _ value: SetupValue) -> Set<String> {
+    fileprivate static func names(_ place: SetupPlace, _ value: SetupValue) -> Set<String> {
         switch place {
         case .setting: return commands(value, setting: true)
         case .file(.support, "binds.json"):
@@ -581,7 +597,7 @@ enum SetupRestore {
         var worn: [String: Bool] = [:]
         for folded in Set(now.keys).union(then.keys).sorted() {
             // The spelling on the disk now: a note renamed from "inbox" to "Inbox" is one file, never one to write and one to remove.
-            guard let place = now[folded] ?? then[folded]?.key else { continue }
+            guard let place = now[folded] ?? then[folded]?.key, place != .setting(SetupMarks.offKey) else { continue }
             let old = here[place], new = then[folded]?.value
             guard old?.identity != new?.identity else { continue }
             guard SetupMarks.covered(place, by: facts.covers) else { continue }
@@ -592,6 +608,7 @@ enum SetupRestore {
             }
             if let root = place.path?.root, moved.contains(root) { continue }
             let kind: SetupKind?
+            var isCounted = true
             switch place {
             case .setting(let key):
                 switch store.marks.mark(setting: key) {
@@ -611,7 +628,7 @@ enum SetupRestore {
             case .file(let root, let path), .field(let root, let path, _):
                 switch store.marks.mark(file: "\(root.rawValue)/\(path)") {
                 case .goes(let found): kind = found
-                case .keptOnly: kind = nil
+                case .keptOnly: (kind, isCounted) = (waits(path, store.marks), false)
                 default: continue
                 }
                 if path.hasPrefix("ThemeSystem/packs/") {
@@ -624,13 +641,39 @@ enum SetupRestore {
             }
             if let kind, !kinds.contains(kind) { continue }
             plan.changes.append(.init(place: place, before: old, after: new))
-            guard let kind else { continue }
+            guard let kind, isCounted else { continue }
             if new == nil { plan.counts[kind, default: .init()].removed += 1 }
             else if old == nil { plan.counts[kind, default: .init()].added += 1 }
             else { plan.counts[kind, default: .init()].replaced += 1 }
         }
+        if let change = off(here, kept, then, plan.changes, all: kinds == Set(SetupKind.allCases)) { plan.changes.append(change) }
         plan.changes.sort { $0.place < $1.place }
         return plan
+    }
+
+    /// The kind of what waits in Setups/Off: the one it has where it goes.
+    private static func waits(_ path: String, _ marks: SetupMarks) -> SetupKind? {
+        let inside = String(path.dropFirst(SetupStore.offFolder.count))
+        if inside.hasPrefix(SetupContents.WebApp.folder) { return .extensions }
+        if case .goes(let kind)? = marks.mark(file: "support/\(inside)") { return kind }
+        return nil
+    }
+
+    /// The commands that are off once the rest is back. The list is of every kind at once, so it is never just put back: a
+    /// command that came since stays off while anything that stays names it, and one turned on since stays on unless what
+    /// comes back names it.
+    private static func off(_ here: SetupStore.Snapshot, _ kept: Setup, _ then: [String: (key: SetupPlace, value: SetupValue)], _ changes: [SetupPlan.Change], all: Bool) -> SetupPlan.Change? {
+        let place = SetupPlace.setting(SetupMarks.offKey)
+        func list(_ value: SetupValue?) -> Set<String> { Set((try? value?.setting()) as? [String] ?? []) }
+        let now = list(here[place]), was = list(kept.values[place]), moved = Set(changes.map(\.place))
+        guard now != was else { return nil }
+        let stays = here.values.reduce(into: Set<String>()) { all, item in
+            if item.key != place, !moved.contains(item.key), then[item.key.folded]?.value.identity != item.value.identity { all.formUnion(SetupImport.names(item.key, item.value)) }
+        }
+        let comes = changes.reduce(into: Set<String>()) { all, change in if let value = change.after { all.formUnion(SetupImport.names(change.place, value)) } }
+        let off = was.filter { all || now.contains($0) || comes.contains($0) }.union(now.intersection(stays))
+        guard off != now else { return nil }
+        return .init(place: place, before: here[place], after: off.isEmpty ? nil : off == was ? kept.values[place] : try? .setting(off.sorted()))
     }
 }
 

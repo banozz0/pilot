@@ -156,6 +156,11 @@ public struct SetupMarks: Codable, Sendable {
         return value.wholeMatch(of: /[A-Za-z0-9\-]+(\.[A-Za-z0-9_\-]+)+/) != nil || ["http", "https"].contains(URL(string: value)?.scheme?.lowercased() ?? "") && URL(string: value)?.host() != nil
     }
 
+    /// Whether a file of that ending belongs in its folder when it comes from another Mac: a folder of pictures takes pictures.
+    func belongs(_ path: String) -> Bool {
+        types.first { path.hasPrefix($0.key) }.map { $0.value.contains((path as NSString).pathExtension.lowercased()) } ?? true
+    }
+
     /// An extension's setting that lets it read a sign-in, by its settings file's path and its name.
     func isSignIn(_ path: String, _ name: String) -> Bool {
         let parts = path.split(separator: "/")
