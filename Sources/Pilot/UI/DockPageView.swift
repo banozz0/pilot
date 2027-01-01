@@ -464,7 +464,7 @@ final class DockPageView: DrawnPageView {
         ]
         let sound = Piece.ends(.row([kit.text("Visualizer", \.body, colors.text), kit.info("Bars in your theme's colour along the bottom of the screen, from the dock to both edges, moving with what your Mac plays. Turning it on asks macOS for System Audio Recording: Pilot turns the sound into bars on this Mac and keeps none of it. It listens only while music plays.")], gap: 6),
                                kit.toggle("Visualizer", on: settings.visualizer) { Task { await dock.setVisualizer(!settings.visualizer) } }, width: room, height: 30)
-        let problem = settings.visualizer ? DockShownFaces.shared.shown.visualizer : nil
+        let problem = settings.visualizer ? DockShownFaces.shared.visualizerProblem : nil
         parts.append(("dock.visualizer", .column([sound] + (problem.map { [kit.text($0, \.caption, colors.problem, width: room)] } ?? []), gap: 4)))
         let ringed = ringed, over: CGFloat = 13, under: CGFloat = 12, radii = style.radii
         lookNeeds = kit.head + parts.reduce(0) { $0 + over + $1.piece.size.height + under }

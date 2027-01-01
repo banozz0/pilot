@@ -60,6 +60,8 @@ final class DockShownFaces {
         var visualizer: String?
     }
     private(set) var shown = Shown()
+    /// `shown`'s, by itself: the faces change each second, and the Look card is drawn again only for this.
+    private(set) var visualizerProblem: String?
     /// Where the window runs in the app itself: the faces read again each second, as a clock runs.
     @ObservationIgnored private var reading: Task<Void, Never>?
 
@@ -126,7 +128,10 @@ final class DockShownFaces {
         func said(_ key: String) -> String? { fields[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
         show(Shown(bodies: taken("faces"), apps: taken("apps"), playing: said("playing"), visualizer: said("visualizer")))
     }
-    private func show(_ now: Shown) { if now != shown { shown = now } }
+    private func show(_ now: Shown) {
+        if now != shown { shown = now }
+        if now.visualizer != visualizerProblem { visualizerProblem = now.visualizer }
+    }
 
     /// A widget that reads nothing: what it says with nothing going on, or its glyph alone.
     static func idle(_ widget: DockWidget, _ options: DockWidgetOptions, now: Date = .now) -> DockWidgetBody {
