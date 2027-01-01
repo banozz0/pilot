@@ -86,7 +86,7 @@ public struct ThemeInstaller: Sendable {
         defer { try? fm.removeItem(at: stage) }
         let temp = stage.appending(path: theme.id, directoryHint: .isDirectory)
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)
-        // One request, the pack's archive, when the index names one (T36); else its files one by one.
+        // Its files, or the pack's archive when the index names one: the first to have them all (T36, W50).
         try await source.files(theme.files, of: theme, into: temp, seeded: seeded, progress: progress)
         try Self.check(ThemePackStore(root: stage.path, writableRoot: stage.path).load(theme.id))
         try Task.checkCancellation()

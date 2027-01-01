@@ -458,7 +458,7 @@ struct ExtensionCatalogueTests {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
         var theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json"))).theme("abyss"))
-        theme.archive = nil  // its files one by one, as without an archive; the archive's path is archive(changed:)
+        theme.archive = nil  // its files one by one, as without an archive; the archive's path is archive(_:)
         let card = try #require(theme.picture)
         let real = try Data(contentsOf: Self.repo.appending(path: "catalogue/themes/abyss/\(card.path)"))
         let copy = dir.appending(path: "card/\(card.path)")
@@ -491,14 +491,16 @@ struct ExtensionCatalogueTests {
         return theme
     }
 
-    @Test("A pack whose index names its archive comes in one request; one byte changed in it, nothing of it is taken and the files come one by one (speed spec T36)",
-          arguments: [false, true])
-    func archive(changed: Bool) async throws {
+    /// Its archive and its files are asked side by side; each way alone is enough, the other refused, stuck, cut off or
+    /// changed. With both bad, or stopped on the way, nothing is installed.
+    @Test("A pack whose index names its archive comes whole from the archive or from its files, whichever is there first; one byte changed in the archive, nothing of it is taken (speed spec T36, W50)",
+          arguments: ["files refused", "files cut off", "files stuck", "archive changed", "archive cut off", "archive stuck", "both bad", "stopped"])
+    func archive(_ kind: String) async throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
         let theme = try await Self.archived("abyss", into: dir), archive = try #require(theme.archive)
         let asset = dir.appending(path: ExtensionCatalogue.Source.release(archive.name))
-        if changed {
+        if kind == "archive changed" || kind == "both bad" {
             var bytes = try Data(contentsOf: asset)
             bytes[bytes.count / 2] ^= 1
             try bytes.write(to: asset)
@@ -506,13 +508,34 @@ struct ExtensionCatalogueTests {
         let asked = Mutex<[String]>([])
         let source = ExtensionCatalogue.Source { path, _ in
             asked.withLock { $0.append(path) }
-            return try Data(contentsOf: (path.hasPrefix("releases/") ? dir : Self.repo.appending(path: "catalogue")).appending(path: path))
+            let whole = path.hasPrefix("releases/"), manifest = path.hasSuffix("/manifest.json")
+            if kind == "stopped" || kind == (whole ? "archive stuck" : "files stuck") { try await Task.sleep(for: .seconds(60)) }
+            if !whole, kind == "files refused" { throw ExtensionCatalogue.Problem.unreachable("refused") }
+            // The bad way answers first, so it is the one that could be taken.
+            if kind == "files cut off" ? whole : !whole && ["archive changed", "archive cut off"].contains(kind) { try await Task.sleep(for: .milliseconds(200)) }
+            let data = try Data(contentsOf: (whole ? dir : Self.repo.appending(path: "catalogue")).appending(path: path))
+            let cut = whole ? kind == "archive cut off" : !manifest && ["files cut off", "both bad"].contains(kind)
+            return cut ? data.prefix(data.count / 2) : data
         }
         let library = dir.appending(path: "themes").path
         let installer = ThemeInstaller(store: ThemePackStore(root: library, writableRoot: library), source: source, trash: { _ in })
+        let start = ContinuousClock.now
+        if kind == "both bad" || kind == "stopped" {
+            let get = Task { _ = try await installer.install(theme, expecting: nil) }
+            if kind == "stopped" {
+                while asked.withLock({ $0.count }) < 5, ContinuousClock.now - start < .seconds(10) { try await Task.sleep(for: .milliseconds(10)) }
+                get.cancel()
+                await #expect(throws: CancellationError.self) { try await get.value }
+                #expect(ContinuousClock.now - start < .seconds(20), "both ways stop at once")
+            } else {
+                await #expect(throws: ExtensionCatalogue.Problem.self) { try await get.value }
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: library).isEmpty, "nothing of it is left")
+            return
+        }
         try await installer.install(theme, expecting: nil)
-        let raw = theme.files.map { "themes/abyss/\($0.path)" }
-        #expect(asked.withLock { $0 }.sorted() == ([ExtensionCatalogue.Source.release(archive.name)] + (changed ? raw : [])).sorted())
+        #expect(ContinuousClock.now - start < .seconds(20), "a stuck way is let go once the other has them all")
+        #expect(asked.withLock { $0 }.contains(ExtensionCatalogue.Source.release(archive.name)), "GitHub counts the download")
         #expect(installer.installed(["abyss"])["abyss"] == theme.digest)
     }
 
