@@ -259,7 +259,7 @@ final class DrawnBindsView: DrawnPageView {
         let count = Self.clashes.all.count + store.refused.count
         if count > 0 {
             parts.append(kit.button(compact ? "" : "Conflicts", symbol: compact ? "exclamationmark.triangle" : nil, label: "Conflicts, \(count)",
-                                    tip: "macOS shortcuts that clash with your binds without Hyper, and actions whose default key another holds",
+                                    tip: "macOS shortcuts that clash with your binds without Hyper, and actions whose default key is already taken",
                                     tail: [kit.text("\(count)", \.key, colors.text3)]) { model.go(AppPlace(.conflicts)) })
         }
         parts.append(kit.button("Preset · \(store.preset.title)", tail: [kit.symbol("chevron.up.chevron.down", size: style.type.key.size, colors.text3)],
@@ -447,7 +447,7 @@ final class DrawnBindsView: DrawnPageView {
         guard let key else { return [] }
         if let action = binds.bound[key]?.first, binds.infos[action] != nil { return boundKey(binds, key, action, width) }
         let kit = kit, colors = style.colors, name = board.full.caption(key), bindable = state.tab.takes(key)
-        let says = !bindable ? "\(name) is a key with Hyper alone." : state.tab.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet."
+        let says = !bindable ? "\(name) only works with Hyper and no other key held." : state.tab.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet."
         var parts: [Piece] = [.column([kit.text("Free key", \.pageTitle, colors.text), kit.text(says, \.caption, colors.text3, width: width - 40)], gap: 2)]
         if bindable {
             parts.append(caps(startKey(key) ?? Key(keyCode: key, modifiers: [], hyper: false)))
@@ -459,7 +459,7 @@ final class DrawnBindsView: DrawnPageView {
     private func boundKey(_ binds: HomeBinds, _ key: Int64, _ action: String, _ width: CGFloat) -> [Piece] {
         let kit = kit, colors = style.colors, store = engine.binds.store, room = width - 40
         let module = BindsKeyboard.modules[binds.module(action)], custom = store.isChanged(action)
-        let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Back to the \(store.preset.title) default") { [weak self] in
+        let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Brings back the key from \(store.preset.title)") { [weak self] in
             self?.writing { try self?.engine.binds.reset(action) }
         }
         let words = room - 52 - (custom ? reset.size.width + 8 : 0), picture: Piece = switch binds.glyph(action) {
@@ -584,7 +584,7 @@ final class DrawnBindsView: DrawnPageView {
         return Piece.column([
             kit.text("Free on \(InstrumentBindsPage.title(state.tab)) · \(left)", \.eyebrow, colors.text3, heading: true),
             .flow(chips, width: room, gap: 5, line: 5),
-            kit.text("Double-click any key to open its bind. Press one while \(engine.settings.layerKeys.label) is held to pick it.", \.caption, colors.text3, width: room),
+            kit.text("Double-click a key to open its bind. To pick a key, hold \(engine.settings.layerKeys.label) and press it.", \.caption, colors.text3, width: room),
         ], gap: 10).inset(20, top: 16, bottom: 16, width: width)
     }
 
@@ -663,12 +663,12 @@ final class DrawnBindsView: DrawnPageView {
         let kit = kit, engine = engine, room = width - style.density.padding * 2, imports = BindImport.shared
         func told(_ title: String, _ detail: String, _ why: String, _ buttons: [Piece]) -> Piece { kit.row(room, { [kit.titled(title, detail, width: $0 - 30), kit.info(why)] }, buttons) }
         return kit.block("Export and import", "arrow.up.arrow.down", width: width, rows: [
-            told("Export binds", "Every bind in one file, the same JSON as binds.json", "Copy link puts every bind in a pilot://import link to paste on another Mac; Export… saves them as a file.",
+            told("Export binds", "Saves all your binds in one file, the same JSON as binds.json", "Copy link makes a pilot://import link with all your binds, to paste on another Mac. Export… saves them as a file.",
                  [kit.button("Copy link") { ExportImportRows.copyLink(engine) }, kit.button("Export…") { ExportImportRows.export(engine) }]),
-            told("Import binds", "From a binds file or a saved setup; a pilot://import link opens here too", "Reads an exported file and shows what it changes first; nothing changes until you press Apply.",
+            told("Import binds", "From a binds file or a saved setup. A pilot://import link opens here too", "Reads an exported file and shows you what it would change. Nothing changes until you press Apply.",
                  [kit.button("Import…") { ExportImportRows.pick() }]),
-            told("Keyboard map", "Every layer and the mouse as one picture, to print or keep beside you",
-                 "Saves a PNG of the active preset: a keyboard for each layer that has binds, every bound key with what it does, and the mouse's buttons.",
+            told("Keyboard map", "One picture of every layer and the mouse, to print or keep next to you",
+                 "Saves a PNG of your active preset. It shows a keyboard for each layer that has binds, what every bound key does, and the buttons of your mouse.",
                  [kit.button("Save map…") { BindsMapSave.run(engine: engine) { imports.problem = $0 } }]),
         ])
     }
@@ -678,7 +678,7 @@ final class DrawnBindsView: DrawnPageView {
         var right: [Piece] = []
         if let key = engine.binds.store.trigger(for: id)?.label { right.append(kit.keys(key)) } else {
             if let refused = engine.binds.store.refusal(for: id) { right.append(kit.plain(BindKey.taken(refused, engine: engine), kit.small, style.colors.text3)) }
-            right.append(kit.small("Set key", symbol: "plus", tip: "Opens Binds' editor on it", label: "Set a key", act: { [state] in state.editing = .init(action: id) }))
+            right.append(kit.small("Set key", symbol: "plus", tip: "Pick a key for it", label: "Set a key", act: { [state] in state.editing = .init(action: id) }))
         }
         right.append(kit.button("Lock now", kind: .primary) { [state] in Task { state.lockFailure = await engine.runFromPage(id) } })
         return kit.block(AppSection.cleaning.title, "lock", width: width, rows: [
@@ -698,12 +698,12 @@ final class DrawnBindsView: DrawnPageView {
                 kit.toggle(OverlayHoldRow.title, on: settings.overlayEnabled) { settings.overlayEnabled.toggle() },
             ]),
             kit.row(room, { _ in [kit.segments(OverlayPage.Mode.allCases.map { mode in (mode.title, settings.overlayMode == mode, { settings.overlayMode = mode }) }),
-                              kit.info("Every bind, each page's 12 most pressed, or only the binds you switch on below.")] },
+                              kit.info("The overlay can show every bind, the 12 you press most on each page, or only the binds you switch on below.")] },
                 [kit.plain("\(shown.count) of \(total) binds", kit.small, colors.text3)]),
             kit.row(room, { [kit.plain(OverlayPicksBlocks.modeLine(settings.overlayMode), kit.small, colors.text3, width: $0 - 30),
-                         kit.info("Show all goes back to Every bind, the default; Show none starts an empty pick to switch binds on in.")] },
-                [kit.button("Show all", tip: "Every bind, as the overlay shows until you pick: the default") { settings.overlayMode = .every },
-                 kit.button("Show none", tip: "Start an empty pick, then switch on the binds you want") { settings.pickOverlay([]) }]),
+                         kit.info("Show all goes back to Every bind, which is the default. Show none switches every bind off, so you can switch on only the ones you want.")] },
+                [kit.button("Show all", tip: "Shows every bind, which is the default") { settings.overlayMode = .every },
+                 kit.button("Show none", tip: "Switches every bind off, so you can switch on the ones you want") { settings.pickOverlay([]) }]),
         ])
     }
 }

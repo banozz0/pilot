@@ -114,7 +114,7 @@ private struct PresetDialogs: ViewModifier {
                     asks.ask = nil
                 }
             } message: {
-                Text("Its keys go with it.")
+                Text("This deletes its keys too.")
             }
     }
 
@@ -129,7 +129,7 @@ private struct PresetDialogs: ViewModifier {
 
     private var message: String {
         switch asks.ask {
-        case .new(false)?: "Starts empty but Hyper+Space, the Pilot menu."
+        case .new(false)?: "Starts with only Hyper+Space, which opens the Pilot menu."
         case .new(true)?: "Starts with every key \(engine.binds.store.preset.title) has."
         default: ""
         }
@@ -177,7 +177,7 @@ private struct BindsDialogs: ViewModifier {
                                 presenting: switchingTo) { target in
                 Button("Switch to \(target.title)") { engine.binds.use(target); refusal = nil }
             } message: { target in
-                Text("Every key changes to the \(target.title) preset's. The keys you set in this one stay with it, and you can switch back here.")
+                Text("Your keys change to the ones in \(target.title). The keys you set in this preset stay in it, and you can switch back here.")
             }
     }
 }
@@ -383,7 +383,7 @@ struct BindEditor: View {
     func save(_ key: Key) {
         guard ready, let target else { return }
         if let mouse { return saveMouse(mouse) }
-        guard key.canBePressed else { return refusal = "Right Control is a key with Hyper alone. Pick Hyper on its own, or another key." }
+        guard key.canBePressed else { return refusal = "Right Control only works with Hyper and no other key held. Pick just Hyper, or pick another key." }
         var binds = engine.binds
         do { try BindWrite.save(plan, target, to: key, from: action, on: editedKey, in: &binds) } catch {
             return refusal = BindsPage.refusal(error, actions: actions)

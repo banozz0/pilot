@@ -62,10 +62,10 @@ extension BindEditor {
 
     /// The line under the button: what it sends, and what Click and Hold do.
     func mouseCaption(_ mouse: MouseTrigger) -> String {
-        if mouse.isScroll { return "Hyper + \(MouseKeys.sends(mouse.sends).lowercased()): each wheel notch, or each longer trackpad swipe, runs it." }
+        if mouse.isScroll { return "Hyper + \(MouseKeys.sends(mouse.sends).lowercased()) runs it once for each notch of the wheel, or each longer swipe on a trackpad." }
         let sends = MouseKeys.Catch.sends(mouse.button.map(MouseKeys.buttonName), MouseKeys.plain(mouse.sends), from: mouse.device?.name)
-        if mouse.hyper { return sends + " With Hyper held it runs your pick." }
-        return sends + (mouseHolds ? " Hold it, then let go: a quick press runs its Click bind, or nothing." : "")
+        if mouse.hyper { return sends + " While you hold Hyper, it runs your pick." }
+        return sends + (mouseHolds ? " Hold it, then let go to run your pick. A quick press runs its Click bind, or nothing." : "")
     }
 
     /// Click or Hold picked: that trigger's bind, if it has one, shown to change.

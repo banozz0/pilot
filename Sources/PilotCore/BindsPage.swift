@@ -56,9 +56,9 @@ public enum BindsPage {
         /// is, with two (card agent-bo-95422786). A section with one shows even when empty, so the page can say it.
         public var explanation: String? {
             guard self == .plain else { return nil }
-            return "A plain combo is a bind without Hyper: hold Cmd, Ctrl or Alt and press a key, such as "
+            return "A plain combo is a bind without Hyper. You hold Cmd, Ctrl or Alt and press a key, like "
                 + "\(Key("h", .leftAlt, hyper: false).label) or \(Key("x", [.cmd, .ctrl], hyper: false).label). "
-                + "Left and right count apart, and Pilot takes the combo in every app."
+                + "The left and right ones count as different keys, and Pilot uses the combo in every app."
         }
 
         /// A sublayer's heading names the modifiers, so its rows show the key alone.

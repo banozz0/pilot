@@ -139,7 +139,7 @@ extension BindEditor {
                         .disabled(layer != .hyper && plain == nil && keyCode.map { KeyNames.tapped[$0] != nil } ?? false)
                 }
             }
-            Text("A plain combo needs its own keys held: Record it.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("For a plain combo, press Record and then hold its keys.").styleText(\.caption).foregroundStyle(style.color(\.text3))
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
                     ForEach(BindEditor.keys, id: \.key) { k in
@@ -212,7 +212,7 @@ extension BindEditor {
 
     private var searchPrompt: String {
         if finder.scope == .menu { return "Which app's menu?" }
-        return "What should \(triggerName ?? "it") do? An app, an action, a URL, a command"
+        return "What should \(triggerName ?? "it") do? Pick an app, an action, a URL or a command"
     }
 
     private func chipRow(_ chips: [BindFinder.Chip]) -> some View {
@@ -390,7 +390,7 @@ extension BindEditor {
     @ViewBuilder private func footSentence(_ plan: BindPlan, lines: [BindFinder.Line]) -> some View {
         Group {
             if lines.indices.contains(finder.highlighted) {
-                Text("↵ picks \(Text(lines[finder.highlighted].title).foregroundStyle(style.color(\.text))). ↑↓ moves.")
+                Text("Press ↵ to pick \(Text(lines[finder.highlighted].title).foregroundStyle(style.color(\.text))), or ↑↓ to move.")
             } else if plan.enabled, let keys = plan.keys, let name = plan.name {
                 let holder = plan.holder.map { ", not \($0)" } ?? ""
                 let rest = plan.rest.map { Text(" \(Text($0.key).foregroundStyle(style.color(\.text))) \($0.does)") } ?? Text("")

@@ -155,7 +155,7 @@ struct InstrumentHyperCap: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(on ? "Hyper is on (\(engine.settings.layerKeys.label)): turn it off" : "Hyper is off: turn it on")
+        .help(on ? "Hyper is on (\(engine.settings.layerKeys.label)). Click to turn it off" : "Hyper is off. Click to turn it on")
         .accessibilityLabel("Hyper key").accessibilityValue(on ? "On" : "Off")
     }
 }

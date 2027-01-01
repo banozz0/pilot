@@ -365,16 +365,16 @@ extension BindEditor {
     /// The line under the keys: Record's prompt, a plain combo's cost, whose the key is.
     func keyCaption(_ plan: BindPlan) -> String {
         if let mouse { return mouseCaption(mouse) }
-        if recording { return "Press a Hyper key or a plain combo (Cmd, Ctrl or Alt + a key). esc stops." }
-        guard let key else { return "Record the keys, or Choose key." }
-        if !key.hyper { return "A plain combo: no Hyper. Pilot takes it in every app." }
+        if recording { return "Press Hyper and a key, or a plain combo (Cmd, Ctrl or Alt and a key). Press esc to stop." }
+        guard let key else { return "Press Record and then the keys, or use Choose key." }
+        if !key.hyper { return "A plain combo, without Hyper. Pilot uses it in every app, so the apps don't get it." }
         let store = engine.binds.store
         if let action, store.triggers(for: action).contains(key), store.isChanged(action) {
             return "Bound by you · " + (store.defaultTrigger(for: action).map { "\(store.preset.name)'s default is \($0.label)." } ?? "no default.")
         }
         let layer = BindsPage.Sublayer(modifiers: key.modifiers)?.title ?? key.label.components(separatedBy: "+").dropLast().joined(separator: "+")
         let state = "\(plan.holderID == nil && !plan.already ? "Free" : "Taken") on \(layer)."
-        return target == nil && plan.holderID == nil ? state + " Click the keys or Record to change them." : state
+        return target == nil && plan.holderID == nil ? state + " To change them, click the keys or press Record." : state
     }
 
     /// The list's rows for the window: 7 at 1000×660, 4 at the 760×520 least window.
