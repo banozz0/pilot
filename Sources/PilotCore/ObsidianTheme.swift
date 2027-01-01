@@ -33,12 +33,19 @@ public enum ObsidianThemeAdapter {
     private static let grounds = ["background", "lighter_background", "dark_background", "darker_background"]
 
     /// A role's colour, moved toward the text colour where it would read below 4.5:1 as text, and the text on an accent
-    /// button readable on that accent.
+    /// button readable on that accent. Where the theme's text colour is too faint itself, the role's own colour goes
+    /// darker or lighter past it, its hue kept.
     public static func colour(_ role: String, in palette: [String: String]) -> String {
-        let value = palette[roles[role]!]!, ink = palette["foreground"]!
-        if role == "text-on-accent" { return Contrast.readable(value, on: [palette["accent"]!], toward: ink) }
-        guard textRoles.contains(role) else { return value }
-        return Contrast.readable(value, on: grounds.compactMap { palette[$0] }, toward: ink)
+        let value = palette[roles[role]!]!, ink = palette["foreground"]!, button = role == "text-on-accent"
+        guard button || textRoles.contains(role) else { return value }
+        let backs = button ? [palette["accent"]!] : grounds.compactMap { palette[$0] }, near = Contrast.readable(value, on: backs, toward: ink)
+        let reads = { (colour: UInt32) in backs.allSatisfy { Contrast.ratio(colour, Contrast.hex($0)) >= 4.5 } }
+        guard !reads(Contrast.hex(near)) else { return near }
+        let first = Contrast.hex(backs[0]), lighter = Contrast.ratio(0xFFFFFF, first) >= Contrast.ratio(0x000000, first)
+        let own = Contrast.hex(value), text = Contrast.hex(ink)
+        // A button's text starts from whichever of the background and the text colour is on the side that reads.
+        let start = button && (Contrast.luminance(Contrast.rgb(text)) > Contrast.luminance(Contrast.rgb(own))) == lighter ? text : own
+        return String(format: "#%06X", backs.reduce(start) { Contrast.legible($0, on: Contrast.hex($1), floor: 4.5, lighter: lighter) })
     }
 
     public static func asset(_ pack: ThemePack) throws -> Data {
