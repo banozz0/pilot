@@ -191,7 +191,7 @@ struct NotesTests {
         #expect(Notes.rows(try s.load()).first?.title == "Scratch")
     }
 
-    @Test("A note's Cmd+K in the menu: Open, Show in Finder and Move to Trash, wherever it is listed; Scratch never trashes")
+    @Test("A note's Cmd+K in the menu: Open, Show in Finder and Move to Bin, wherever it is listed; Scratch never trashes")
     func menuActions() {
         let rows = Notes.rows([Note(id: "Scratch.md", text: "", edited: .now, pinned: false),
                                Note(id: "plan-123456.md", text: "# Plan", edited: .now, pinned: true),

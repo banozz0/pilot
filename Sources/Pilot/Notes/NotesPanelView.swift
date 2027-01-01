@@ -336,11 +336,11 @@ struct NotesList: View {
         Button { model.openTrash() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "trash").font(.system(size: 11, weight: .medium)).frame(width: 14).accessibilityHidden(true)
-                Text("Trash").styleText(\.caption)
+                Text("Bin").styleText(\.caption)
             }
             .foregroundStyle(style.color(\.text3)).padding(.horizontal, 6).frame(minHeight: 26).contentShape(.rect)
         }
-        .buttonStyle(.plain).focusable(false).help("Notes moved to the Trash. \(NoteTrash.rule)")
+        .buttonStyle(.plain).focusable(false).help("Notes moved to the Bin. \(NoteTrash.rule)")
     }
 
     @ViewBuilder private var groupedRows: some View {
@@ -401,7 +401,7 @@ struct NotesList: View {
     }
 }
 
-/// A row's context menu: Pin or Unpin, Reveal in Finder and Move to Trash; Scratch, never pinned or trashed, says so.
+/// A row's context menu: Pin or Unpin, Reveal in Finder and Move to Bin; Scratch, never pinned or trashed, says so.
 private struct NotesRowMenu: View {
     let model: NotesModel
     let note: Note
@@ -416,7 +416,7 @@ private struct NotesRowMenu: View {
             Button(note.pinned ? "Unpin" : "Pin") { model.pin(note.id, !note.pinned) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Reveal in Finder") { model.reveal(note.id) }
             Divider()
-            Button("Move to Trash", role: .destructive) { model.trash(note.id) }
+            Button("Move to Bin", role: .destructive) { model.trash(note.id) }
                 .keyboardShortcut(.delete, modifiers: .command)
         }
     }
@@ -606,13 +606,13 @@ enum NotesText {
     static let listKeys: [KeyHint] = [("↵", "Open"), ("⌘K", "Actions"), ("esc", "Hide")]
     static let trashKeys: [KeyHint] = [("esc", "Back")]
 
-    /// A trashed note's line: "trashed today at 14:20 · 30 days left".
+    /// A trashed note's line: "moved here today at 14:20 · 30 days left".
     static func trashed(_ note: TrashedNote, now: Date) -> String {
         let days = max(Int(ceil(note.expires.timeIntervalSince(now) / 86_400)), 0)
-        return "trashed \(when(note.trashed)) · \(ExtensionsPageView.plural(days, "day")) left"
+        return "moved here \(when(note.trashed)) · \(ExtensionsPageView.plural(days, "day")) left"
     }
 
-    static let scratchStays = "Scratch always stays on top. You can't move it to the Trash"
+    static let scratchStays = "Scratch always stays on top. You can't move it to the Bin"
     /// ⌘P on Scratch: it is never pinned; what is written in it becomes a note ⌘P pins.
     static let scratchUnpinned = "Scratch already stays on top. Write something in it, then press ⌘⇧P to pin that as a note"
 

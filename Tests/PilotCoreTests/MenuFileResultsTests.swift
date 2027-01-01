@@ -17,13 +17,13 @@ struct MenuFileResultsTests {
         return nav
     }
 
-    @Test("Cmd+K on a file: Open, Open With…, Quick Look, Convert to…, Show in Finder, Copy path, Move to Trash, then favourites and ranking")
+    @Test("Cmd+K on a file: Open, Open With…, Quick Look, Convert to…, Show in Finder, Copy path, Move to Bin, then favourites and ranking")
     func fileActions() {
         #expect(RowAction.list(for: Self.report, favourite: false)
                 == [.open, .openWith, .quickLook, .convert, .showInFinder, .copyPath, .trash, .favourite, .resetRanking])
         #expect(RowAction.openWith.title == "Open With…")
         #expect(RowAction.convert.title == "Convert to…")
-        #expect(RowAction.trash.title == "Move to Trash…")
+        #expect(RowAction.trash.title == "Move to Bin…")
         var nav = filesView()
         _ = nav.handle(.commandK)
         while nav.actions?.selected != .row(.trash) { _ = nav.handle(.down) }

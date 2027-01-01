@@ -30,12 +30,12 @@ struct FileActionsTests {
         func preview(_ url: URL) { record.previewed.append(url) }
     }
 
-    @Test("Move to Trash asks with the file's name and path, and moves it only on yes")
+    @Test("Move to Bin asks with the file's name and path, and moves it only on yes")
     func trashAfterYes() {
         let record = Record()
         FileActions.trash("/Users/x/report.pdf", confirm: { title, detail, yes in record.asked.append((title, detail)); record.yes = yes },
                           trash: { record.trashed.append($0); return $0 })
-        #expect(record.asked.map(\.title) == ["Move report.pdf to the Trash"])
+        #expect(record.asked.map(\.title) == ["Move report.pdf to the Bin"])
         #expect(record.asked.map(\.detail) == ["/Users/x/report.pdf"])
         #expect(record.trashed.isEmpty, "nothing moves before the yes")
         record.yes?()

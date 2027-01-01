@@ -51,7 +51,7 @@ public struct RunReport: Codable, Equatable, Sendable, Identifiable {
     /// so the command is what it did, in words.
     public static func trash(_ outcome: CleanOutcome, home: String = NSHomeDirectory()) -> RunReport {
         let n = outcome.moved.count + outcome.failed.count
-        return RunReport(kind: .clean, title: trashTitle, command: "Move \(n) ticked item\(n == 1 ? "" : "s") to the Trash",
+        return RunReport(kind: .clean, title: trashTitle, command: "Move \(n) ticked item\(n == 1 ? "" : "s") to the Bin",
                          items: outcome.moved.map { Item(name: AppConfigs.tilde($0.path, home: home), detail: "\($0.part) · \($0.size)") },
                          estimate: RemoveList.size(outcome.bytes))
     }
@@ -107,7 +107,7 @@ public struct RunRecord: Equatable, Sendable, Identifiable {
         let n = report.items.count, things = "\(n) \(n == 1 ? "item" : "items")"
         switch report.kind {
         case .update: return end == .done ? "\(things) updated" : "\(things) asked"
-        case .clean where report.title == RunReport.trashTitle: return report.estimate.map { "\($0) to the Trash" } ?? things
+        case .clean where report.title == RunReport.trashTitle: return report.estimate.map { "\($0) to the Bin" } ?? things
         case .clean: return freed.map { "\($0) freed" } ?? report.estimate.map { "Mole estimated \($0)" } ?? things
         }
     }
@@ -116,7 +116,7 @@ public struct RunRecord: Equatable, Sendable, Identifiable {
     public var itemsHeading: String {
         switch report.kind {
         case .update: end == .done ? "Updated" : "Asked to update"
-        case .clean: report.title == RunReport.trashTitle ? "Moved to the Trash" : "Mole listed"
+        case .clean: report.title == RunReport.trashTitle ? "Moved to the Bin" : "Mole listed"
         }
     }
 }

@@ -59,7 +59,7 @@ struct MenuScan {
         steps: [
             Step(icon: read, title: "Pilot reads what is installed", detail: "It reads brew info --installed, the Applications folders, npm and web apps. Nothing is removed"),
             Step(icon: list, title: "You read the list", detail: "Apps, Command-line tools and Web apps, each with its size. Press Tab to sort them"),
-            Step(icon: .glyph("trash", .problem), title: "Remove asks first", detail: "Press ↵ on a row and confirm. An app quits and goes to the Trash, and you can remove its leftovers too. A tool is uninstalled"),
+            Step(icon: .glyph("trash", .problem), title: "Remove asks first", detail: "Press ↵ on a row and confirm. An app quits and goes to the Bin, and you can remove its leftovers too. A tool is uninstalled"),
         ],
         kinds: brew + [Kind(title: "Apps", icon: .app), Kind(title: "App Store apps", icon: .appStore),
                        Kind(title: "npm globals", icon: .npm, needs: ["npm"]), Kind(title: "Web apps", icon: .webApp)])

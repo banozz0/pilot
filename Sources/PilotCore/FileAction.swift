@@ -32,7 +32,7 @@ public enum FileAction: String, CaseIterable, Sendable {
         case .copyPath: "Copy path"
         case .copyFile: "Copy to clipboard"
         case .reveal: "Show in Finder"
-        case .trash: "Move to Trash…"
+        case .trash: "Move to Bin…"
         }
     }
 
@@ -59,7 +59,7 @@ public enum FileAction: String, CaseIterable, Sendable {
     }
 
     /// The actions for files of `kinds`, in the menu's order: every kind's when they all have it, so a mix of images and
-    /// a folder offers only what both take. Show preview (a file's), Ask AI, Read aloud, Mark up, Quick Look, Change icon and Move to Trash take one file;
+    /// a folder offers only what both take. Show preview (a file's), Ask AI, Read aloud, Mark up, Quick Look, Change icon and Move to Bin take one file;
     /// Reset icon too, and only when `customIcon` (a file's or app's own icon, or a folder Pilot dressed), so Change icon
     /// is undone as a folder's design is.
     public static func list(for kinds: [Kind], customIcon: Bool = false) -> [FileAction] {

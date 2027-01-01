@@ -182,8 +182,8 @@ final class CollectionsInstallTests {
         }
         #expect(asked == [ControlGate.Ask("Remove package", "brew uninstall --cask zed"),
                           ControlGate.Ask("Remove package", "\(UpdateList.npm("uninstall", prefix: "/opt/homebrew")) typescript"),
-                          ControlGate.Ask("Remove app", "Old: move Old.app to the Trash"),
-                          ControlGate.Ask("Remove web app", "Linear: move Linear.app to the Trash")])
+                          ControlGate.Ask("Remove app", "Old: move Old.app to the Bin"),
+                          ControlGate.Ask("Remove web app", "Linear: move Linear.app to the Bin")])
         #expect(ran.isEmpty && FileManager.default.fileExists(atPath: app.path))
         #expect(reads == 1, "remove acts on the rows the list read")
 

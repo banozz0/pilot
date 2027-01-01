@@ -64,7 +64,7 @@ struct NotesPanelTests {
         #expect(model.current == note.id && model.text == "Shopping\n- [ ] milk")
     }
 
-    @Test("The list's filter ranks titles; Move to Trash moves the note at once, with Undo, and lands on Scratch")
+    @Test("The list's filter ranks titles; Move to Bin moves the note at once, with Undo, and lands on Scratch")
     func filterAndTrash() throws {
         let model = NotesModel(store: NoteStore(folder: folder), defaults: defaults)
         var undo: (@MainActor () -> Void)?
@@ -543,7 +543,7 @@ struct NotesPanelTests {
         model.perform(.actions)
         #expect(model.actions?.choices.map(\.title) == ["Pin", "Rename", "Duplicate", "Copy as Markdown", "Reveal in Finder",
                                                        "Title", "Heading", "Subheading", "Body", "Bulleted List", "Dashed List", "Numbered List",
-                                                       "Bold", "Italic", "Underline", "Code", "Checklist", "Toggle", "Edit link…", "New note", "Move to Trash"])
+                                                       "Bold", "Italic", "Underline", "Code", "Checklist", "Toggle", "Edit link…", "New note", "Move to Bin"])
         #expect(model.actions?.choices.compactMap(\.key) == ["⌘⇧P", "⌘⇧T", "⌘⇧H", "⌘⇧J", "⌘⇧B", "⌘⇧7", "⌘⇧8", "⌘⇧9", "⌘B", "⌘I", "⌘U", "⌘E", "⌘⇧L", "⌘⇧D", "⌘N", "⌘⌫"])
         #expect(key(125) == .stepActions(1) && key(36) == .runAction && key(53) == .closeActions && key(1, .command, "s") == .held)
         // Typing searches: "bol" leaves Bold; Backspace takes a letter off.

@@ -72,7 +72,7 @@ struct AdminTrashTests {
         #expect(!FileManager.default.fileExists(atPath: app.path))
         let arguments = try #require(admin.calls.withLock { $0.first })
         #expect(arguments == AdminTrash.scriptArguments
-                + [app.path(percentEncoded: false), went.path(percentEncoded: false), "Pilot wants to move WhatsApp.app to the Trash."])
+                + [app.path(percentEncoded: false), went.path(percentEncoded: false), "Pilot wants to move WhatsApp.app to the Bin."])
         #expect(arguments.dropLast(3).allSatisfy { !$0.contains("WhatsApp") })
     }
 

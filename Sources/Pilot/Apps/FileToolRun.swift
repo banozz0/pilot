@@ -79,7 +79,7 @@ enum FileToolRun {
     private static func undo(_ urls: [URL]) {
         var trashed = 0
         for url in urls { if (try? FileOps.trashNow(url)) != nil { trashed += 1 } }
-        HUD.tip(trashed == urls.count ? "Moved to the Trash" : "\(urls.count - trashed) could not be moved to the Trash")
+        HUD.tip(trashed == urls.count ? "Moved to the Bin" : "\(urls.count - trashed) could not be moved to the Bin")
     }
 }
 

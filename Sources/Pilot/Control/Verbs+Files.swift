@@ -111,7 +111,7 @@ extension ControlVerbs {
                                      .init("from", help: filters["from"]!),
                                      .init("hidden", help: "dot names and bundle insides too, as Show hidden and system files", takesValue: false),
                                      .init("keep-both", help: "copy, move: a name already in the folder gets a number added", takesValue: false),
-                                     .init("replace", help: "copy, move: the item already in the folder goes to the Trash first (undo brings it back)",
+                                     .init("replace", help: "copy, move: the item already in the folder goes to the Bin first (undo brings it back)",
                                            takesValue: false)],
                              schema: { .object(["filters": .object(filters.mapValues(JSONValue.string)),
                                                 "operations": .object(Self.fileOperations.mapValues(JSONValue.string))]) },
@@ -264,11 +264,11 @@ extension ControlVerbs {
     /// The subcommands that write (FileOps, spec pilot-1.1 T6), each with what it does.
     static let fileOperations: [String: String] = [
         "copy": "pilot files copy <item…> <folder>: copies each item into the folder; a name already there is refused, "
-            + "and --keep-both or --replace answers it; refused, changing nothing, onto a volume with no Trash (its undo could never run)",
+            + "and --keep-both or --replace answers it; refused, changing nothing, onto a volume with no Bin (its undo could never run)",
         "move": "pilot files move <item…> <folder>: moves each item into the folder, a name already there as copy; across volumes "
-            + "it copies, checks the copy matches, then sends the original to the Trash, and is refused onto a volume with no Trash",
+            + "it copies, checks the copy matches, then sends the original to the Bin, and is refused onto a volume with no Bin",
         "rename": "pilot files rename <item> <name>: renames it in its folder; a name already taken is refused",
-        "trash": "pilot files trash <item…>: sends each item to the Trash; refused, changing nothing, when an item's undo would be "
+        "trash": "pilot files trash <item…>: sends each item to the Bin; refused, changing nothing, when an item's undo would be "
             + "too long to ask (a very deep path or long name), since Pilot runs only what it can undo",
         "new-folder": "pilot files new-folder <folder> [<name>]: makes a folder in it, untitled folder when no name is given",
         "undo": "pilot files undo: puts back the last copy, move, rename, trash or new folder, newest first; when its Allow "

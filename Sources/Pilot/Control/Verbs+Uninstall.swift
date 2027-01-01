@@ -15,11 +15,11 @@ extension ControlVerbs {
                                      .init("end", help: "the Uninstall panel's Done after a failure, from the settings process only", takesValue: false)]) { call throws(ControlError) in
             let args = call.arguments()
             if args.has("trash") || args.has("end") {
-                guard call.peer?.trusted == true else { throw ControlError(.denied, "pilot uninstall only lists (--list); moving to the Trash is Pilot › Uninstall…") }
+                guard call.peer?.trusted == true else { throw ControlError(.denied, "pilot uninstall only lists (--list); moving to the Bin is Pilot › Uninstall…") }
                 return try await Self.panelRun(ids: args.positional, trash: args.has("trash"), measure: measure)
             }
             guard args.has("list") else {
-                throw ControlError(.badValue, "pilot uninstall only lists (--list); moving to the Trash is Pilot › Uninstall…")
+                throw ControlError(.badValue, "pilot uninstall only lists (--list); moving to the Bin is Pilot › Uninstall…")
             }
             let items = await Task.detached { measure() }.value
             let home = NSHomeDirectory()

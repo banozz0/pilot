@@ -278,7 +278,7 @@ enum DMGInstall {
         if files.fileExists(atPath: target.path(percentEncoded: false)) {
             do { replaced = Moved(from: target.path(percentEncoded: false), to: try await FileOps.systemTrash(target).path(percentEncoded: false)) } catch {
                 _ = try? await FileOps.systemTrash(staging)
-                throw Failed(description: "the installed \(app.name) did not go to the Trash (\(error)), so it was left as it was")
+                throw Failed(description: "the installed \(app.name) did not go to the Bin (\(error)), so it was left as it was")
             }
         }
         do { try files.moveItem(at: staging, to: target) } catch {
@@ -325,12 +325,12 @@ enum DMGInstall {
             throw Failed(description: "\(done.name) at \(done.app) is not the copy that Pilot installed, so nothing was undone")
         }
         if let replaced = done.replaced, !FileManager.default.fileExists(atPath: replaced.to) {
-            throw Failed(description: "the replaced \(done.name) is no longer in the Trash, so nothing was undone")
+            throw Failed(description: "the replaced \(done.name) is no longer in the Bin, so nothing was undone")
         }
         let trashed = Moved(from: done.app, to: try await FileOps.systemTrash(URL(filePath: done.app)).path(percentEncoded: false))
         if let replaced = done.replaced {
             do { try FileManager.default.moveItem(at: URL(filePath: replaced.to), to: URL(filePath: replaced.from)) } catch {
-                throw Failed(description: "\(done.name) went to the Trash, but the replaced copy did not come back: \(error.localizedDescription)")
+                throw Failed(description: "\(done.name) went to the Bin, but the replaced copy did not come back: \(error.localizedDescription)")
             }
         }
         try? FileManager.default.removeItem(at: undoFile)
@@ -602,7 +602,7 @@ final class DMGInstallSwitch {
         guard let app = reading.app else { return }
         // Another developer's copy may be older too: the confirm says so, as that ask comes first and hides the other.
         let older = app.version.flatMap { new in app.installed?.version.map { DMGPlan.isOlder(new, than: $0) } } == true
-        let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Trash, and the one in \(reading.file.lastPathComponent) is installed"
+        let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Bin, and the one in \(reading.file.lastPathComponent) is installed"
             + (older && reason == .otherDeveloper ? ", an older version" : "")
         InstallModule.confirm("Replace \(app.name) with\(app.version == nil ? " this copy" : spaced(app.version))", detail) { [weak self] in
             Task { await self?.again(reading.file, volume: volume, expected: app, overriding: [reason]) }

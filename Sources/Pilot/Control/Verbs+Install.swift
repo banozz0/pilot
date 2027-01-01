@@ -9,14 +9,14 @@ extension ControlVerbs {
         let subcommands = ["search <text>", "pick <key>", "helper <id>", "leftovers <app> [--trash]"]
         register(ControlVerb("install", help: "Install's search over every source (Homebrew, the App Store, GitHub, the package tools, the web), Get on a search row, and a helper's install.",
                              usage: "pilot install search <text> | install pick <key> | install helper <id> | install leftovers <app> [--trash]",
-                             flags: [.init("trash", help: "install leftovers: move the ticked ones to the Trash, after Allow", takesValue: false)],
+                             flags: [.init("trash", help: "install leftovers: move the ticked ones to the Bin, after Allow", takesValue: false)],
                              schema: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
                              index: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
                              detail: { word in
                                  switch word {
                                  case "search": "pilot install search <text>: each source's results with its key, how it installs and the command it runs, or why the source has none; waits for every source (up to about 30 s)"
                                  case "pick": "pilot install pick <key>: a key from pilot install search. A web page opens in the browser; a package or a GitHub release file asks Allow with its exact command, then runs it in a terminal window; a page that is not https asks first"
-                                 case "leftovers": "pilot install leftovers <app>: what Remove will offer once that .app is in the Trash, read from the app where it is now, so before pilot remove: its files at the top of ~/Library's \(AppLeftovers.placeNames.joined(separator: ", ")), each with its size and ticked, but for one another installed app may share. --trash asks Allow, then moves the ticked ones to the Trash"
+                                 case "leftovers": "pilot install leftovers <app>: what Remove will offer once that .app is in the Bin, read from the app where it is now, so before pilot remove: its files at the top of ~/Library's \(AppLeftovers.placeNames.joined(separator: ", ")), each with its size and ticked, but for one another installed app may share. --trash asks Allow, then moves the ticked ones to the Bin"
                                  case "helper": "pilot install helper <id>: an id from pilot list helpers. An installed helper says so; Homebrew's installer asks Allow, then runs in a terminal window, which asks for your password; the others are Homebrew formulae, refused until Homebrew is installed"
                                  default: nil
                                  }
@@ -35,7 +35,7 @@ extension ControlVerbs {
     }
 
     /// Remove's leftovers for the app at `path` (Q181), as its panel lists them; with `trash`, the ticked ones to the
-    /// Trash after Allow, as Move to Trash there moves them.
+    /// Trash after Allow, as Move to Bin there moves them.
     private static func leftovers(_ path: String, trash: Bool, _ s: ControlInstall, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         guard path.hasSuffix(".app"), let app = AppLeftovers.App.read(URL(filePath: path)) else {
             throw ControlError(.badValue, "\(path) is not an app with a bundle id")
@@ -55,7 +55,7 @@ extension ControlVerbs {
         }
         let model = LeftoversModel(app: app.name, items: items, trash: s.leftoversTrash)
         guard !model.chosen.isEmpty else { throw ControlError(.badValue, "nothing of \(app.name)'s is ticked to go") }
-        return try await s.gate.allow(ControlGate.Ask("Remove leftovers", lines: ["\(app.name)'s, to the Trash:"] + model.chosen.map(\.shown)), peer: peer) {
+        return try await s.gate.allow(ControlGate.Ask("Remove leftovers", lines: ["\(app.name)'s, to the Bin:"] + model.chosen.map(\.shown)), peer: peer) {
             () throws(ControlError) in
             answer["said"] = .string(await model.moveToTrash())
             return .object(answer)

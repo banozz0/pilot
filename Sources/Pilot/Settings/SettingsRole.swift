@@ -498,7 +498,7 @@ enum SettingsRole {
                 spec.title = parts[1]
                 do { say(linkLog, "acts: widget-build saved \(try await WidgetBuilderSheet.write(spec, base: parts[1].lowercased(), into: .live).id)") }
                 catch { say(linkLog, "acts: widget-build refused: \(error)") }
-            // General › Uninstall…'s panel on one row, ticked alone, then Move to Trash.
+            // General › Uninstall…'s panel on one row, ticked alone, then Move to Bin.
             case "uninstall-panel" where parts.count == 2:
                 let model = UninstallModel()
                 await model.load()

@@ -100,7 +100,7 @@ enum PagePress {
         // Files › Text in images' Clear text index, after its confirm; Voice › Recent takes' Clear.
         case ("image-text-clear", nil): ImageTextReader.shared.clear()
         case ("takes-clear", nil): DictationTakes.shared.clear()
-        // Captures › History's Move to Trash, through the history's own store.
+        // Captures › History's Move to Bin, through the history's own store.
         case ("capture-trash", _):
             let moved = await CaptureHistoryStore.shared.trashed(words.map { URL(filePath: $0) })
             return .object(["moved": .array(moved.map { .string($0.path(percentEncoded: false)) })])

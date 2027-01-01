@@ -131,7 +131,7 @@ struct ExtensionCatalogueModelTests {
         #expect(await model.install(ports) == "Ports installed. Its commands are in Hyper+Space.")
         #expect(model.standing(of: ports) == .installed && model.busy.isEmpty && model.failures.isEmpty)
         #expect(await model.install(ports) == "Ports updated to 1.0.0. Its commands are in Hyper+Space.", "a reinstall replaces it")
-        #expect(await model.remove("ports") == "Ports moved to the Trash. Pilot keeps its settings.")
+        #expect(await model.remove("ports") == "Ports moved to the Bin. Pilot keeps its settings.")
         #expect(model.standing(of: ports) == .install)
         #expect(await model.remove("ports") == "Not removed: You have no extension named ports." && model.failures["ports"] == "You have no extension named ports.")
     }
@@ -224,7 +224,7 @@ struct ExtensionCatalogueModelTests {
         let go = try #require(yes)
         go()
         #expect(try await SystemSamplerTests.wait { !said.isEmpty })
-        #expect(said == ["Ports moved to the Trash. Pilot keeps its settings."] && !FileManager.default.fileExists(atPath: folder.path))
+        #expect(said == ["Ports moved to the Bin. Pilot keeps its settings."] && !FileManager.default.fileExists(atPath: folder.path))
     }
 
     @Test("Extension catalogue is a registered action, found by the words people use for it")

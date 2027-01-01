@@ -18,7 +18,7 @@ protocol OpeningApps: AnyObject {
     func open(_ urls: [URL], with app: URL)
 }
 
-/// The menu's file actions beyond a path (Sven, 2026-10-07, "yes to file search idea"): Move to Trash asks first, Open
+/// The menu's file actions beyond a path (Sven, 2026-10-07, "yes to file search idea"): Move to Bin asks first, Open
 /// With… picks an app in the menu's own picker, Space previews in Quick Look.
 @MainActor
 enum FileActions {
@@ -29,7 +29,7 @@ enum FileActions {
     static func trash(_ path: String, confirm: InstallModule.Confirm = InstallModule.confirm,
                       trash: @escaping @MainActor (URL) throws -> URL = WebAppDirectory.trash) {
         let url = URL(filePath: path)
-        confirm("Move \(url.lastPathComponent) to the Trash", path) {
+        confirm("Move \(url.lastPathComponent) to the Bin", path) {
             // A file root owns asks for an administrator, as Finder does (AdminTrash).
             AdminTrash.trash(url, plain: trash) { result in
                 switch result {
@@ -39,7 +39,7 @@ enum FileActions {
                     flog.notice("trashed \(path, privacy: .public) to \(trashed.path, privacy: .public)")
                 case .failure(let error):
                     flog.error("\(path, privacy: .public) not trashed: \(error.localizedDescription, privacy: .public)")
-                    HUD.tip(AdminTrash.said(error) ?? "\(url.lastPathComponent) could not go to the Trash")
+                    HUD.tip(AdminTrash.said(error) ?? "\(url.lastPathComponent) could not go to the Bin")
                 }
             }
         }
