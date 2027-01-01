@@ -33,16 +33,10 @@ public struct SetupAfter: Codable, Equatable, Sendable {
     public var theme: SetupContents.Listed?
     /// What runs commands and arrived off, by name.
     public var off: [String] = []
-    /// The keys among them, switched off in binds.json.
-    public var offKeys: [String] = []
     public var passwords: [String] = []
     /// Apps its keys open that are not on this Mac.
     public var apps: [String] = []
-    public var notes: [String] = []
     public init() {}
-
-    /// What stays listed until it is done: a theme, apps and passwords only tell.
-    public var isEmpty: Bool { self == SetupAfter() }
 }
 
 /// Builds the plan that takes another Mac's setup in.
@@ -57,9 +51,11 @@ struct SetupImport {
     /// What is here by the spelling the disk tells files apart by, with what the plan already adds.
     private var places: [String: SetupPlace]
     private var next: [SetupPlace: SetupValue] = [:]
-    /// Code that arrives off, by its folder in Setups/Off.
-    private var offCode: Set<String> = []
     private var gate: Set<String> = []
+    /// This Mac's commands that are on, and the quicklinks that are on or only open a web page: none of them arrives off.
+    private var on: Set<String> = [], links: Set<UUID> = []
+    /// A quicklink's name by its action, for the preview.
+    private var linkNames: [String: String] = [:]
 
     init(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) {
         self.store = store; self.here = here; self.file = file; self.kinds = kinds; self.hasApp = hasApp
@@ -88,7 +84,8 @@ struct SetupImport {
         }
         plan.left += here.missing.sorted { $0.rawValue < $1.rawValue }.map { "Your \($0.rawValue) folder is not there, so nothing was put in it" }
         plan.left += file.newer.map { "\($0): needs a newer Pilot" }
-        let on = commandsHere()
+        on = commandsHere()
+        links = linksOn(taken)
         for item in taken { if case .setting(let key) = item.place { try setting(key, item.value, item.kind) } }
         try fields(taken)
         for item in taken {
@@ -103,7 +100,7 @@ struct SetupImport {
         try code(taken)
         packs(taken)
         try notes(taken)
-        for item in taken { scan(item.place, item.value, on) }
+        for item in taken { scan(item.place, item.value) }
         finish()
     }
 
@@ -152,12 +149,13 @@ struct SetupImport {
 
     private mutating func finish() {
         if !gate.isEmpty {
-            let old = (try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []
-            if let value = try? SetupValue.setting(Set(old).union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
+            if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
         if kinds.contains(.extensions) { webApps() }
         plan.changes = next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) }.sorted { $0.place < $1.place }
-        plan.after.off = Array(Set(plan.after.off)).sorted()
+        // As `waitingOff` lists them afterwards: a script's or an extension's own actions go with it.
+        let units = Set(plan.after.off)
+        plan.after.off = (units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }.map { linkNames[$0] ?? $0 })
         let contents = file.contents
         if kinds.contains(.extensions) { plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) } }
         if kinds.contains(.widgets) { plan.after.widgets = contents.widgets.filter { valid($0.id) && !holds("Widgets/\($0.id)/widget.json") && store.marks.pilots.widgets.contains($0.id) } }
@@ -172,7 +170,7 @@ struct SetupImport {
         for app in file.contents.webApps where ["http", "https"].contains(URL(string: app.url)?.scheme?.lowercased() ?? "") {
             let plain = app.withoutCode
             plan.after.webApps.append(plain)
-            guard plain != app, let data = try? app.held() else { continue }
+            guard plain != app, let data = try? SetupJSON.line(app) else { continue }
             let unit = SetupContents.WebApp.folder + SetupValue.sha(Data("\(app.url) \(app.account ?? "")".utf8)).prefix(16)
             set(.file(.support, "\(SetupStore.offFolder)\(unit)/app.json"), .bytes(data), nil)
             plan.after.off.append(unit)
@@ -243,10 +241,7 @@ struct SetupImport {
                 do { return try SetupJSON.read(held.data()) } catch { throw SetupError("does not read on this Mac") }
             }
             if path == "binds.json" {
-                let (off, names) = SetupMerge.commandsOff(coming, here: mine)
-                coming = off
-                plan.after.offKeys = names
-                plan.after.off += names
+                coming = SetupMerge.commandsOff(coming, arrivesOff)
             }
             if path == "widgets.json" { coming = try SetupJSON.read(SetupMerge.withoutScreens(SetupJSON.file(coming))) }
             let (merged, counts) = try list.merge(mine, coming)
@@ -278,7 +273,6 @@ struct SetupImport {
             guard !files.allSatisfy({ here[.file(.support, $0.path)]?.identity == $0.value.identity }) else { continue }
             for file in files { set(.file(.support, SetupStore.offFolder + file.path), file.value, nil) }
             plan.counts[files[0].kind, default: .init()].added += 1
-            offCode.insert(unit)
             plan.after.off.append(unit)
         }
     }
@@ -416,6 +410,32 @@ struct SetupImport {
 
     private static func webOnly(_ url: String) -> Bool { ["http", "https", "mailto"].contains(URL(string: url)?.scheme?.lowercased() ?? "") }
 
+    /// The one rule for what arrives off, for a key and for whatever else names it.
+    private func arrivesOff(_ action: String) -> Bool {
+        if let link = Quicklink.parse(action) { return !links.contains(link.id) }
+        return BindStore.arrivesOff(action) && !on.contains(action)
+    }
+
+    private var offHere: Set<String> { Set((try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []) }
+
+    private static func quicklinks(_ value: SetupValue?) -> [UUID: (url: String, name: String?)] {
+        let rows = (try? value?.data()).flatMap { try? SetupJSON.read($0) }?.items ?? []
+        return Dictionary(rows.compactMap { row in
+            guard let id = row.fields["id"]?.string.flatMap({ UUID(uuidString: $0) }), let url = row.fields["url"]?.string else { return nil }
+            return (id, (url, row.fields["name"]?.string))
+        }) { a, _ in a }
+    }
+
+    /// The quicklinks that open at once: this Mac's own that are on, and the file's that lead to a web page.
+    private func linksOn(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) -> Set<UUID> {
+        let place = SetupPlace.file(.support, "quicklinks.json"), mine = Self.quicklinks(here[place]), off = offHere
+        var on = Set(mine.keys.filter { !ArrivedOff.holds(Quicklink.prefix + $0.uuidString, in: off) })
+        for (id, link) in Self.quicklinks(taken.first { $0.place == place }?.value) where mine[id]?.url != link.url {
+            if Self.webOnly(link.url) { on.insert(id) } else { on.remove(id) }
+        }
+        return on
+    }
+
     /// The commands this Mac has already: they stay as they are.
     private func commandsHere() -> Set<String> {
         var on: Set<String> = []
@@ -427,35 +447,31 @@ struct SetupImport {
             }
         }
         if let binds = try? here[.file(.support, "binds.json")]?.data(), let json = try? SetupJSON.read(binds) {
-            on.formUnion(SetupMerge.actions(json, on: true).filter(BindStore.arrivesOff))
+            let keys = SetupMerge.actions(json)
+            on.formUnion(keys.all.filter(BindStore.arrivesOff))
+            on.subtract(keys.off)
         }
-        return on.subtracting((try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? [])
+        return on.subtracting(offHere)
     }
 
     /// Whatever the file brings that runs something is off by its id too, so a ring, the Dock or a menu row that names it
     /// does nothing until it is turned on. A quicklink to anything but a web page is the same.
-    private mutating func scan(_ place: SetupPlace, _ value: SetupValue, _ on: Set<String>) {
+    private mutating func scan(_ place: SetupPlace, _ value: SetupValue) {
         var found: Set<String> = []
         switch place {
         case .setting: found = Self.commands(value, setting: true)
         case .file(.support, "binds.json"):
             guard let data = try? value.data(), let json = try? SetupJSON.read(data) else { return }
-            found = SetupMerge.actions(json, on: false).filter(BindStore.arrivesOff)
+            found = Set(SetupMerge.actions(json).all.map { Quicklink.parse($0) == nil ? $0 : ArrivedOff.plain($0) })
         case .file(.support, "quicklinks.json"):
-            guard let data = try? value.data(), let rows = try? SetupJSON.read(data).items else { return }
-            let mine = (try? here[place]?.data()).flatMap { try? SetupJSON.read($0) }?.items ?? []
-            for row in rows where !mine.contains(where: { $0.fields["id"] == row.fields["id"] && $0.fields["url"] == row.fields["url"] }) {
-                guard let id = row.fields["id"]?.string, let url = row.fields["url"]?.string, !Self.webOnly(url) else { continue }
-                gate.insert(ArrivedOff.plain(Quicklink.prefix + id))
-                plan.after.off.append(row.fields["name"]?.string ?? "A quicklink")
+            for (id, link) in Self.quicklinks(value) {
+                found.insert(Quicklink.prefix + id.uuidString)
+                linkNames[Quicklink.prefix + id.uuidString] = link.name
             }
-            return
         case .file(.support, let path) where SetupMerge.lists[path] != nil: found = Self.commands(value, setting: false)
         default: return
         }
-        found.subtract(on)
-        gate.formUnion(found)
-        plan.after.off += found
+        gate.formUnion(found.filter(arrivesOff))
     }
 }
 

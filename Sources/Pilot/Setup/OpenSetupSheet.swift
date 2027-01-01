@@ -1,7 +1,6 @@
 import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
-import WebApps
 
 /// Open a setup: a file from another Mac, or a copy kept here before a change; after one, what it came to and what waits.
 struct OpenSetupSheet: View {
@@ -67,7 +66,7 @@ struct OpenSetupSheet: View {
     /// The last change, and what of it waits.
     private func last(_ result: [String: JSONValue]) -> some View {
         let after = result["after"]?.fields ?? [:], done = result["end"]?.string == "done"
-        let missing = SetupChange.missing("extensions", after).count + SetupChange.missing("widgets", after).count + SetupChange.webAppsToMake(after).count
+        let missing = Int((list["install"]?.fields.values ?? [:].values).compactMap(\.number).reduce(0, +))
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
             SetupRows(rows: (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0))
             if missing > 0 {
@@ -218,7 +217,7 @@ struct SetupPreview: View {
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.few(removed.map { ($0 as NSString).lastPathComponent })), at: 0) }
         let stayed = Int(there.compactMap { $0.fields["count"]?.number }.reduce(0, +))
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
-        if !isFile, !WebAppDirectory.list().isEmpty { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
+        if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
         if isFile { rows.append(("lock.shield", "macOS permissions", "One by one, as Pilot needs them")) }
         return KitBlock(title: isFile ? "Waits for you afterwards" : "Good to know") {
             SetupRows(rows: rows.isEmpty ? [("checkmark", "Nothing else", "")] : rows)
@@ -235,6 +234,9 @@ struct SetupPreview: View {
 
     private func read() async {
         guard !isOn, !kinds.isEmpty, going == nil else { return }
+        // A few boxes in a row are one look at the whole setup.
+        if !look.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+        guard !Task.isCancelled else { return }
         do {
             let new = try await YourSetup.press(words("preview", "preview-back")).fields
             if !Task.isCancelled { look = new; problem = nil }
@@ -267,9 +269,12 @@ struct SetupRows: View {
     var body: some View {
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
             BlockRow(first: i == 0) {
-                if !row.symbol.isEmpty { Image(systemName: row.symbol).frame(width: 18).accessibilityHidden(true) }
-                TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4)
-                Spacer(minLength: 0)
+                // One view, so a detail of two lines makes its row higher.
+                HStack(spacing: 10) {
+                    if !row.symbol.isEmpty { Image(systemName: row.symbol).frame(width: 18).accessibilityHidden(true) }
+                    TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4)
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -300,11 +305,10 @@ enum SetupWords {
 
     /// "37 new, 2 replaced"; what Pilot installs itself is "15 to install".
     static func change(_ look: [String: JSONValue], _ kind: String) -> String {
-        let counts = look["counts"]?.fields[kind]?.fields ?? [:], after = look["after"]?.fields ?? [:]
+        let counts = look["counts"]?.fields[kind]?.fields ?? [:], install = Int(look["install"]?.fields[kind]?.number ?? 0)
         var parts = [("added", "new"), ("replaced", kind == "settings" ? "changed" : "replaced"), ("removed", "removed"), ("twice", "kept twice")].compactMap { key, word in
             counts[key]?.number.flatMap { $0 > 0 ? "\(Int($0)) \(word)" : nil }
         }
-        let install = kind == "widgets" ? SetupChange.missing("widgets", after).count : kind == "extensions" ? SetupChange.missing("extensions", after).count + SetupChange.webAppsToMake(after).filter { $0.there == nil }.count : 0
         if install > 0 { parts.append("\(install) to install") }
         return look.isEmpty ? "" : parts.isEmpty ? "No change" : parts.joined(separator: ", ")
     }
@@ -315,7 +319,7 @@ enum SetupWords {
     static func waits(_ after: [String: JSONValue], left: JSONValue?, off: Int) -> [(symbol: String, title: String, detail: String)] {
         var rows: [(symbol: String, title: String, detail: String)] = []
         let passwords = after["passwords"]?.items.compactMap(\.string) ?? [], apps = after["apps"]?.items.count ?? 0
-        let stays = (after["notes"]?.items ?? []).compactMap(\.string) + (left?.items.compactMap(\.string) ?? [])
+        let stays = left?.items.compactMap(\.string) ?? []
         if !passwords.isEmpty { rows.append(("key", "\(passwords.count) password\(passwords.count == 1 ? "" : "s") to type again", few(passwords))) }
         if off > 0 { rows.append(("terminal", "\(off) that run\(off == 1 ? "s" : "") commands", "Off until you turn \(off == 1 ? "it" : "them") on")) }
         if apps > 0 { rows.append(("macwindow", "\(apps) app\(apps == 1 ? "" : "s") not on this Mac", apps == 1 ? "Its keys start working once it is" : "Their keys start working once they are")) }

@@ -56,7 +56,8 @@ struct ExportImportRows: View {
             }
             if let problem = model.problem { BlockRow { FinePrint(text: problem, color: ink.red) } }
         }
-        let off = engine.binds.store.switchedOff
+        // What came in a setup is turned on with the rest of it, in Your setup.
+        let off = engine.binds.store.switchedOff.filter { !YourSetup.isOff($0) }
         if !off.isEmpty {
             KitBlock(title: "Switched off", symbol: "pause.circle") {
                 ForEach(Array(off.enumerated()), id: \.element) { i, id in

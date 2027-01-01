@@ -69,8 +69,13 @@ enum YourSetup {
                         "macOS": .string("\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"), "macID": id.map(JSONValue.string) ?? .null])
     }
 
+    /// What a list or a preview needs: the keys that need not be typed again.
+    @concurrent nonisolated private static func keyFacts(pilot: String) async -> JSONValue {
+        .object(["pilot": .string(pilot), "webApps": .array([]), "keys": .array(keysHere().map(JSONValue.string))])
+    }
+
     /// The keys typed into Pilot itself, by name; macOS is asked whether they are there, never for them.
-    nonisolated static func keysHere() -> [String] {
+    nonisolated private static func keysHere() -> [String] {
         guard PilotStore.folder == nil, !isTestRun else { return [] }
         let store = KeychainAIKeys()
         return AIProvider.allCases.filter { $0.key != .none && store.hasKey($0) }.map { $0.title.hasSuffix("key") ? $0.title : "\($0.title) API key" }
@@ -90,7 +95,11 @@ enum YourSetup {
     static func ask(_ verb: String, _ more: [String: JSONValue] = [:]) async throws(ControlError) -> JSONValue {
         guard let helper else { throw ControlError(.notReady, "pilot-setup is not in the app") }
         let pilot = GeneralPage.shortVersion, places = try places()
-        let facts = await facts(pilot: pilot, id: verb == "save" ? macID : nil)
+        let facts: JSONValue = switch verb {
+        case "look", "save": await facts(pilot: pilot, id: verb == "save" ? macID : nil)
+        case "list", "preview": await keyFacts(pilot: pilot)
+        default: .null
+        }
         let request = JSONValue.object(["verb": .string(verb), "pilot": .string(pilot), "places": places, "facts": facts].merging(more) { $1 })
         do {
             let answer = try await ChildProcess.data(helper.path(percentEncoded: false), [], input: JSONEncoder().encode(request), timeout: .seconds(600))
@@ -113,6 +122,8 @@ enum YourSetup {
         do { try task.run() } catch { return nil }
         let pid = task.processIdentifier, end = DispatchWorkItem { kill(pid, SIGKILL) }
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: end)
+        // A pilot-setup that ends before it reads must not end Pilot with it.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         try? input.fileHandleForWriting.write(contentsOf: request)
         try? input.fileHandleForWriting.close()
         let answer = output.fileHandleForReading.readDataToEndOfFile()
@@ -124,7 +135,7 @@ enum YourSetup {
     /// that writes asks Allow: the file has notes and snippets in it, and a change closes Pilot for a moment.
     static func registerVerb(_ verbs: ControlVerbs, gate: ControlGate = AllowPrompt.gate) {
         verbs.register(ControlVerb("setup", help: "Your whole Pilot setup as one file: what goes along, and the file.",
-                                   usage: usage, flags: [.init("kinds", help: "only these parts, by comma: settings, keys, snippets, notes, theme, widgets, extensions, bar")]) { call throws(ControlError) in
+                                   usage: usage, flags: [.init("kinds", help: "only these parts, by comma: \(SaveSetupSheet.kinds.map(\.id).joined(separator: ", "))")]) { call throws(ControlError) in
             let words = call.arguments().positional
             var more: [String: JSONValue] = [:]
             if let kinds = call.arguments().value("kinds") { more["kinds"] = .array(kinds.split(separator: ",").map { .string(String($0)) }) }

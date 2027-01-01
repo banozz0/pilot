@@ -107,7 +107,9 @@ import Testing
         #expect(names(.unread) == ["Secret app", "ai.baseURL.one"])
         try SetupFile.write(anna.store.outgoing(SetupFacts(pilot: "1.2", webApps: [.init(name: "Secret app", url: "https://a:b@[example")])), to: one)
         let setup = try SetupFile.read(one), text = try String(decoding: #require(try ZipReader(one).checked(SetupFile.contentsName, limit: SetupFile.contentsLimit)), as: UTF8.self)
-        for name in ["linked", "Linked", "gone", "mine/preferences", ".hidden", "never-heard", "something.nobody", "Secret", "[example"] { #expect(!text.contains(name), "\(name)") }
+        // "mine" is in it with the setting its manifest names, never with the one it does not.
+        #expect(text.contains("ExtensionData/mine/preferences.json"))
+        for name in ["linked", "Linked", "gone", #""old""#, ".hidden", "never-heard", "something.nobody", "Secret", "[example"] { #expect(!text.contains(name), "\(name)") }
         let said = Set(setup.contents.left.map { "\($0.why) \($0.item ?? "-") \($0.count)" })
         #expect(said.isSuperset(of: ["link support/Scripts/** 1", "link support/Extensions/** 1", "unmarked - 2", "unread webApps 1", "unread setting:ai.baseURL.* 1"]), "\(said.sorted())")
         // Every line it names is one of the public list's.

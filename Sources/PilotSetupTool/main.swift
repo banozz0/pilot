@@ -3,9 +3,8 @@ import Foundation
 import PilotSetup
 
 // pilot-setup (Contents/Helpers): one file with a whole Pilot setup, and the way back (spec setup-on-every-mac). Pilot hands
-// it one JSON request on standard input and reads one JSON answer. It never talks to a running Pilot. Built as it is, it only
-// reads a setup and saves it; what changes one is in a build with PILOT_SETUP_OPENS alone. There "run" is the change itself,
-// which Pilot asks for at its start, before it opens a store.
+// it one JSON request on standard input and reads one JSON answer. It never talks to a running Pilot. "run" is the change
+// itself, which Pilot asks for at its start, before it opens a store.
 
 /// Where Pilot's setup is, as Pilot itself sees it: a sandbox's or the real one.
 struct Places: Codable {
@@ -24,11 +23,9 @@ struct Request: Codable {
     var pilot: String
     var facts: SetupFacts?
     var file: String?
-#if PILOT_SETUP_OPENS
     var back: String?
     var on: [String]?
     var kinds: Set<SetupKind>?
-#endif
 }
 
 struct Answer: Codable {
@@ -37,7 +34,6 @@ struct Answer: Codable {
     var amounts: [String: SetupAmount]?
     /// By name: for this Mac's own popup.
     var leftOut: [SetupLeftOut]?
-#if PILOT_SETUP_OPENS
     var result: SetupResult?
     var mac: String?, saved: Date?
     var leftThere: [SetupContents.Left]?
@@ -47,7 +43,6 @@ struct Answer: Codable {
     var removed: [String]?
     var kept: [KeptListing]?
     var off: [SetupOff]?
-#endif
 }
 
 func store(_ places: Places) throws -> SetupStore {
@@ -60,7 +55,6 @@ func store(_ places: Places) throws -> SetupStore {
     })
 }
 
-#if PILOT_SETUP_OPENS
 func hasApp(_ id: String) -> Bool { LSCopyApplicationURLsForBundleIdentifier(id as CFString, nil) != nil }
 
 /// One change at a time: two Pilots that start together never take the same steps. Held until this program ends.
@@ -71,7 +65,7 @@ func lock(_ setups: URL) throws {
 }
 
 /// What changes this Mac's setup, or reads a file to change it with.
-func change(_ request: Request, _ store: SetupStore) throws -> Answer? {
+func change(_ request: Request, _ store: SetupStore) throws -> Answer {
     if ["open", "back", "on", "run", "forget", "settle"].contains(request.verb) { try lock(store.setups) }
     let apply = SetupApply(store, hasApp: hasApp), kinds = request.kinds ?? Set(SetupKind.allCases)
     var answer = Answer()
@@ -92,22 +86,20 @@ func change(_ request: Request, _ store: SetupStore) throws -> Answer? {
         answer.kept = store.keptCopies()
         answer.result = apply.result()
         answer.off = try store.waitingOff()
-    default: return nil
+    default: throw SetupError("pilot-setup knows no \(request.verb)")
     }
+    // A key that is on this Mac already need not be typed again.
+    let keys = request.facts?.keys ?? []
+    answer.after?.passwords.removeAll(where: keys.contains)
+    answer.result?.after.passwords.removeAll(where: keys.contains)
     return answer
 }
-#endif
 
 func need(_ text: String?) throws -> String { if let text { return text } else { throw SetupError("The request names nothing.") } }
 
 func answer(_ request: Request) throws -> Answer {
     let store = try store(request.places)
-    guard ["look", "save"].contains(request.verb) else {
-#if PILOT_SETUP_OPENS
-        if let answer = try change(request, store) { return answer }
-#endif
-        throw SetupError("pilot-setup knows no \(request.verb)")
-    }
+    guard ["look", "save"].contains(request.verb) else { return try change(request, store) }
     let setup = try store.outgoing(request.facts ?? SetupFacts(pilot: request.pilot))
     var answer = Answer(leftOut: setup.left)
     if request.verb == "look" {

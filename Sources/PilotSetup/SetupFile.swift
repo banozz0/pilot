@@ -56,12 +56,6 @@ public struct SetupContents: Codable, Sendable {
             }
             return app
         }
-        /// The same bytes each time, so the same app is never new.
-        func held() throws -> Data {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            return try encoder.encode(self)
-        }
     }
 
     public struct Kept: Codable, Equatable, Sendable {
@@ -171,9 +165,7 @@ public enum SetupFile {
             }
             contents.items.append(item)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let json = try encoder.encode(contents)
+        let json = try SetupJSON.line(contents)
         guard json.count <= contentsLimit else { throw SetupError("the setup holds too many things for one file") }
         _ = try zip.add(contentsName, .bytes(json))
         try zip.finish()

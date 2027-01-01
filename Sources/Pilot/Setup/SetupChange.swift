@@ -22,25 +22,23 @@ enum SetupChange {
     static func list() async throws(ControlError) -> JSONValue {
         var list = try await YourSetup.ask("list").fields
         if unsaid, let made { list["result"] = made }
-        if case .object(var result)? = list["result"] {
-            result["after"] = result["after"].map(withoutKeysHere)
-            list["result"] = .object(result)
-        }
+        list["install"] = await toInstall(list["result"]?.fields["after"]?.fields ?? [:])
         return .object(list)
-    }
-
-    /// A key that is on this Mac already need not be typed again.
-    static func withoutKeysHere(_ after: JSONValue) -> JSONValue {
-        guard case .object(var fields) = after, let names = fields["passwords"]?.items else { return after }
-        let here = YourSetup.keysHere()
-        fields["passwords"] = .array(names.filter { name in !here.contains { name == .string($0) } })
-        return .object(fields)
     }
 
     static func preview(_ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
         var look = try await YourSetup.ask("preview", more).fields
-        look["after"] = look["after"].map(withoutKeysHere)
+        look["install"] = await toInstall(look["after"]?.fields ?? [:])
         return .object(look)
+    }
+
+    /// How many of each Pilot would fetch or make, and whether this Mac has web apps: read here, off the main thread, and
+    /// never as a page draws.
+    @concurrent nonisolated private static func toInstall(_ after: [String: JSONValue]) async -> JSONValue {
+        let here = PilotStore.folder == nil && !isTestRun ? WebAppDirectory.list() : [], make = webAppsToMake(after, here: here)
+        func count(_ n: Int) -> JSONValue { .number(Double(n)) }
+        return .object(["widgets": count(missing("widgets", after).count), "extensions": count(missing("extensions", after).count + make.filter { $0.there == nil }.count),
+                        "addOns": count(make.filter { $0.there != nil }.count), "webAppsHere": .bool(!here.isEmpty)])
     }
 
     /// A sandbox, a probe or a test run changes nothing outside its folder: no Dock, no apps, no window, no restart.
@@ -76,7 +74,7 @@ enum SetupChange {
     static func makeWaiting(_ role: LaunchRole) -> Bool {
         guard role == .app || role == .probeExit, !isTestRun, exists(waiting) || exists(ledger) else { return false }
         // A canvas window of the Pilot that closed saves as it ends. Nothing begun yet means nothing to lose by waiting.
-        for _ in 0..<50 where othersRun() { usleep(100_000) }
+        for _ in 0..<50 { guard othersRun() else { break }; usleep(100_000) }
         let blocked = othersRun() && !exists(ledger)
         // The third try goes back to how it was (SetupApply.resume), so it gets the most time.
         for seconds in blocked ? [] : [30.0, 30, 60] {

@@ -309,6 +309,37 @@ import PilotCore
         #expect(result.after.off.contains("Scripts/anna.sh") && result.after.off.contains("Extensions/anna-ext"))
     }
 
+    /// A key in the file for something this Mac has already never stops it, and a link to a web page is no command.
+    @Test func aKeyForWhatIsHereAlreadyStopsNothing() throws {
+        let shell = "drive.shell:echo hi", web = "links.open:55555555-5555-4555-8555-555555555555", new = "links.open:66666666-6666-4666-8666-666666666666"
+        let deep = "links.open:33333333-3333-4333-8333-333333333333"
+        func add(_ mac: MadeUpMac, _ path: String, _ old: String, _ text: String) throws {
+            let held = try #require(mac.text(path)), next = held.replacingOccurrences(of: old, with: text)
+            #expect(held != next)
+            mac.write(path, next)
+        }
+        func link(_ action: String) -> String { #"[{"id":"\#(action.dropFirst("links.open:".count))","keyword":"w","name":"Page \#(action.suffix(1))","url":"https://example.org/\#(action.suffix(1))"},"# }
+        // Here: the command is in a ring alone, the page in the menu alone.
+        try add(bert, "support/rings.json", "null,null,null,null,null,null,null", #"{"action":"\#(shell)"},null,null,null,null,null,null"#)
+        try add(bert, "support/quicklinks.json", "[{", link(web) + "{")
+        try add(anna, "support/quicklinks.json", "[{", link(web) + link(new).dropFirst() + "{")
+        let keys = zip([shell, web, new, deep + ":milk"], ["1", "2", "3", "4"]).map { #"{"action":"\#($0)","custom":true,"trigger":\#(anna.key($1))},"# }.joined()
+        try add(anna, "support/binds.json", #"{"action":"scripts.run:anna.sh""#, keys + #"{"action":"scripts.run:anna.sh""#)
+        try anna.save(to: file)
+
+        let result = try open(bert)
+        #expect(result.end == .done, "\(result.why ?? "")")
+        let off = Set(try #require(bert.settings.held[SetupMarks.offKey] as? [String]))
+        for id in [shell, web, new] { #expect(try !binds(bert).isDisabled(id) && !ArrivedOff.holds(id, in: off), "\(id)") }
+        // The deep link is another one than here: off, key and all, and named once.
+        #expect(try binds(bert).isDisabled(deep + ":milk") && ArrivedOff.holds(deep + ":milk", in: off))
+        #expect(try result.after.off.count == bert.store.waitingOff().count, "\(result.after.off)")
+        bert.clock += 60
+        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        #expect(bert.apply.run()?.end == .done)
+        #expect(try binds(bert).switchedOff == [] && bert.settings.held[SetupMarks.offKey] == nil)
+    }
+
     @Test func whatArrivedOffIsTurnedOnAndGoesBack() throws {
         _ = try open(bert)
         let before = bert.state()

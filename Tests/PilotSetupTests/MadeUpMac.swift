@@ -171,7 +171,7 @@ final class MadeUpMac {
         write("support/ExtensionData/github/preferences.json", #"{"team":"\#(name)","login":"\#(Self.canary) \#(name)","older":"\#(Self.canary)"}"#)
     }
 
-    private func key(_ name: String) -> String { #"{"hyper":true,"key":"\#(name)","modifiers":[]}"# }
+    func key(_ name: String) -> String { #"{"hyper":true,"key":"\#(name)","modifiers":[]}"# }
 
     /// Both Macs have hyper+b, for different actions; each has keys of its own, one of them a script.
     private func binds() -> String {

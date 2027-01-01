@@ -169,7 +169,7 @@ extension ControlVerbs {
                 var entry: [String: JSONValue] = ["id": .string(id), "label": .string(row.info.label),
                                                   "module": .string(row.info.module), "kind": .string(row.kind)]
                 entry["key"] = store.trigger(for: id).map { .string($0.label) }
-                if store.isDisabled(id) { entry["off"] = .bool(true) }
+                if store.isDisabled(id) || YourSetup.isOff(id) { entry["off"] = .bool(true) }
                 entry["asks"] = ControlGate.Ask.run(id, quicklinks: links, extensions: extensions).map { .string($0.text) }
                 entry["opens"] = ControlActions.opens(id, extensions: extensions).map { .string($0.rawValue) }
                 entry["on"] = on[id].map(JSONValue.bool)

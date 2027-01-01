@@ -5,7 +5,7 @@ import PilotCore
 enum SetupMerge {
     typealias Value = JSONValue
 
-    struct Counts: Equatable { var added = 0, replaced = 0, twice = 0 }
+    struct Counts: Equatable { var added = 0, replaced = 0 }
 
     struct List: Sendable {
         /// The list with the other Mac's taken in, and what that did.
@@ -54,7 +54,7 @@ enum SetupMerge {
     static func withoutRooms(_ block: Data) throws -> Data {
         guard case .object(var fields) = try SetupJSON.read(block) else { throw SetupError("the tiling's settings do not read") }
         for room in rooms { fields[room] = nil }
-        return try SetupJSON.line(.object(fields))
+        return try SetupJSON.line(Value.object(fields))
     }
 
     /// The file's tiling over this Mac's: its rule for an app both have, both Macs' apps and titles that float, its gaps and
@@ -73,7 +73,7 @@ enum SetupMerge {
             merged["scrolling"] = .object(scrolling)
         }
         for (name, value) in mine where merged[name] == nil { merged[name] = value }
-        let data = try SetupJSON.line(.object(merged))
+        let data = try SetupJSON.line(Value.object(merged))
         guard (try? decoder.decode(PilotBlock.self, from: data)) != nil else { throw SetupError("does not read in this Pilot") }
         return data
     }
@@ -220,18 +220,18 @@ enum SetupMerge {
         binds.fields["presets"]?.items.first { $0.fields["id"] == binds.fields["preset"] }?.fields["binds"]?.items ?? []
     }
 
-    /// The actions a keys file names, in every preset, app, mouse button and hold; `on` leaves out those switched off.
-    static func actions(_ binds: Value?, on: Bool) -> Set<String> {
-        guard let binds else { return [] }
+    /// The actions a keys file names, in every preset, app, mouse button and hold, and those of them it has switched off.
+    static func actions(_ binds: Value) -> (all: Set<String>, off: Set<String>) {
         let rows = (binds.fields["presets"]?.items ?? []).flatMap { $0.fields["binds"]?.items ?? [] } + ["apps", "mouse", "holds"].flatMap { binds.fields[$0]?.items ?? [] }
-        return Set(rows.filter { !on || $0.fields["disabled"] != .bool(true) }.compactMap { $0.fields["action"]?.string })
+        func names(_ rows: [Value]) -> Set<String> { Set(rows.compactMap { $0.fields["action"]?.string }) }
+        return (names(rows), names(rows.filter { $0.fields["disabled"] == .bool(true) }))
     }
 
-    /// The keys file with the switched-off keys of `ids` on.
+    /// The keys file with the switched-off keys on that `ids` held off.
     static func turnedOn(_ binds: Value, _ ids: Set<String>) -> Value {
         func on(_ rows: Value?) -> Value? {
             rows.map { .array($0.items.map { row in
-                guard case .object(var fields) = row, let action = fields["action"]?.string, ids.contains(action) else { return row }
+                guard case .object(var fields) = row, let action = fields["action"]?.string, ArrivedOff.holds(action, in: ids) else { return row }
                 fields["disabled"] = nil
                 return .object(fields)
             }) }
@@ -246,18 +246,15 @@ enum SetupMerge {
         return .object(merged)
     }
 
-    /// `file` with each of its keys that runs a command switched off, but one this Mac already has on.
-    static func commandsOff(_ file: Value, here: Value?) -> (Value, off: [String]) {
-        let on = actions(here, on: true)
-        var off: [String] = []
+    /// `file` with each of its keys switched off whose action arrives `off`.
+    static func commandsOff(_ file: Value, _ off: (String) -> Bool) -> Value {
         func switched(_ row: Value) -> Value {
-            guard let action = row.fields["action"]?.string, BindStore.arrivesOff(action), !on.contains(action) else { return row }
-            off.append(action)
+            guard let action = row.fields["action"]?.string, off(action) else { return row }
             var fields = row.fields
             fields["disabled"] = .bool(true)
             return .object(fields)
         }
-        guard case .object(var merged) = file else { return (file, []) }
+        guard case .object(var merged) = file else { return file }
         merged["presets"] = merged["presets"].map { .array($0.items.map { preset in
             var fields = preset.fields
             fields["binds"] = fields["binds"].map { .array($0.items.map(switched)) }
@@ -265,7 +262,7 @@ enum SetupMerge {
         }) }
         merged["apps"] = merged["apps"].map { .array($0.items.map(switched)) }
         merged["binds"] = merged["binds"].map { .array($0.items.map { $0.fields["custom"] == .bool(true) ? switched($0) : $0 }) }
-        return (.object(merged), Array(Set(off)).sorted())
+        return .object(merged)
     }
 }
 
