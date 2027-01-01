@@ -82,7 +82,8 @@ struct OpenSetupSheet: View {
     /// What is off as a person knows it: a script's or extension's title, an action's label.
     private func name(_ off: JSONValue) -> String {
         let id = off.fields["name"]?.string ?? ""
-        return off.fields["title"]?.string ?? Engine.shared?.action(id)?.label ?? id
+        let title = off.fields["title"]?.string ?? Engine.shared?.action(id)?.label ?? id
+        return off.fields["replaces"] == .bool(true) ? "\(title), in place of your own" : title
     }
 
     private func read(_ words: [String]) async {
@@ -182,8 +183,10 @@ struct SetupPreview: View {
         }
         .padding(18).frame(width: 760)
         .task(id: kinds) { await read() }
-        .onDisappear { if case .file(let copy) = choice, going == nil { try? FileManager.default.removeItem(at: copy) } }
+        .onDisappear(perform: removeCopy)
     }
+
+    private func removeCopy() { if case .file(let copy) = choice { try? FileManager.default.removeItem(at: copy) } }
 
     private var isOn: Bool { if case .on = choice { true } else { false } }
     private var isFile: Bool { if case .file = choice { true } else { false } }
@@ -255,7 +258,10 @@ struct SetupPreview: View {
             try Task.checkCancellation()
             going = "Keeping this Mac's setup…"
             _ = try await YourSetup.press(words("open", "back"))
-            PermissionDragPanel.relaunch(for: "your setup")
+            // Cancelled while it was kept: Pilot does not close, so nothing changes.
+            try Task.checkCancellation()
+            removeCopy()
+            PermissionDragPanel.relaunch(for: SetupChange.reason)
         } catch {
             going = nil
             if !(error is CancellationError) { problem = error.localizedDescription }
@@ -269,11 +275,10 @@ struct SetupRows: View {
     var body: some View {
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
             BlockRow(first: i == 0) {
-                // One view, so a detail of two lines makes its row higher.
+                // One view, and the words take all that is left: a detail of two lines makes its row higher.
                 HStack(spacing: 10) {
                     if !row.symbol.isEmpty { Image(systemName: row.symbol).frame(width: 18).accessibilityHidden(true) }
-                    TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4)
-                    Spacer(minLength: 0)
+                    TitledText(title: Text(row.title), detail: row.detail.isEmpty ? nil : row.detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

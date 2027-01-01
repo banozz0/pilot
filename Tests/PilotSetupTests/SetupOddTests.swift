@@ -14,13 +14,13 @@ import PilotCore
         let url = from.root.appending(path: "\(UUID().uuidString).pilotsetup")
         try from.save(to: url)
         to.clock += 60
-        _ = try to.apply.prepare(url, kinds: kinds, pilot: "1.2")
+        _ = try to.apply.ready(url, kinds: kinds, pilot: "1.2")
         return try #require(to.apply.run())
     }
 
     private func back(_ mac: MadeUpMac, _ kept: String?, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
         mac.clock += 60
-        _ = try mac.apply.prepare(back: #require(kept), kinds: kinds, pilot: "1.2")
+        _ = try mac.apply.ready(back: #require(kept), kinds: kinds, pilot: "1.2")
         return try #require(mac.apply.run())
     }
 
@@ -152,7 +152,7 @@ import PilotCore
         bert.write("support/ExtensionData/anna-ext/preferences.json", #"{"team":"mine"}"#)
         _ = try open(anna, bert)
         bert.clock += 60
-        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        _ = try bert.apply.ready(on: [], pilot: "1.2")
         let result = try #require(bert.apply.run())
         #expect(result.end == .done, "\(result.why ?? "")")
         #expect(bert.text("support/ExtensionData/anna-ext/preferences.json")?.contains("mine") == true)
@@ -165,7 +165,7 @@ import PilotCore
         _ = try open(anna, bert)
         let before = bert.state()
         bert.clock += 60
-        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        _ = try bert.apply.ready(on: [], pilot: "1.2")
         let result = try #require(bert.apply.run())
         #expect(result.end == .done, "\(result.why ?? "")")
         #expect(bert.text("support/Scripts/anna.sh")?.contains("echo anna") == true)

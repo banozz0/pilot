@@ -65,6 +65,7 @@ public final class SetupApply {
     private var ledgerFile: URL { now.appending(path: "ledger.json") }
     private var nextFile: URL { now.appending(path: "next.\(SetupFile.fileExtension)") }
     private var waitingFile: URL { store.setups.appending(path: "waiting.json") }
+    private var goFile: URL { store.setups.appending(path: "go") }
     private var resultFile: URL { store.setups.appending(path: "result.json") }
     private static let incoming = "Incoming.\(SetupFile.fileExtension)"
 
@@ -116,13 +117,22 @@ public final class SetupApply {
 
     private func refuseWaiting() throws {
         if exists(ledgerFile) { throw SetupError("The last change is not finished. Make room on this Mac and start Pilot again.") }
-        if isWaiting { throw SetupError("A setup is already waiting for Pilot to start again.") }
+        if exists(waitingFile), exists(goFile) { throw SetupError("A setup is already waiting for Pilot to start again.") }
+        // A press that was cancelled left its own behind: this one takes its place.
+        try forget()
+    }
+
+    /// Pilot closes for the change now. Without this the next start drops it: a press that was cancelled, or a Pilot that
+    /// ended for another reason, changes nothing. Pilot itself writes this file, as the last thing before it closes.
+    public func arm() throws {
+        guard exists(waitingFile) else { throw SetupError("No setup is waiting.") }
+        try Data().write(to: goFile)
     }
 
     /// Pilot did not close after all: nothing was changed, and nothing waits.
     public func forget() throws {
         guard !exists(ledgerFile) else { throw SetupError("The change has begun.") }
-        for url in [waitingFile, store.setups.appending(path: Self.incoming)] where exists(url) { try FileManager.default.removeItem(at: url) }
+        for url in [goFile, waitingFile, store.setups.appending(path: Self.incoming)] where exists(url) { try FileManager.default.removeItem(at: url) }
     }
 
     // MARK: While Pilot is shut
@@ -132,7 +142,7 @@ public final class SetupApply {
     @discardableResult
     public func run() -> SetupResult? {
         if exists(ledgerFile) { return resume() }
-        guard exists(waitingFile) else { return nil }
+        guard exists(waitingFile), exists(goFile) else { try? forget(); return nil }
         let waiting: SetupWaiting
         do { waiting = try read(SetupWaiting.self, waitingFile) } catch { return stop(.init(end: .unchanged, how: .open, title: "", why: "The waiting setup does not read.")) }
         do { return try begin(waiting) } catch is SetupHalt { return .init(end: .unchanged, how: waiting.how, title: waiting.title) } catch {
@@ -292,7 +302,7 @@ public final class SetupApply {
         var result = result
         let gone = now.appending(path: "Removed", directoryHint: .isDirectory)
         do { result.removed = try sweep() } catch { result.removed = gone.path(percentEncoded: false) }
-        for url in [waitingFile, nextFile, store.setups.appending(path: Self.incoming)] { try? FileManager.default.removeItem(at: url) }
+        for url in [goFile, waitingFile, nextFile, store.setups.appending(path: Self.incoming)] { try? FileManager.default.removeItem(at: url) }
         do { try say(result); try halt("clear") } catch is SetupHalt { return result } catch {}
         try? FileManager.default.removeItem(at: ledgerFile)
         if !exists(gone) { try? FileManager.default.removeItem(at: now) }

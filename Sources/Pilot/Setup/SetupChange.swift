@@ -11,7 +11,7 @@ private let ylog = Logger(subsystem: "dev.banozz.pilot", category: "your-setup")
 @MainActor
 enum SetupChange {
     private nonisolated static let setups = PilotFolder.support.appending(path: "Setups", directoryHint: .isDirectory)
-    private nonisolated static let waiting = setups.appending(path: "waiting.json"), ledger = setups.appending(path: "Now/ledger.json")
+    private nonisolated static let waiting = setups.appending(path: "waiting.json"), go = setups.appending(path: "go"), ledger = setups.appending(path: "Now/ledger.json")
     private nonisolated static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
 
     /// What this start's change came to, nil when none waited.
@@ -70,26 +70,33 @@ enum SetupChange {
     // MARK: At the start
 
     /// Makes the change that waits, before the first store opens. A try that hangs or dies is made again, and pilot-setup
-    /// puts everything back at the third, so Pilot never starts on half a setup.
+    /// puts everything back at the third. Only a disk that will not take it, or a pilot-setup that never answers, lets Pilot
+    /// start with a part of it: then the page says so, and the next start goes on. One that Pilot did not close for is dropped.
     static func makeWaiting(_ role: LaunchRole) -> Bool {
         guard role == .app || role == .probeExit, !isTestRun, exists(waiting) || exists(ledger) else { return false }
         // A canvas window of the Pilot that closed saves as it ends. Nothing begun yet means nothing to lose by waiting.
         for _ in 0..<50 { guard othersRun() else { break }; usleep(100_000) }
-        let blocked = othersRun() && !exists(ledger)
+        let blocked = othersRun() && !exists(ledger), isMeant = exists(go) || exists(ledger)
+        var isSaid = false
         // The third try goes back to how it was (SetupApply.resume), so it gets the most time.
         for seconds in blocked ? [] : [30.0, 30, 60] {
-            guard let answer = YourSetup.askNow("run", within: seconds) else { continue }
+            guard let answer = YourSetup.askNow("run", within: seconds) else { if exists(waiting) || exists(ledger) { continue } else { break } }
+            isSaid = true
             if let result = answer.fields["result"], result != .null { made = result }
             // Another Pilot that started at the same moment made it: nothing waits any more.
             if made != nil || !(exists(waiting) || exists(ledger)) { break }
         }
-        guard made != nil || exists(waiting) || exists(ledger) else { return false }
+        // It ended before it could answer, with everything done: what it came to is written before the last of it is cleared.
+        if made == nil, !isSaid, isMeant, !exists(waiting), !exists(ledger) {
+            made = (try? Data(contentsOf: setups.appending(path: "result.json"))).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+        }
+        // Nothing was begun: it must not wait for the next start too.
+        if made == nil, !exists(ledger) { for file in [go, waiting] { try? FileManager.default.removeItem(at: file) } }
+        guard made != nil || isMeant && !isSaid || exists(ledger) else { return false }
         if made == nil {
-            // Nothing was begun: it must not wait for the next start too.
-            if !exists(ledger) { try? FileManager.default.removeItem(at: waiting) }
             ylog.error("setup: the change did not get through")
             unsaid = true
-            made = .object(["end": .string(exists(ledger) ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : "The change did not finish.")])
+            made = .object(["end": .string(exists(ledger) ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : exists(ledger) ? "The change did not finish. Pilot goes on with it when it starts again." : "The change did not finish.")])
         }
         let defaults = UserDefaults.pilot()
         defaults.synchronize()
@@ -167,6 +174,7 @@ enum SetupChange {
             var full = there.spec
             if full.sameSiteHosts.isEmpty { full.sameSiteHosts = spec.sameSiteHosts }
             if full.settings.js.isEmpty { full.settings.js = spec.settings.js }
+            if full.settings.css.isEmpty { full.settings.css = spec.settings.css }
             if full.settings.extensions.isEmpty { full.settings.extensions = spec.settings.extensions }
             return full == there.spec ? nil : (full, there)
         }
@@ -182,18 +190,26 @@ enum SetupChange {
         return TerminalDrop.shared.surface?.busy == nil ? nil : "a program in the quick terminal"
     }
 
+    /// The last thing before Pilot closes for the change: without it the next start drops what waits (SetupApply.arm).
+    static func letGo() { _ = FileManager.default.createFile(atPath: go.path(percentEncoded: false), contents: nil) }
+    nonisolated static let reason = "your setup"
+    private static var forgets: Task<Void, Never>?
+
     /// The kept copy written and read back and the change left waiting; then Pilot may close. A Pilot that is still here a
     /// minute later did not close, so nothing waits any more.
     static func prepare(_ verb: String, _ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
         if let busy = busy() { throw ControlError(.taken, "Waits for \(busy) to end") }
+        forgets?.cancel()
+        defer {
+            forgets = Task {
+                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+                _ = try? await YourSetup.ask("forget")
+            }
+        }
         let answer = try await YourSetup.ask(verb, more)
         if let busy = busy() {
             _ = try? await YourSetup.ask("forget")
             throw ControlError(.taken, "Waits for \(busy) to end")
-        }
-        Task {
-            try? await Task.sleep(for: .seconds(60))
-            _ = try? await YourSetup.ask("forget")
         }
         return answer
     }

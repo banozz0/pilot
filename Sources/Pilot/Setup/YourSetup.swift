@@ -156,7 +156,9 @@ enum YourSetup {
                 return try await gate.allow(.init(what, (words.count > 1 ? words[1] : "all of it") + "; Pilot closes for a moment and comes back"), peer: call.peer) { () throws(ControlError) in
                     let answer = try await SetupChange.prepare(words[0], more)
                     // A page closes Pilot itself, once what it changed last has been sent.
-                    if call.peer?.trusted != true, SetupChange.isReal { PermissionDragPanel.relaunch(for: "your setup") }
+                    if call.peer?.trusted != true {
+                        if SetupChange.isReal { PermissionDragPanel.relaunch(for: SetupChange.reason) } else { SetupChange.letGo() }
+                    }
                     return answer
                 }
             case ("again", 1):

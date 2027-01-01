@@ -14,7 +14,7 @@ import PilotCore
         try anna.save(to: file)
     }
 
-    private func ready(_ mac: MadeUpMac) throws { _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2") }
+    private func ready(_ mac: MadeUpMac) throws { _ = try mac.apply.ready(file, kinds: Self.all, pilot: "1.2") }
 
     /// From one write on nothing can be written any more, not even what the change keeps for itself.
     @Test(arguments: 0..<4) func aFullDiskNeverLeavesAMix(_ part: Int) throws {
@@ -73,7 +73,7 @@ import PilotCore
         // Once it takes them, they go.
         try FileManager.default.removeItem(at: bert.trash)
         bert.clock += 60
-        _ = try bert.apply.prepare(back: #require(result.kept), kinds: Self.all, pilot: "1.2")
+        _ = try bert.apply.ready(back: #require(result.kept), kinds: Self.all, pilot: "1.2")
         #expect(bert.apply.run()?.removed == nil)
     }
 
@@ -99,5 +99,20 @@ import PilotCore
         #expect(bert.apply.run()?.end == .done)
         #expect(try FileManager.default.attributesOfItem(atPath: list)[.posixPermissions] as? Int == 0o600)
         #expect(getxattr(list, "com.apple.metadata:_kMDItemUserTags", nil, 0, 0, 0) == tag.count)
+    }
+
+    /// Cancel, a closed window, a crash before Pilot closes for it: a change nobody let go is dropped at the next start.
+    @Test func aChangeThatWasNotLetGoIsDropped() throws {
+        let before = bert.state()
+        _ = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        #expect(bert.apply.run() == nil && !bert.apply.isWaiting)
+        #expect(MadeUpMac.differs(before, bert.state()) == [] && bert.text("support/Setups/Incoming.pilotsetup") == nil)
+        // Nor does it stand in the way of the next press.
+        _ = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        bert.clock += 60
+        try ready(bert)
+        #expect(throws: (any Error).self) { try self.bert.apply.prepare(self.file, kinds: Self.all, pilot: "1.2") }
+        #expect(bert.apply.run()?.end == .done)
+        #expect(throws: (any Error).self) { try self.bert.apply.arm() }
     }
 }

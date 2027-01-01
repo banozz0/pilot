@@ -137,6 +137,7 @@ enum PermissionDragPanel {
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = relaunchArguments(waitingOn: ProcessInfo.processInfo.processIdentifier, bundle: Bundle.main.bundlePath)
         do { try task.run() } catch { return log.error("relaunch: \(error.localizedDescription, privacy: .public)") }
+        if reason == SetupChange.reason { SetupChange.letGo() }
         log.notice("relaunch: quitting for \(reason, privacy: .public)")
         NSApp.terminate(nil)
     }

@@ -49,7 +49,7 @@ import Testing
         // The way back is exact on a Mac with the same name, a `~/` somebody typed among it, and right on another.
         for name in ["anna", "bert"] {
             let mac = MadeUpMac(name, filled: false)
-            _ = try mac.apply.prepare(one, kinds: [.snippets], pilot: "1.2")
+            _ = try mac.apply.ready(one, kinds: [.snippets], pilot: "1.2")
             #expect(mac.apply.run()?.end == .done)
             let rows = try SetupJSON.read(Data(#require(mac.text("support/snippets.json")).utf8)).items
             try #require(rows.count == 2)
@@ -134,13 +134,13 @@ import Testing
                                 picked: [.notes], now: { bert.clock }, trash: { #expect(!FileManager.default.fileExists(atPath: $0.appending(path: "notes").path(percentEncoded: false)), "no note goes to the Trash") })
         try FileManager.default.moveItem(at: notes, to: away)
         #expect(try bert.store.outgoing(SetupFacts(pilot: "1.2")).left.contains { $0.why == SetupLeft.missing.rawValue })
-        _ = try bert.apply.prepare(file, kinds: [.notes], pilot: "1.2")
+        _ = try bert.apply.ready(file, kinds: [.notes], pilot: "1.2")
         let result = try #require(bert.apply.run())
         #expect(result.end == .done && !FileManager.default.fileExists(atPath: notes.path(percentEncoded: false)))
         try FileManager.default.moveItem(at: away, to: notes)
         let before = bert.state().filter { $0.key.hasPrefix("notes/") }
         bert.clock += 60
-        _ = try bert.apply.prepare(back: #require(result.kept), kinds: [.notes], pilot: "1.2")
+        _ = try bert.apply.ready(back: #require(result.kept), kinds: [.notes], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
         #expect(MadeUpMac.differs(before, bert.state().filter { $0.key.hasPrefix("notes/") }) == [])
     }
@@ -151,7 +151,7 @@ import Testing
         #expect(saved.range(of: Data("screen".utf8)) == nil)
         #expect(try JSONDecoder().decode(PilotBlock.self, from: saved).gaps.inner == 7)
         let bert = MadeUpMac("bert")
-        _ = try bert.apply.prepare(file, kinds: [.settings], pilot: "1.2")
+        _ = try bert.apply.ready(file, kinds: [.settings], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
         let block = try JSONDecoder().decode(PilotBlock.self, from: #require(bert.settings.held["pilotBlock"] as? Data))
         #expect(block.rules.map { "\($0.appId) \($0.workspace)" } == ["both anna", "anna 1", "bert 1"])
@@ -260,7 +260,7 @@ import Testing
             item("field:support/ExtensionData/github/preferences.json#login", kind: "extensions", #""stolen""#),
             item("file:support/ExtensionData/github/preferences.json", kind: "extensions", "{}"),
         ])
-        _ = try bert.apply.prepare(hostile, kinds: Set(SetupKind.allCases), pilot: "1.2")
+        _ = try bert.apply.ready(hostile, kinds: Set(SetupKind.allCases), pilot: "1.2")
         let result = try #require(bert.apply.run())
         #expect(result.end == .done)
         #expect(MadeUpMac.differs(before, bert.state()) == [])
@@ -289,7 +289,7 @@ import Testing
     /// An AI's address would get the key typed on this Mac, so a file never changes it.
     @Test func anAIAddressIsNeverTaken() throws {
         let bert = MadeUpMac("bert", filled: false)
-        _ = try bert.apply.prepare(file, kinds: Set(SetupKind.allCases), pilot: "1.2")
+        _ = try bert.apply.ready(file, kinds: Set(SetupKind.allCases), pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
         #expect(bert.settings.held["ai.baseURL.one"] == nil && bert.settings.held["ai.provider"] != nil)
     }

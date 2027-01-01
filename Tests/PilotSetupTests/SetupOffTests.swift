@@ -20,13 +20,13 @@ import PilotCore
 
     private func open(_ mac: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
         mac.clock += 60
-        _ = try mac.apply.prepare(file, kinds: kinds, pilot: "1.2")
+        _ = try mac.apply.ready(file, kinds: kinds, pilot: "1.2")
         return try #require(mac.apply.run())
     }
 
     private func back(_ mac: MadeUpMac, _ kept: String?, _ kinds: Set<SetupKind>) throws -> SetupResult {
         mac.clock += 60
-        _ = try mac.apply.prepare(back: #require(kept), kinds: kinds, pilot: "1.2")
+        _ = try mac.apply.ready(back: #require(kept), kinds: kinds, pilot: "1.2")
         return try #require(mac.apply.run())
     }
 
@@ -100,6 +100,59 @@ import PilotCore
         let off = Set(bert.settings.held[SetupMarks.offKey] as? [String] ?? [])
         #expect(!off.contains("scripts.run:anna.sh") && !off.contains("ext.anna-ext.run"))
         #expect(off.contains(#"scripts.run:anna.sh/["/"]"#) && off.contains("scripts.run:other.sh"))
+    }
+
+    /// A second version of what waits takes the place of the first, whole.
+    @Test func twoVersionsAreNeverMixed() throws {
+        anna.write("support/ThemeSystem/packs/moss/theme.json", "{}")
+        anna.write("support/ThemeSystem/packs/moss/old.md", "old")
+        anna.write("support/Extensions/anna-ext/old.sh", "old", executable: true)
+        try anna.save(to: file)
+        _ = try open(bert)
+        for path in ["support/ThemeSystem/packs/moss/old.md", "support/Extensions/anna-ext/old.sh"] { try FileManager.default.removeItem(at: anna.root.appending(path: path)) }
+        anna.write("support/Extensions/anna-ext/new.sh", "new", executable: true)
+        anna.write("support/ThemeSystem/packs/moss/new.md", "new")
+        try anna.save(to: file)
+        #expect(try open(bert).end == .done)
+        for folder in ["support/Setups/Off/Extensions/anna-ext/", "support/ThemeSystem/packs/moss/"] {
+            #expect(["new.sh", "new.md"].contains { bert.text(folder + $0) == "new" } && !["old.sh", "old.md"].contains { bert.text(folder + $0) != nil }, "\(folder)")
+        }
+    }
+
+    /// What it would take the place of is said before it is turned on.
+    @Test func whatIsReplacedIsSaid() throws {
+        bert.write("support/Scripts/anna.sh", "#!/bin/sh\necho mine\n", executable: true)
+        _ = try open(bert)
+        #expect(try bert.store.waitingOff().filter { $0.replaces == true }.map(\.name) == ["Scripts/anna.sh"])
+    }
+
+    /// A page's own style can read what is typed in it: it waits with the rest of a web app's code.
+    @Test func aWebAppsStyleWaitsToo() throws {
+        let app = SetupContents.WebApp(name: "Mail", url: "https://mail.example.com", settings: .object(["css": .string("input[value^=a]{}"), "js": .string("")]))
+        #expect(app.withoutCode.settings?.fields["css"] == nil && app.withoutCode.settings?.fields["js"] == .string(""))
+    }
+
+    /// A canvas renamed here keeps its id: the one that comes back in under the old name gets another.
+    @Test func aRenamedCanvasIsNotDoubled() throws {
+        func ids() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(at: bert.canvases, includingPropertiesForKeys: nil).filter { $0.pathExtension == "pilotcanvas" }
+                .compactMap { try SetupJSON.read(Data(contentsOf: $0)).fields["id"]?.string }
+        }
+        let solo = #"{"version":1,"id":"77777777-7777-4777-8777-777777777777","items":[]}"#
+        anna.write("canvases/Solo.pilotcanvas", solo)
+        try anna.save(to: file)
+        _ = try open(bert)
+        #expect(bert.text("canvases/Solo.pilotcanvas") == solo)
+        // Renamed here, with the same words: it is here. With other words: both, each with an id of its own.
+        try FileManager.default.moveItem(at: bert.canvases.appending(path: "Solo.pilotcanvas"), to: bert.canvases.appending(path: "Renamed.pilotcanvas"))
+        _ = try open(bert)
+        #expect(bert.text("canvases/Solo.pilotcanvas") == nil)
+        bert.write("canvases/Renamed.pilotcanvas", solo.replacingOccurrences(of: "[]", with: #"[{"text":"mine"}]"#))
+        _ = try open(bert)
+        let held = try ids()
+        #expect(Set(held).count == held.count && bert.text("canvases/Solo.pilotcanvas") != nil, "\(held)")
+        _ = try open(bert)
+        #expect(try ids().count == held.count)
     }
 
     // MARK: Programs among data

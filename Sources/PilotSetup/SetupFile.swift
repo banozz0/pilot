@@ -45,12 +45,12 @@ public struct SetupContents: Codable, Sendable {
 
         /// Where one's code waits, in Setups/Off.
         static let folder = "WebApps/"
-        /// Without its own JavaScript, its extensions and the other sites it takes for its own.
+        /// Without its own JavaScript and CSS, which can read what is typed, its extensions and the other sites it takes for its own.
         var withoutCode: Self {
             var app = self
             if sameSiteHosts?.isEmpty == false { app.sameSiteHosts = nil }
             if case .object(var fields)? = settings {
-                if fields["js"] != .string("") { fields["js"] = nil }
+                for code in ["js", "css"] where fields[code] != .string("") { fields[code] = nil }
                 if fields["extensions"] != .array([]) { fields["extensions"] = nil }
                 app.settings = .object(fields)
             }

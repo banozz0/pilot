@@ -16,13 +16,13 @@ import PilotCore
     }
 
     private func open(_ mac: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
-        _ = try mac.apply.prepare(file, kinds: kinds, pilot: "1.2")
+        _ = try mac.apply.ready(file, kinds: kinds, pilot: "1.2")
         return try #require(mac.apply.run())
     }
 
     private func back(_ mac: MadeUpMac, to kept: String?) throws -> SetupResult {
         mac.clock += 60
-        _ = try mac.apply.prepare(back: #require(kept), kinds: Self.all, pilot: "1.2")
+        _ = try mac.apply.ready(back: #require(kept), kinds: Self.all, pilot: "1.2")
         return try #require(mac.apply.run())
     }
 
@@ -77,7 +77,7 @@ import PilotCore
         _ = try open(whole)
         let wanted = whole.state(dates: false)
         let pressed = bert.twin()
-        _ = try pressed.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try pressed.apply.ready(file, kinds: Self.all, pilot: "1.2")
         for stop in stride(from: part, to: try steps(), by: 8) {
             let mac = pressed.twin()
             stopping(mac, at: stop, with: SetupHalt())
@@ -95,7 +95,7 @@ import PilotCore
     @Test(arguments: 0..<8) func aStepThatFailsPutsEverythingBack(_ part: Int) throws {
         let before = bert.state()
         let pressed = bert.twin()
-        _ = try pressed.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try pressed.apply.ready(file, kinds: Self.all, pilot: "1.2")
         for stop in stride(from: part, to: try steps() - 2, by: 8) {
             let mac = pressed.twin()
             stopping(mac, at: stop, with: SetupError("the disk is full"))
@@ -109,7 +109,7 @@ import PilotCore
     /// The way back is stopped half way, then finished at the next start.
     @Test func aStopWhilePuttingBackIsFinishedToo() throws {
         let before = bert.state(), mac = bert.twin()
-        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try mac.apply.ready(file, kinds: Self.all, pilot: "1.2")
         var undone = 0
         mac.apply.halt = { step in
             if step.hasPrefix("undo ") {
@@ -128,7 +128,7 @@ import PilotCore
     /// A step that ends the program each time is given up at the third start, and everything goes back.
     @Test func aStopAtTheSameStepEachTimeGoesBack() throws {
         let before = bert.state(), mac = bert.twin(), middle = try steps() / 2
-        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try mac.apply.ready(file, kinds: Self.all, pilot: "1.2")
         stopping(mac, at: middle, with: SetupHalt())
         _ = mac.apply.run()
         mac.settings.crash()
@@ -145,7 +145,7 @@ import PilotCore
     private func steps() throws -> Int {
         let mac = bert.twin()
         var count = 0
-        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try mac.apply.ready(file, kinds: Self.all, pilot: "1.2")
         mac.apply.halt = { _ in count += 1 }
         _ = mac.apply.run()
         try #require(count > 100)
@@ -169,20 +169,20 @@ import PilotCore
         // No place to write it.
         let full = bert.twin()
         full.write("support/Setups", "in the way")
-        #expect(throws: (any Error).self) { try full.apply.prepare(file, kinds: Self.all, pilot: "1.2") }
+        #expect(throws: (any Error).self) { try full.apply.ready(file, kinds: Self.all, pilot: "1.2") }
         #expect(!full.apply.isWaiting && full.apply.run() == nil)
         #expect(MadeUpMac.differs(before, full.state()) == [])
 
         // A note that cannot be read stops it, whatever was ticked: a copy without that note would not be whole.
         let closed = bert.twin(), note = closed.root.appending(path: "notes/Inbox.md").path(percentEncoded: false)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: note)
-        #expect(throws: (any Error).self) { try closed.apply.prepare(file, kinds: [.keys], pilot: "1.2") }
+        #expect(throws: (any Error).self) { try closed.apply.ready(file, kinds: [.keys], pilot: "1.2") }
         #expect(!closed.apply.isWaiting)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note)
         #expect(MadeUpMac.differs(before, closed.state()) == [])
 
         // The copy was removed between the press and Pilot's end.
-        let mac = bert.twin(), waiting = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        let mac = bert.twin(), waiting = try mac.apply.ready(file, kinds: Self.all, pilot: "1.2")
         try FileManager.default.removeItem(at: mac.store.setups.appending(path: waiting.kept))
         #expect(mac.apply.run()?.end == .unchanged)
         #expect(MadeUpMac.differs(before, mac.state()) == [])
@@ -192,10 +192,10 @@ import PilotCore
     /// reads and the way back is still exact.
     @Test(arguments: 0..<8) func aDamagedCopyNeverCostsAnything(_ part: Int) throws {
         let before = bert.state(), first = bert.twin()
-        let size = try Data(contentsOf: first.store.setups.appending(path: first.apply.prepare(file, kinds: Self.all, pilot: "1.2").kept)).count
+        let size = try Data(contentsOf: first.store.setups.appending(path: first.apply.ready(file, kinds: Self.all, pilot: "1.2").kept)).count
         var refused = 0
         for n in stride(from: part, to: 96, by: 8) {
-            let mac = bert.twin(), copy = try mac.store.setups.appending(path: mac.apply.prepare(file, kinds: Self.all, pilot: "1.2").kept), at = size * n / 96
+            let mac = bert.twin(), copy = try mac.store.setups.appending(path: mac.apply.ready(file, kinds: Self.all, pilot: "1.2").kept), at = size * n / 96
             var bytes = try Data(contentsOf: copy)
             bytes[at] ^= 0xFF
             try bytes.write(to: copy)
@@ -208,7 +208,7 @@ import PilotCore
 
     /// What Pilot saved between the press and its end is in the copy the way back uses.
     @Test func whatPilotSavedAsItClosedIsKeptToo() throws {
-        let waiting = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        let waiting = try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
         bert.settings.held["launcher.look"] = "picked at the last moment"
         bert.write("notes/Late.md", "# Late\n")
         bert.write("notes/Inbox.md", "# Typed as Pilot closed\n")
@@ -222,7 +222,7 @@ import PilotCore
 
     @Test func settingsMacOSDoesNotSaveArePutBack() throws {
         let before = bert.state()
-        _ = try bert.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        _ = try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
         bert.settings.failsToSave = true
         #expect(bert.apply.run()?.end != .done)
         #expect(MadeUpMac.differs(before, bert.state()) == [])
@@ -247,7 +247,7 @@ import PilotCore
         to.through = real
         let url = from.root.appending(path: "one.pilotsetup")
         try from.save(to: url)
-        _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+        _ = try to.apply.ready(url, kinds: Self.all, pilot: "1.2")
         let result = try #require(to.apply.run())
         #expect(result.end == .done && real.value("launcher.look") as? String == "a" && real.value("look.windowBorderWidth") as? Int == 3)
         #expect(try back(to, to: result.kept).end == .done)
@@ -265,7 +265,7 @@ import PilotCore
                 to.settings.held[key] = here
                 let url = from.root.appending(path: "one.pilotsetup")
                 try from.save(to: url)
-                _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+                _ = try to.apply.ready(url, kinds: Self.all, pilot: "1.2")
                 let result = try #require(to.apply.run())
                 #expect(to.settings.held[key] as? Int == more, "\(key)")
                 // Nor by going back: the rows that came since would go.
@@ -279,7 +279,7 @@ import PilotCore
         to.settings.held["clipboard.expireSecrets"] = false
         let url = from.root.appending(path: "one.pilotsetup")
         try from.save(to: url)
-        _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
+        _ = try to.apply.ready(url, kinds: Self.all, pilot: "1.2")
         _ = to.apply.run()
         #expect(to.settings.held["clipboard.expireSecrets"] as? Bool == false)
     }
@@ -333,7 +333,7 @@ import PilotCore
         #expect(try binds(bert).isDisabled(deep + ":milk") && ArrivedOff.holds(deep + ":milk", in: off))
         #expect(try result.after.off.count == bert.store.waitingOff().count, "\(result.after.off)")
         bert.clock += 60
-        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        _ = try bert.apply.ready(on: [], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
         #expect(try binds(bert).switchedOff == [] && bert.settings.held[SetupMarks.offKey] == nil)
     }
@@ -345,13 +345,13 @@ import PilotCore
         #expect(waits.map(\.name).filter { !$0.hasPrefix("WebApps/") } == ["Extensions/anna-ext", "Scripts/anna.sh", "Widgets/anna-widget", "links.open:33333333-3333-4333-8333-333333333333"])
         #expect(waits.contains { $0.title == "Add-ons of Mail" } && waits.count == 5)
         bert.clock += 60
-        _ = try bert.apply.prepare(on: ["Scripts/anna.sh"], pilot: "1.2")
+        _ = try bert.apply.ready(on: ["Scripts/anna.sh"], pilot: "1.2")
         #expect(bert.apply.run()?.end == .done)
         #expect(FileManager.default.isExecutableFile(atPath: bert.root.appending(path: "support/Scripts/anna.sh").path(percentEncoded: false)))
         #expect(try !binds(bert).isDisabled("scripts.run:anna.sh"))
         #expect(bert.settings.held[SetupMarks.offKey] as? [String] == ["links.open:33333333-3333-4333-8333-333333333333"])
         bert.clock += 60
-        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        _ = try bert.apply.ready(on: [], pilot: "1.2")
         let all = try #require(bert.apply.run())
         #expect(all.end == .done)
         #expect(all.after.webApps.first?.sameSiteHosts == ["example.org"] && all.after.webApps.first?.settings?.fields["js"]?.string == "alert(1)")

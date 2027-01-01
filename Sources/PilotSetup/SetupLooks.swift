@@ -10,6 +10,8 @@ public struct SetupOff: Codable, Equatable, Sendable {
     public var name: String
     /// Nil for an action: Pilot knows what it is called.
     public var title: String?
+    /// One of this Mac's own has that name, and turning this on takes its place.
+    public var replaces: Bool?
 }
 
 extension Setup {
@@ -66,7 +68,8 @@ extension SetupStore {
             return (try? Data(contentsOf: file)).flatMap(Self.manifest(in:)).flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
         }
         let ids = (settings.value(SetupMarks.offKey) as? [String] ?? []).filter { id in !units.contains { Self.unit($0, runs: id) } }
-        return units.sorted().map { .init(name: $0, title: title($0)) } + ids.sorted().map { id in
+        func replaces(_ unit: String) -> Bool? { FileManager.default.fileExists(atPath: url(.support, unit).path(percentEncoded: false)) ? true : nil }
+        return units.sorted().map { .init(name: $0, title: title($0), replaces: replaces($0)) } + ids.sorted().map { id in
             .init(name: id, title: links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string)
         }
     }

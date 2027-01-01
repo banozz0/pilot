@@ -239,3 +239,11 @@ final class MadeUpMac {
         try SetupFile.write(store.outgoing(facts), to: url)
     }
 }
+
+extension SetupApply {
+    /// The press, and Pilot closing for it.
+    @discardableResult func ready(_ file: URL, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(file, kinds: kinds, pilot: pilot)) }
+    @discardableResult func ready(back name: String, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(back: name, kinds: kinds, pilot: pilot)) }
+    @discardableResult func ready(on names: [String], pilot: String) throws -> SetupWaiting { try arm(prepare(on: names, pilot: pilot)) }
+    private func arm(_ waiting: SetupWaiting) throws -> SetupWaiting { try arm(); return waiting }
+}

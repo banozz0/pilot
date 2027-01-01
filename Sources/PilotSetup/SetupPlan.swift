@@ -51,6 +51,8 @@ struct SetupImport {
     /// What is here by the spelling the disk tells files apart by, with what the plan already adds.
     private var places: [String: SetupPlace]
     private var next: [SetupPlace: SetupValue] = [:]
+    /// What goes: the rest of a theme, or of something that waits, whose other version comes.
+    private var gone: Set<SetupPlace> = []
     private var gate: Set<String> = []
     /// This Mac's commands that are on, and the quicklinks that are on or only open a web page: none of them arrives off.
     private var on: Set<String> = [], links: Set<UUID> = []
@@ -165,7 +167,7 @@ struct SetupImport {
             if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
         if kinds.contains(.extensions) { webApps() }
-        plan.changes = next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) }.sorted { $0.place < $1.place }
+        plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
         // As `waitingOff` lists them afterwards: a script's or an extension's own actions go with it.
         let units = Set(plan.after.off)
         plan.after.off = (units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }.map { linkNames[$0] ?? $0 })
@@ -188,6 +190,14 @@ struct SetupImport {
             set(.file(.support, "\(SetupStore.offFolder)\(unit)/app.json"), .bytes(data), nil)
             plan.after.off.append(unit)
         }
+    }
+
+    /// Two versions of one folder are never mixed: what is in it here and does not come goes. False when not all of it is known.
+    private mutating func clear(_ folder: String, for files: [SetupPlace]) -> Bool {
+        let inside = SetupPlace.file(.support, folder).folded, coming = Set(files.map(\.folded))
+        guard !here.unread.contains(where: { $0.hasPrefix(inside) }) else { plan.left.append("\(folder.dropLast()): this Mac's own could not be read, so it stays"); return false }
+        gone.formUnion(here.values.keys.filter { $0.folded.hasPrefix(inside) && !coming.contains($0.folded) })
+        return true
     }
 
     private func valid(_ id: String) -> Bool { Extension.isName(id) }
@@ -294,7 +304,9 @@ struct SetupImport {
         }
         for (unit, files) in units.sorted(by: { $0.key < $1.key }) {
             guard !files.allSatisfy({ here[.file(.support, $0.path)]?.identity == $0.value.identity }) else { continue }
-            for file in files { set(.file(.support, SetupStore.offFolder + file.path), file.value, nil) }
+            let places = files.map { SetupPlace.file(.support, SetupStore.offFolder + $0.path) }
+            if !unit.hasPrefix("Scripts/"), !clear(SetupStore.offFolder + unit + "/", for: places) { continue }
+            for (place, file) in zip(places, files) { set(place, file.value, nil) }
             plan.counts[files[0].kind, default: .init()].added += 1
             plan.after.off.append(unit)
         }
@@ -311,6 +323,7 @@ struct SetupImport {
             let mine = here.values.keys.filter { if case .file(.support, let path) = $0 { path.hasPrefix("ThemeSystem/packs/\(id)/") } else { false } }
             if files.count == mine.count, files.allSatisfy({ here[$0.place]?.identity == $0.value.identity }) { continue }
             guard !store.wears(id) else { plan.left.append("The theme \(id) is in use on this Mac, so it stays as it is"); continue }
+            guard clear("ThemeSystem/packs/\(id)/", for: files.map(\.place)) else { continue }
             for file in files { set(file.place, file.value, nil) }
             if mine.isEmpty { plan.counts[.theme, default: .init()].added += 1 } else { plan.counts[.theme, default: .init()].replaced += 1 }
         }
@@ -331,6 +344,10 @@ struct SetupImport {
             let old = (file.path as NSString).lastPathComponent
             if name != old { renamed[file.root]?[old] = name }
         }
+        let canvases = here.values.reduce(into: [String: SetupPlace]()) { all, item in
+            guard case .file(.canvases, let path) = item.key, !path.contains("/"), let id = Self.canvasID(item.value) else { return }
+            all[id] = item.key
+        }
         for file in files where !file.path.contains("/") {
             let place = SetupPlace.file(file.root, file.path)
             if file.path == "pins.json" { continue }
@@ -342,6 +359,11 @@ struct SetupImport {
                 let blank = { (value: SetupValue?) in value.flatMap { try? $0.data() }.map { Notes.isBlankScratch(String(decoding: $0, as: UTF8.self)) } ?? true }
                 if blank(value) { continue }
                 if blank(here[place]) { set(place, value, .notes); continue }
+            }
+            // One that was renamed here is here under its new name; with other words in it, both stay, each with its own id.
+            if file.root == .canvases, let id = Self.canvasID(value), let there = canvases[id], there.folded != place.folded {
+                if here[there]?.plain.identity == value.identity { continue }
+                value = Self.copied(value)
             }
             if let name = addBeside(place, value, .notes), name != file.path { names[file.path] = name }
         }
@@ -377,6 +399,8 @@ struct SetupImport {
         }
         return nil
     }
+
+    private static func canvasID(_ value: SetupValue) -> String? { (try? value.data()).flatMap { try? SetupJSON.read($0) }?.fields["id"]?.string }
 
     /// A canvas beside the one it was needs an id of its own, the same each time the file is opened.
     private static func copied(_ value: SetupValue) -> SetupValue {
