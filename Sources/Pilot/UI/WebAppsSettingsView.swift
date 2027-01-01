@@ -62,7 +62,7 @@ struct WebAppsSettingsView: View {
 
     var body: some View {
         KitPage {
-            ExtraHead(tool: .webApps, info: "Each web app is an app of its own in ~/Applications, signed with Pilot's certificate. It keeps working while this switch is off.")
+            ExtraHead(tool: .webApps, info: "Each web app is its own app in ~/Applications, signed with Pilot's certificate. Your web apps keep working when this switch is off.")
             if ink.isInstrument {
                 InstrumentPair { paste } right: { made }
             } else {
@@ -102,9 +102,9 @@ struct WebAppsSettingsView: View {
     }
 
     /// What each window top is.
-    private static let windowTopInfo = "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
-        + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
-        + "strip in the page's colour. Standard: macOS's title bar with the page's title."
+    private static let windowTopInfo = "With Nothing on top, the page fills the window. Close it with ⌘W and move it with Hyper+drag. Buttons on hover is "
+        + "the same, but you see the window buttons when you point at the top-left corner. Slim strip puts the window buttons on a "
+        + "strip in the colour of the page. Standard is the macOS title bar with the title of the page."
 
     private var windowTop: some View {
         KitBlock(title: "Window", symbol: "macwindow") {
@@ -114,9 +114,9 @@ struct WebAppsSettingsView: View {
                 Spacer()
                 Segments(selection: $window.top, options: WindowTop.allCases.map { ($0, $0.title) }, label: "Window top")
             }
-            FinePrint(text: "Open web apps change at once. " + (SmallToolSettings.shared.isOn(.webApps)
-                ? "One an older Pilot made updates itself once it has quit."
-                : "One an older Pilot made is updated after you turn Web apps on.")).padding(.vertical, 8)
+            FinePrint(text: "Open web apps change right away. " + (SmallToolSettings.shared.isOn(.webApps)
+                ? "An app that an older Pilot made updates itself after you quit it."
+                : "An app that an older Pilot made updates after you turn Web apps on.")).padding(.vertical, 8)
         }
         .pageWide()
     }

@@ -24,10 +24,10 @@ struct CaptureHistoryPage: View {
 
     init(store: CaptureHistoryStore = .shared) { self.store = store }
 
-    static let note = "Every capture and recording in Pilot's folders, on this Mac only. ⌘-click or the circle picks captures to combine."
+    static let note = "Every capture and recording in Pilot's folders, only on this Mac. To combine captures, ⌘-click them or click their circles."
 
     enum Info {
-        static let cap = "Past the cap, Pilot's oldest captures and recordings go to the Trash: only files named as Pilot names them, or saved by Pilot."
+        static let cap = "When your captures and recordings take more space than this, Pilot moves the oldest ones to the Trash. It only touches files that Pilot named or saved."
     }
 
     var body: some View {
@@ -164,7 +164,7 @@ struct CaptureHistoryPage: View {
 
     private var combineBar: some View {
         HStack(spacing: 10) {
-            Text(picked.count == 1 ? "1 picked: pick one more" : "\(picked.count) picked").foregroundStyle(ink.text2)
+            Text(picked.count == 1 ? "1 picked. Pick one more" : "\(picked.count) picked").foregroundStyle(ink.text2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Segments(selection: $direction, options: CombineLayout.Direction.allCases.map { ($0, $0.title) }, label: "Layout")
             Picker("Gap", selection: $gap) {

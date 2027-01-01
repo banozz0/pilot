@@ -14,7 +14,7 @@ struct TranslateBlock: View {
             languageRow("Translate into", pair.home, first: true,
                         info: "Translate turns text in any other language into this one.") { settings.translatePair = pair.with(home: $0) }
             languageRow("\(Translate.name(pair.home)) goes into", pair.other,
-                        info: "Text already in \(Translate.name(pair.home)) is turned into this one.") { settings.translatePair = pair.with(other: $0) }
+                        info: "Text that is already in \(Translate.name(pair.home)) is turned into this language.") { settings.translatePair = pair.with(other: $0) }
         }
     }
 
