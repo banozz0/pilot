@@ -62,6 +62,24 @@ public struct ThemePackStore: Sendable {
     /// freshness checks), and each load decoded every picture in full on the main thread's wait; the same bytes decode the
     /// same, so a picture is decoded once. Cleared past 512 pictures.
     private static let proved = Mutex<[String: Bool]>([:])
+    /// Whether each of `pictures` is tall, nil for one that does not decode. Those not proved yet are decoded three at once
+    /// (W50: one after another, at about 85 ms a 4K picture, a pack of five held its first press or Get some 0.4 s); more
+    /// would hold as many decoders' memory for the few packs with more pictures.
+    static func portraits(_ pictures: [Data]) -> [Bool?] {
+        let together = 3, digests = pictures.map(ThemeDigest.of)
+        let known = proved.withLock { proved in digests.map { proved[$0] } }
+        let unknown = pictures.indices.filter { known[$0] == nil }
+        let found = Mutex(known)
+        DispatchQueue.concurrentPerform(iterations: min(together, unknown.count)) { lane in
+            for i in stride(from: lane, to: unknown.count, by: together).map({ unknown[$0] }) {
+                guard let source = CGImageSourceCreateWithData(pictures[i] as CFData, nil), decodes(source),
+                      let tall = ImageShapes.read(source).map({ $0 == .portrait }) else { continue }
+                proved.withLock { if $0.count >= 512 { $0.removeAll() }; $0[digests[i]] = tall }
+                found.withLock { $0[i] = tall }
+            }
+        }
+        return found.withLock { $0 }
+    }
 
     /// `id`'s manifest, read where its roots put it: the id, collision, reserved-id and containment checks load and
     /// browse share.
@@ -99,6 +117,7 @@ public struct ThemePackStore: Sendable {
                 value = Result {
                     guard !Thread.isMainThread else { throw ThemeFailure("asset processing requires a worker thread") }
                     var inputs = [manifest], paths: [String] = [], portraits = Set<String>(), stamps = opening
+                    var pictures: [(name: String, read: ThemeSnapshot, data: Data)] = []
                     for asset in pack.wallpapers {
                         let url = URL(fileURLWithPath: folder + "/" + asset)
                         stamps[url.path] = ThemeFileStamp.of(url.path)
@@ -124,22 +143,15 @@ public struct ThemePackStore: Sendable {
                             guard let data = observed.bytes, observed.resolved.hasPrefix(folder + "/") else {
                                 throw ThemeFailure("missing/escaping/undecodable wallpaper asset: \(file.lastPathComponent)")
                             }
-                            // Whole and tall or not, decoded once per picture's bytes (Self.proved).
-                            let digest = ThemeDigest.of(data)
-                            let portrait: Bool
-                            if let known = Self.proved.withLock({ $0[digest] }) { portrait = known } else {
-                                guard let imageSource = CGImageSourceCreateWithData(data as CFData, nil), Self.decodes(imageSource),
-                                      let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
-                                      let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                                      width > 0, height > 0 else { throw ThemeFailure("missing/escaping/undecodable wallpaper asset: \(file.lastPathComponent)") }
-                                portrait = ImageShapes.shape(width: width, height: height,
-                                                             orientation: properties[kCGImagePropertyOrientation] as? Int ?? 1) == .portrait
-                                Self.proved.withLock { if $0.count >= 512 { $0.removeAll() }; $0[digest] = portrait }
-                            }
-                            inputs.append(observed)
-                            if !paths.contains(observed.resolved) { paths.append(observed.resolved) }
-                            if portrait { portraits.insert(observed.resolved) }
+                            pictures.append((file.lastPathComponent, observed, data))
                         }
+                    }
+                    // Whole and tall or not, decoded once per picture's bytes (Self.proved).
+                    for (picture, portrait) in zip(pictures, Self.portraits(pictures.map(\.data))) {
+                        guard let portrait else { throw ThemeFailure("missing/escaping/undecodable wallpaper asset: \(picture.name)") }
+                        inputs.append(picture.read)
+                        if !paths.contains(picture.read.resolved) { paths.append(picture.read.resolved) }
+                        if portrait { portraits.insert(picture.read.resolved) }
                     }
                     // The pack's own picture: inside the folder, links resolved, and a whole image, as a wallpaper must be.
                     var preview: String?
