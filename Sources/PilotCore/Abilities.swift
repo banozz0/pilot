@@ -192,7 +192,7 @@ public enum Abilities {
         ("workspaces.moveFollow:", "Sends the window in front to workspace % and goes there with it."),
         ("apps.open:", "Opens @, or brings it forward."),
         ("apps.web:", "Opens the web app @."),
-        ("apps.url:", "Opens @ in your browser."),
+        ("apps.url:", "Opens @."),
         ("apps.private:", "Opens @ in a private window."),
         ("links.open:", "Opens the quicklink @."),
         ("scripts.run:", "Runs your script @."),

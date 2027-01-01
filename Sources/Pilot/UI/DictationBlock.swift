@@ -13,7 +13,7 @@ struct DictationBlock: View {
     var microphone: MicrophoneGrant = .shared
 
     static let note = "\(SmallTool.dictation.what) Press a key and speak. "
-        + "If you show Mode lights in the top bar, its microphone light is on while Pilot listens."
+        + "If you show Status lights in the top bar, its microphone light is on while Pilot listens."
 
     var body: some View {
         KitBlock(title: "Dictation", symbol: "waveform", note: Self.note) { ExtraSwitch(tool: .dictation) } content: {

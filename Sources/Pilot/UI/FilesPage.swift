@@ -17,7 +17,7 @@ struct ConvertPage: View {
     static let intro = "Convert files and choose what file search skips, all on this Mac. Nothing is uploaded."
     static let introInfo = "A converted file is saved next to the old one."
 
-    static let otherWays = "You can also do this in Finder: right-click and pick Services › Convert with Pilot…. In Hyper+Space, press ⌘K on a file and pick Convert to…"
+    static let otherWays = "In Finder, right-click a file and pick Convert with Pilot… under Services. In Hyper+Space, press ⌘K on a file and pick Convert to…"
 
     var body: some View {
         KitLanding { KitPage(intro: Self.intro, info: Self.introInfo) {
@@ -42,6 +42,7 @@ struct ConvertPage: View {
             Image(systemName: "arrow.down.doc").font(ink.ui(26)).foregroundStyle(targeted ? ink.accent : ink.muted)
             Text("Drop files here to convert them").font(ink.ui(13.5, .semibold))
             Text("You pick the format next. If you drop several files, you see the formats that all of them can use.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20)
             Button("Choose files…") { choose() }.buttonStyle(.pilot).padding(.top, 2)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 22)
@@ -84,7 +85,7 @@ struct ConvertPage: View {
 
     /// What a tool writes that macOS cannot.
     static func needs(_ tool: ConvertTool) -> String {
-        tool == .ffmpeg ? "Makes MP3s, and GIFs from videos. macOS can't make either" : "Makes WebP images, which macOS can't"
+        tool == .ffmpeg ? "Makes MP3s and turns videos into GIFs, which macOS can't" : "Makes WebP images, which macOS can't"
     }
 
     static func installedTools() -> Set<ConvertTool> { Set(Converter.installed().tools.keys) }

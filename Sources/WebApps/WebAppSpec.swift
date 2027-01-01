@@ -69,7 +69,7 @@ public struct WebAppSpec: Sendable, Equatable {
     /// Bitwarden's fill login types into a web app too (card agent-bo-95422814), so autofill is no limit (card agent-bo-95422994).
     /// Extensions load from Pilot's catalogue alone (spec pilot-web-apps T11, T12), so that is the limit now.
     public static let limits = ["Extensions only from Pilot's list", "Notifications only while the web app is running", "No passkeys"]
-    public static let unverified = "Signing in through Continue with Google has not been tested."
+    public static let unverified = "Signing in through Continue with Google has not been tested"
 
     /// Fetches the page and suggests its name; the host's name when the page does not load.
     public static func suggestedName(for page: URL) async -> String {

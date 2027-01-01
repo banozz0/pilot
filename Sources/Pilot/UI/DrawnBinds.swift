@@ -390,7 +390,10 @@ final class DrawnBindsView: DrawnPageView {
                     } else {
                         if let glyph = shows.glyph {
                             let icon = picture(glyph, InstrumentBoardKey.small)
-                            icon.put(sheet, CGPoint(x: box.maxX - spacing.trailing - icon.size.width, y: at.y + 5))
+                            // A word on a narrow key (the right ctrl) has no room beside it: the name alone says it.
+                            if full == nil || spacing.leading + legend.size.width + icon.size.width + spacing.trailing <= size.width {
+                                icon.put(sheet, CGPoint(x: box.maxX - spacing.trailing - icon.size.width, y: at.y + 5))
+                            }
                         }
                         if let name = full { name.put(sheet, CGPoint(x: at.x + spacing.leading + notch, y: box.maxY - 6 - name.size.height)) }
                     }

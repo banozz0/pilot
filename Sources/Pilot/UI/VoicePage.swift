@@ -260,7 +260,7 @@ struct KokoroRow: View {
             Image(systemName: "waveform").foregroundStyle(ink.muted).frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) { Text("Kokoro neural voices"); InfoMark(text: ReadAloudBlock.kokoroInfo) }
-                FinePrint(text: "\(KokoroModel.size), \(KokoroModel.note)")
+                FinePrint(text: "\(KokoroModel.note) · \(KokoroModel.size)")
             }
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             ModelStateControls(state: model.state, name: "Kokoro", size: KokoroModel.size, download: model.download, cancel: model.cancel) {

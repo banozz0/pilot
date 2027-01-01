@@ -90,7 +90,7 @@ public enum Convert {
     /// What Convert takes and what each kind can become, as the Files page lists it (Sven 2026-10-10).
     public static let catalogue: [(kind: String, reads: String, to: [ConvertFormat])] = [
         ("Pictures", "PNG, JPG, HEIC, TIFF, GIF and more", formats(.image)),
-        ("PDFs", "the first page as a picture, or the text", formats(.pdf)),
+        ("PDFs", "The first page as a picture, or the text", formats(.pdf)),
         ("Video", "MOV, MP4, M4V", formats(.video)),
         ("Sound", "M4A, MP3, WAV, AIFF", formats(.audio)),
         ("Documents", "TXT, RTF, HTML, Word and OpenDocument", formats(.document)),
