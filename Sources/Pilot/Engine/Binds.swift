@@ -82,22 +82,19 @@ final class Binds {
     }
 
     /// The Binds screen and pilot://bind change binds here: each change is written at once, and a refused one leaves
-    /// the store and the file as they were, with a log line. `old` is the bind the editor moved to another action, off its
-    /// key `on`. An action that already holds a key moves off it, or off `moving` when it has several (W16), and the log
-    /// line names the key it freed.
-    func set(_ action: String, to key: Key?, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) throws(BindStore.BindError) {
-        let freed = key.flatMap { moving ?? BindsPage.moving(store: store, action: action, to: $0) }
-        try change { s throws(BindStore.BindError) in try s.set(action, to: key, moving: moving, from: old, on: oldKey) }
-        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), from: old, freed: freed), privacy: .public)")
+    /// the store and the file as they were, with a log line. `old` is the bind the editor changed, on its key `on`. An
+    /// action that already holds a key moves off it, and the log line names the key it freed.
+    func set(_ action: String, to key: Key?, from old: String? = nil, on oldKey: Key? = nil) throws(BindStore.BindError) {
+        let had = store.triggers(for: action)
+        try change { s throws(BindStore.BindError) in try s.set(action, to: key, from: old, on: oldKey) }
+        logBind(action, on: key, from: old, had: had)
     }
 
     /// A key beside the ones `action` has (W16); `replacing` takes it from the action on it, which keeps its others.
     func add(_ action: String, _ key: Key, from old: String? = nil, on oldKey: Key? = nil, replacing: Bool = false) throws(BindStore.BindError) {
         var other: String?
-        try change { s throws(BindStore.BindError) in
-            if replacing { other = s.addReplacing(action, key, from: old, on: oldKey) } else { try s.add(action, key, from: old, on: oldKey) }
-        }
-        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), left: other, still: other.flatMap(self.store.trigger(for:)), from: old), privacy: .public)")
+        try change { s throws(BindStore.BindError) in other = try s.add(action, key, from: old, on: oldKey, replacing: replacing) }
+        logBind(action, on: key, left: other, from: old)
     }
 
     /// Takes one key off `action`; its others stay.
@@ -107,8 +104,12 @@ final class Binds {
         log.notice("binds: \(key.label, privacy: .public) freed, \(BindsPage.bindLog(action, on: self.store.trigger(for: action)), privacy: .public)")
     }
 
-    /// The keys `action` has besides `key`.
-    private func others(_ action: String, _ key: Key?) -> [Key] { key == nil ? [] : store.triggers(for: action).filter { $0 != key } }
+    /// The log line of a bind written: `action` on `key`, its other keys, the one of `had` it gave up for it, and `other`,
+    /// which Replace took the key from.
+    private func logBind(_ action: String, on key: Key?, left other: String? = nil, from old: String?, had: [Key] = []) {
+        let has = store.triggers(for: action), freed = BindsPage.freed(store: store, action: action, on: key, had: had)
+        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: has.filter { $0 != key }, left: other, still: other.flatMap(self.store.trigger(for:)), from: old, freed: freed), privacy: .public)")
+    }
 
     /// Binds Binds › Mouse's learnt trigger to `action`, from `device` for a media key and on the drawn `button` that sends
     /// it, or frees it with nil.
@@ -126,11 +127,10 @@ final class Binds {
         log.notice("binds: Mouse 4's hold opens This window")
     }
 
-    func replace(_ action: String, with key: Key, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) {
-        let freed = moving ?? BindsPage.moving(store: store, action: action, to: key)
-        let other = store.replace(action, with: key, moving: moving, from: old, on: oldKey)
+    func replace(_ action: String, with key: Key, from old: String? = nil, on oldKey: Key? = nil) {
+        let had = store.triggers(for: action), other = store.replace(action, with: key, from: old, on: oldKey)
         save()
-        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), left: other, still: other.flatMap(self.store.trigger(for:)), from: old, freed: freed), privacy: .public)")
+        logBind(action, on: key, left: other, from: old, had: had)
     }
 
     func reset(_ action: String) throws(BindStore.BindError) {

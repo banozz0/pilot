@@ -126,7 +126,7 @@ struct SeveralKeysTests {
         try store.add("apps.launcher", Key("l"))
         try store.set("apps.launcher", to: Key("p"))
         #expect(store.triggers(for: "apps.launcher") == [Key("p"), Key("l")] && store.action(for: Key("space")) == nil)
-        try store.set("apps.launcher", to: Key("m"), moving: Key("l"))
+        try store.set("apps.launcher", to: Key("m"), from: "apps.launcher", on: Key("l"))
         #expect(store.triggers(for: "apps.launcher") == [Key("p"), Key("m")] && store.action(for: Key("l")) == nil)
         // Onto its own other key: one key, said once.
         try store.set("apps.launcher", to: Key("m"))
@@ -146,7 +146,7 @@ struct SeveralKeysTests {
         #expect(had == "apps.launcher")
         #expect(store.triggers(for: "apps.launcher") == [Key("space")] && store.triggers(for: "windows.close") == [Key("l")])
         try store.add("windows.close", Key("k"))
-        let hadNext = store.addReplacing("apps.browser", Key("l"))
+        let hadNext = try store.add("apps.browser", Key("l"), replacing: true)
         #expect(hadNext == "windows.close")
         #expect(store.triggers(for: "windows.close") == [Key("k")] && store.triggers(for: "apps.browser") == [Key("b"), Key("l")])
         // The editor gave a key another action: the one it ran keeps its others.
@@ -244,7 +244,7 @@ struct SeveralKeysTests {
             var store = BindStore(presets: Self.tables, actions: Self.actions)
             try store.add(app, Key("j"))
             try store.add(app, Key("l"))
-            if moves { store.replace("apps.terminal", with: Key("j"), from: app, on: Key("l")) } else { store.addReplacing("apps.terminal", Key("j"), from: app, on: Key("l")) }
+            if moves { store.replace("apps.terminal", with: Key("j"), from: app, on: Key("l")) } else { try store.add("apps.terminal", Key("j"), from: app, on: Key("l"), replacing: true) }
             #expect(store.triggers(for: app).isEmpty && store.actions.contains(app) && store.triggers(for: "apps.terminal") == [Key("j")])
         }
     }
@@ -265,11 +265,33 @@ struct SeveralKeysTests {
     @Test("A key switched off stays off when it moves, and when its action's other key goes")
     func offStays() throws {
         var store = try Self.open(Self.file([Self.row("preset:easy", Self.shell, "L", off: true), Self.row("preset:easy", Self.shell, "K", off: true)]))
-        try store.set(Self.shell, to: Key("j"), moving: Key("l"))
+        try store.set(Self.shell, to: Key("j"), from: Self.shell, on: Key("l"))
         #expect(store.isDisabled(Self.shell))
         store.remove(Key("k"), of: Self.shell)
         #expect(store.triggers(for: Self.shell) == [Key("j")] && store.isDisabled(Self.shell))
         #expect(try Self.open(store.json()).isDisabled(Self.shell))
+    }
+
+    @Test("The log names the key a move freed: the one that moved, not the action's first")
+    func freedKey() throws {
+        var store = BindStore(presets: Self.tables, actions: Self.actions)
+        try store.add("apps.launcher", Key("l"))
+        let had = store.triggers(for: "apps.launcher")
+        try store.set("apps.launcher", to: Key("m"), from: "apps.launcher", on: Key("l"))
+        #expect(had == [Key("space"), Key("l")])
+        #expect(BindsPage.freed(store: store, action: "apps.launcher", on: Key("m"), had: had) == Key("l"))
+        try store.set("apps.launcher", to: nil)
+        #expect(BindsPage.freed(store: store, action: "apps.launcher", on: nil, had: had) == nil)
+    }
+
+    @Test("A key set by hand is told from the preset's own, whichever is the action's first")
+    func byHand() throws {
+        var store = BindStore(presets: Self.tables, actions: Self.actions)
+        try store.add("apps.launcher", Key("l"))
+        #expect(!store.isByHand(Key("space")) && store.isByHand(Key("l")) && !store.isByHand(Key("z")))
+        // Space given away: the added key is its first then, and still set by hand.
+        store.replace("apps.terminal", with: Key("space"))
+        #expect(store.trigger(for: "apps.launcher") == Key("l") && store.isByHand(Key("l")) && store.isByHand(Key("space")))
     }
 
     @Test("A renamed action keeps every key, and one that is gone leaves none")

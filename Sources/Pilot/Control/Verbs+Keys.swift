@@ -49,7 +49,7 @@ extension ControlVerbs {
             if let id = Self.holder(of: key, in: store) {
                 answer["action"] = .string(id)
                 answer["label"] = .string(engine.action(id)?.label ?? id)
-                answer["from"] = .string(store.isCustom(id) || store.triggers(for: id).dropFirst().contains(key) ? "set by hand" : "\(store.preset.title)'s default")
+                answer["from"] = .string(store.isCustom(id) || store.isByHand(key) ? "set by hand" : "\(store.preset.title)'s default")
                 if store.isDisabled(id) || YourSetup.isOff(id) { answer["off"] = .bool(true) }
             }
             answer["free"] = .bool(answer["action"] == nil)

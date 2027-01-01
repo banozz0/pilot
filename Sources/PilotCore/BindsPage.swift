@@ -191,14 +191,6 @@ public enum BindsPage {
         return filter.search(found)
     }
 
-    /// The editor's warning when `key` is taken by another action; nil when it is free, already this action's, or held by
-    /// `old`, the bind being edited.
-    public static func clash(store: BindStore, actions: [ActionInfo], key: Key, for action: String, from old: String? = nil) -> String? {
-        guard let other = store.clash(key, for: action, from: old) else { return nil }
-        let name = label(other, in: actions)
-        return "\(key.label) already runs \(name). If you press Replace, \(name) has no key any more."
-    }
-
     /// What Reset does to `action`, its tooltip.
     public static func resetTip(store: BindStore, action: String) -> String {
         let preset = store.preset.title, keys = store.triggers(for: action).count + store.takenKeys(for: action).count
@@ -208,20 +200,20 @@ public enum BindsPage {
         return "Brings back the key from \(preset)." + (store.hasAdded(action) ? " The keys you added go away." : "")
     }
 
-    /// The first key `action` gives up when it moves to `key`, which the editor's Move here names; any key beside it stays
-    /// (BindStore.set). Nil when it has none or is on `key`.
-    public static func moving(store: BindStore, action: String, to key: Key) -> Key? {
-        store.trigger(for: action).flatMap { $0 == key ? nil : $0 }
-    }
-
     /// The log line for a bind written to binds.json, token redacted: the action on its key, `also` its others, the action
     /// Replace took it from and the first key that one has still, the bind the editor took it from (`old`), and the key the
-    /// move freed (`moving`).
+    /// move `freed`.
     public static func bindLog(_ action: String, on key: Key?, also: [Key] = [], left other: String? = nil, still: Key? = nil, from old: String? = nil, freed: Key? = nil) -> String {
         let left = (also.isEmpty ? "" : ", also on \(also.map(\.label).joined(separator: ", "))") + (other.map { ", \($0) left with \(still?.label ?? "no key")" } ?? "")
         let moved = old.map { $0 == action ? "" : ", moved from \($0)" } ?? ""
         let off = freed.map { ", moved off \($0.label)" } ?? ""
         return LinkToken.redact("\(action) on \(key?.label ?? "no key")\(left)\(moved)\(off)")
+    }
+
+    /// The key `action` gave up when it went to `key`, for the log line: of `had`, its keys before the write, the one `store`
+    /// runs it on no more, its first or not. Nil when every key went.
+    public static func freed(store: BindStore, action: String, on key: Key?, had: [Key]) -> Key? {
+        key == nil ? nil : had.first { !store.triggers(for: action).contains($0) }
     }
 
     /// Why Reset was refused: another action holds the default's key.

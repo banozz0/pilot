@@ -39,7 +39,8 @@ struct InstrumentBindsList: View {
         // A group that has since emptied lists everything again; a search spans every group.
         let pick = search.isEmpty ? filter.flatMap { f in groups.contains { $0.title == f } ? f : nil } : nil
         let shown = pick.map { p in groups.filter { $0.title == p } } ?? groups
-        let keyColumn = wide && shown.contains { $0.rows.contains { !$0.also.isEmpty } } ? BindsList.wideKeyColumn : BindsList.keyColumn
+        // `wide` is read last: a list where every action has one key never draws again for it.
+        let keyColumn = shown.contains { $0.rows.contains { !$0.also.isEmpty } } && wide ? BindsList.wideKeyColumn : BindsList.keyColumn
         VStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 InstrumentPageBar(title: "Binds") { tabs; Spacer(minLength: 8); controls(store) }

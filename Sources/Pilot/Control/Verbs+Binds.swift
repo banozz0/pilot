@@ -64,14 +64,12 @@ extension ControlVerbs {
             let key = try Self.key(args, at: 1, plain: args.has("plain"))
             // A bind of a command, a keystroke or a URL to any scheme asks before it is written (ADR 0013).
             return try await app.gate.allow(app.ask(id), peer: call.peer) { () throws(ControlError) in
-                let other = binds.store.clash(key, for: id), add = args.has("add")
-                guard args.has("replace") else {
-                    do throws(BindStore.BindError) { if add { try binds.add(id, key) } else { try binds.set(id, to: key) } } catch { throw Self.taken(error) }
-                    return Self.bound(id, binds.store)
-                }
-                if add { do throws(BindStore.BindError) { try binds.add(id, key, replacing: true) } catch { throw Self.taken(error) } }
-                else { binds.replace(id, with: key) }
-                guard case .object(var row) = Self.bound(id, binds.store) else { return .null }
+                let other = binds.store.clash(key, for: id), replace = args.has("replace")
+                do throws(BindStore.BindError) {
+                    if args.has("add") { try binds.add(id, key, replacing: replace) } else if replace { binds.replace(id, with: key) } else { try binds.set(id, to: key) }
+                } catch { throw Self.taken(error) }
+                let bound = Self.bound(id, binds.store)
+                guard replace, case .object(var row) = bound else { return bound }
                 row["left"] = other.map(JSONValue.string) ?? .null
                 return .object(row)
             }
