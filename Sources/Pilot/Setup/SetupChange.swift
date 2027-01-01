@@ -156,14 +156,16 @@ enum SetupChange {
     nonisolated static func webAppsToMake(_ after: [String: JSONValue], here: [InstalledWebApp] = WebAppDirectory.list(), taken: (String) -> Bool = {
         exists(WebAppStamper.applicationsFolder.appending(path: $0))
     }) -> [(spec: WebAppSpec, there: InstalledWebApp?)] {
-        (after["webApps"]?.items ?? []).compactMap { app in
+        // Two with one file name: the second would take the first one's place.
+        var names: Set<String> = []
+        return (after["webApps"]?.items ?? []).compactMap { app in
             guard let name = app.fields["name"]?.string, let url = app.fields["url"]?.string, var spec = try? WebAppSpec(name: name, url: url) else { return nil }
             spec.externalBrowser = app.fields["externalBrowser"]?.string
             spec.account = app.fields["account"]?.string
             spec.sameSiteHosts = app.fields["sameSiteHosts"]?.items.compactMap(\.string) ?? []
             if let settings = app.fields["settings"], let data = try? JSONEncoder().encode(settings), let read = try? JSONDecoder().decode(WebAppSettings.self, from: data),
                WebAppEdit.check(read) == nil { spec.settings = read }
-            guard let there = here.first(where: { $0.bundleID == spec.bundleID }) else { return taken(spec.appFileName) ? nil : (spec, nil) }
+            guard let there = here.first(where: { $0.bundleID == spec.bundleID }) else { return !taken(spec.appFileName) && names.insert(spec.appFileName.lowercased()).inserted ? (spec, nil) : nil }
             var full = there.spec
             if full.sameSiteHosts.isEmpty { full.sameSiteHosts = spec.sameSiteHosts }
             if full.settings.js.isEmpty { full.settings.js = spec.settings.js }

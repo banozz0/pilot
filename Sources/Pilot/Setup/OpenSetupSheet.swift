@@ -1,6 +1,7 @@
 import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
+import WebApps
 
 /// Open a setup: a file from another Mac, or a copy kept here before a change; after one, what it came to and what waits.
 struct OpenSetupSheet: View {
@@ -159,6 +160,7 @@ struct SetupPreview: View {
             }
             if case .on(let names) = choice {
                 KitBlock(title: "They run commands on this Mac", symbol: "terminal") { SetupRows(rows: names.map { ("", $0, "") }) }
+                if names.contains(where: { $0.hasPrefix("Add-ons of ") }) { FinePrint(text: "A web app that is open closes to take in its add-ons. Open it again afterwards.") }
             } else {
                 HStack(alignment: .top, spacing: 14) { changes; waits }
             }
@@ -213,6 +215,7 @@ struct SetupPreview: View {
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.few(removed.map { ($0 as NSString).lastPathComponent })), at: 0) }
         let stayed = Int(there.compactMap { $0.fields["count"]?.number }.reduce(0, +))
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
+        if !isFile, !WebAppDirectory.list().isEmpty { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
         if isFile { rows.append(("lock.shield", "macOS permissions", "One by one, as Pilot needs them")) }
         return KitBlock(title: isFile ? "Waits for you afterwards" : "Good to know") {
             SetupRows(rows: rows.isEmpty ? [("checkmark", "Nothing else", "")] : rows)
