@@ -52,7 +52,7 @@ struct SaveSetupSheet: View {
     private static let back = ["Voices, file search, helpers", "Pilot's own themes, extensions and widgets, without your edits"]
     /// What was here and does not go, by pilot-setup's reason (SetupLeft).
     private static let stays: [(why: String, title: String)] = [
-        ("missing", "Not there right now"), ("unread", "Could not be read"), ("link", "Links to another place"), ("noOwner", "Settings of something you removed"),
+        ("missing", "Not there right now"), ("unread", "Could not be read"), ("oddName", "Names Pilot cannot save"), ("link", "Links to another place"), ("noOwner", "Settings of something you removed"),
         ("undeclared", "Settings their extension does not name"), ("unmarked", "Files Pilot does not know"),
     ]
 
