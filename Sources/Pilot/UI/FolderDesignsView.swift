@@ -238,11 +238,7 @@ struct FolderDesignsView: View {
                 .padding(.vertical, 8)
                 foot
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                let found = urls.filter(FolderLooks.isFolder)
-                Task { await model.add(found) }
-                return !found.isEmpty
-            } isTargeted: { targeted = $0 }
+            .takesFiles(over: $targeted, where: FolderLooks.isFolder) { found in Task { await model.add(found) } }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     tabs(counts)
