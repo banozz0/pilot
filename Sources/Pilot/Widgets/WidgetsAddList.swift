@@ -56,7 +56,7 @@ struct WidgetsAddList: View {
             case .idle, .loading: EmptyView()
             case .failed(let why):
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Pilot can't reach the catalogue.").font(ink.ui(12.5, .medium)).foregroundStyle(ink.text)
+                    Text("Pilot can't reach the catalogue right now.").font(ink.ui(12.5, .medium)).foregroundStyle(ink.text)
                     FinePrint(text: ExtensionsPageView.why(why))
                     Button("Try again") { Task { await catalogue.open(refresh: true) } }.buttonStyle(.pilot)
                 }

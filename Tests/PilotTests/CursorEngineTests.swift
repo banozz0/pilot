@@ -100,7 +100,7 @@ struct CursorEngineTests {
     func partial() {
         let rig = Rig(), fake = FakeCursors(macOS: CursorNames.coreGraphicsNames.subtracting([Self.arrowS, Self.ibeamS]))
         let line = rig.apply(fake)
-        #expect(line.contains("2 stay as macOS draws them"), "\(line)")
+        #expect(line.contains("2 of them stay as macOS draws them"), "\(line)")
         #expect(fake.registered[Self.arrowS] == nil && fake.registered[Self.ibeamS] == nil && fake.size(Self.arrow) == 32)
         #expect(CursorBackup.load(rig.backupURL, build: Self.build)?.cursors.count == CursorNames.coreGraphicsNames.count - 2)
         #expect(rig.restore(fake) == "macOS's cursor is back." && rig.stamp == nil)

@@ -155,7 +155,7 @@ struct CleanTests {
                 == ["User essentials", "Browsers", "Developer tools"])
         #expect(rows.first { $0.target == .branch(CleanMenu.part("Browsers")) }?.detail == "Chrome cache, Chrome Service Worker · not listed one by one")
         #expect(rows.contains { $0.target == .clean(.unlisted("Browsers")) })
-        #expect(rows.contains { $0.target == .clean(.note(7)) && $0.title.contains("System caches") })
+        #expect(rows.contains { $0.target == .clean(.note(7)) && $0.title.contains("system caches") })
         // The target is the row's id in the list, so no two rows share one, Mole's repeated titles included.
         #expect(Set(rows.map(\.id)).count == rows.count)
         let repeated = CleanPreview.parse("➤ Developer tools\n  → Obsolete VS Code extension · 235.3MB dry\n  → Obsolete VS Code extension · 4.7MB dry\n")

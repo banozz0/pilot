@@ -178,7 +178,7 @@ struct MouseKeysTests {
                 == "This button sends Cmd+[ instead of a mouse button. Reset it in NGenuity, or bind that key.")
         #expect(MouseKeys.keyNote("Cmd+[", from: "MX Master 3S", isMouse: true).contains("the mouse's own app"))
         #expect(MouseKeys.keyNote("A", from: "Keychron V3 Max", isMouse: false, press: "Back") == "That was your keyboard. Press Back on the mouse.")
-        #expect(MouseKeys.keyNote("A", from: nil, isMouse: nil).hasPrefix("That was A, a key"))
+        #expect(MouseKeys.keyNote("A", from: nil, isMouse: nil).hasPrefix("That was A, which is a key"))
     }
 
     @Test("The catch's lines are the mockup's words, and a trigger is named as the page shows it")

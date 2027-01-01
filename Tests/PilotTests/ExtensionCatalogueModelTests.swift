@@ -133,7 +133,7 @@ struct ExtensionCatalogueModelTests {
         #expect(await model.install(ports) == "Ports updated to 1.0.0. Its commands are in Hyper+Space.", "a reinstall replaces it")
         #expect(await model.remove("ports") == "Ports moved to the Trash. Pilot keeps its settings.")
         #expect(model.standing(of: ports) == .install)
-        #expect(await model.remove("ports") == "Not removed: No extension ports is installed." && model.failures["ports"] == "No extension ports is installed.")
+        #expect(await model.remove("ports") == "Not removed: You have no extension named ports." && model.failures["ports"] == "You have no extension named ports.")
     }
 
     @Test("A failed install leaves why on its card")
