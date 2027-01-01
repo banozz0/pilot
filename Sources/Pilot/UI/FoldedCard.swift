@@ -68,6 +68,8 @@ struct SettingsPopup<Trailing: View, Content: View, Foot: View>: View {
     @Environment(\.ink) private var ink
     let title: String
     var detail: String?
+    /// The glyph on the tile beside its title.
+    var symbol: String?
     var size = CGSize(width: 640, height: 500)
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
@@ -76,6 +78,7 @@ struct SettingsPopup<Trailing: View, Content: View, Foot: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
+                if let symbol { KitTile(symbol: symbol, colour: .neutral, size: 42).padding(.trailing, 6) }
                 TitledText(title: Text(title).font(ink.ui(15, .semibold)), detail: detail)
                 Spacer(minLength: 12)
                 trailing
@@ -94,8 +97,8 @@ struct SettingsPopup<Trailing: View, Content: View, Foot: View>: View {
 }
 
 extension SettingsPopup where Trailing == EmptyView, Foot == EmptyView {
-    init(title: String, detail: String? = nil, size: CGSize = CGSize(width: 640, height: 500), @ViewBuilder content: () -> Content) {
-        self.init(title: title, detail: detail, size: size, trailing: { EmptyView() }, content: content, foot: { EmptyView() })
+    init(title: String, detail: String? = nil, symbol: String? = nil, size: CGSize = CGSize(width: 640, height: 500), @ViewBuilder content: () -> Content) {
+        self.init(title: title, detail: detail, symbol: symbol, size: size, trailing: { EmptyView() }, content: content, foot: { EmptyView() })
     }
 }
 

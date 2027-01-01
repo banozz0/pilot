@@ -24,6 +24,8 @@ struct AnyPageRenders {
         let apps = [("Safari", "com.apple.Safari"), ("Mail", "com.apple.mail"), ("Notes", "com.apple.Notes")].map { MenuEntry(title: $0.0, target: .app($0.1)) }
         LauncherHome.shared.groups = ["Suggestions": apps, "apps": apps.reversed(), "actions": [MenuEntry(title: "Lock screen", target: .action("system.lock"))]]
         LauncherHome.shared.favourites = Array(apps.prefix(3))
+        // Only the page's own state: no test changes the Mac's cursor (CursorSets.mayApply).
+        CursorSets.shared.drawn = Self.env["PILOT_CURSOR"] == "1"
         let sizes = Self.env["PILOT_SIZES"]?.split(separator: ",").map { NSSizeFromString("{" + $0.replacing("x", with: ",") + "}") }
         let names = Self.env["PILOT_PAGES"]!.split(separator: ",").map(String.init)
         let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model)
@@ -91,6 +93,7 @@ struct AnyPageRenders {
             try shot("themeApps", ThemeAppsPopup(apps: .init(zedFound: true, zedOn: true, obsidianOn: true, ghosttyFound: true, ghosttyOn: true, ghostexFound: true, ghostexOn: true,
                 othersOn: true, vaults: [.init(root: "/Notes/Work", on: true)],
                 apps: [ThemeAppKind.btop, .lazygit, .neovim, .fish, .vesktop, .claude].map { .init(kind: $0.rawValue, name: $0.name, on: $0 != .vesktop) })) { _, _ in })
+            try shot("cursorColours", CursorColoursPopup(look: look, cursors: .of(look), samples: CursorSamples()))
             try shot("neverSearch", NeverSearchPopup(settings: .shared))
             try shot("aliases", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.aliases)))
             try shot("quicklinks", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.quicklinks)))
