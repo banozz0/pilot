@@ -67,8 +67,8 @@ public struct BindStore: Equatable, Sendable {
     private var custom: [String: Key?] = [:]
     /// Trigger → action id, what the tap runs.
     public private(set) var binds: [Key: String] = [:]
-    /// Each action's first key: the preset's or the one set by hand, else the first it has beside it.
-    private var triggers: [String: Key] = [:]
+    /// Each action's keys, as `rebuild` sorts them: its first, the preset's or the one set by hand, then the rest by name.
+    private var triggers: [String: [Key]] = [:]
     public private(set) var refused: [Refusal] = []
     /// Imported shell, URL, Shortcuts and picker binds (story 58): each keeps its key and does nothing until turned on.
     private var disabled: Set<String> = []
@@ -420,7 +420,7 @@ public struct BindStore: Equatable, Sendable {
     /// The key `action` has with `app` in front: the app's own key for it, else its normal key unless the app's binds
     /// take that key over.
     public func trigger(for action: String, app: String?) -> Key? {
-        guard let app, let rules = apps[app] else { return triggers[action] }
+        guard let app, let rules = apps[app] else { return trigger(for: action) }
         if let own = rules.filter({ $0.value.action == action }).keys.min(by: { $0.label < $1.label }) { return own }
         return triggers(for: action).first { rules[$0] == nil }
     }
@@ -480,13 +480,10 @@ public struct BindStore: Equatable, Sendable {
     private var more: [Key: AppBind] { apps[Self.keysID(preset.id)] ?? [:] }
 
     /// `action`'s first key: the one every place that shows one key shows.
-    public func trigger(for action: String) -> Key? { triggers[action] }
+    public func trigger(for action: String) -> Key? { triggers[action]?.first }
 
     /// Every key `action` runs on, its first one first, the rest by name, as the file lists them.
-    public func triggers(for action: String) -> [Key] {
-        guard let first = triggers[action] else { return [] }
-        return [first] + more.values.filter { $0.action == action && $0.trigger != first && binds[$0.trigger] == action }.map(\.trigger).sorted { $0.label < $1.label }
-    }
+    public func triggers(for action: String) -> [Key] { triggers[action] ?? [] }
 
     /// `action`'s keys that another action holds (given away in an older Pilot, a hand edit, an import): kept, and back
     /// once that one lets go.
@@ -511,7 +508,7 @@ public struct BindStore: Equatable, Sendable {
     /// when the action does not have it.
     @discardableResult
     public mutating func remove(_ key: Key, of action: String) -> Bool {
-        guard triggers[action] == key || more[key]?.action == action else { return false }
+        guard trigger(for: action) == key || more[key]?.action == action else { return false }
         free(key, of: action)
         rebuild()
         return true
@@ -542,7 +539,7 @@ public struct BindStore: Equatable, Sendable {
     /// The bind the editor gives to another action leaves its key `on` (its first, unsaid). Before `take`, which has to see
     /// whether the same action then has a key left.
     private mutating func vacate(_ old: String?, _ oldKey: Key?, for action: String) {
-        if let old, old != action { free(oldKey ?? triggers[old], of: old) }
+        if let old, old != action { free(oldKey ?? trigger(for: old), of: old) }
     }
 
     /// Replace: `key` off the action that held it. An app or page bound by hand that is left with no key keeps its place in
@@ -584,7 +581,7 @@ public struct BindStore: Equatable, Sendable {
     /// The keys `action` is left with once `key` goes to another action, and with it the key `on` (its first, unsaid) when it is
     /// `old`, the bind the editor gives to that action.
     public func triggers(for action: String, without key: Key, from old: String? = nil, on oldKey: Key? = nil) -> [Key] {
-        triggers(for: action).filter { $0 != key && !(action == old && $0 == oldKey ?? triggers[action]) }
+        triggers(for: action).filter { $0 != key && !(action == old && $0 == oldKey ?? trigger(for: action)) }
     }
 
     /// The key the active preset's layout gives `action`, whatever was set by hand: what Reset puts back.
@@ -607,7 +604,7 @@ public struct BindStore: Equatable, Sendable {
     /// The action holding `key`, unless it is `action` itself or `old`, the bind being edited, which gives up its key `on`
     /// (its first, unsaid): the clash the Binds screen warns about.
     public func clash(_ key: Key, for action: String, from old: String? = nil, on oldKey: Key? = nil) -> String? {
-        binds[key].flatMap { $0 == action || ($0 == old && key == oldKey ?? triggers[$0]) ? nil : $0 }
+        binds[key].flatMap { $0 == action || ($0 == old && key == oldKey ?? trigger(for: $0)) ? nil : $0 }
     }
 
     /// Moves `action` to `key` off its first key, and its others stay; nil takes every key it has away. `old`, the bind the
@@ -630,7 +627,7 @@ public struct BindStore: Equatable, Sendable {
     }
 
     private mutating func move(_ action: String, to key: Key?, moving: Key?) {
-        let moving = moving ?? triggers[action]
+        let moving = moving ?? trigger(for: action)
         if let key, let moving, moving != first(of: action) {
             // A key beside the first one: the new one takes its place there.
             if moving != key { dropRow(moving, of: action); put(action, key) }
@@ -737,9 +734,11 @@ public struct BindStore: Equatable, Sendable {
             if let other = binds[key] { refused.append(Refusal(action: action, trigger: key, takenBy: other)) } else { binds[key] = action }
         }
         triggers = [:]
-        // Its set or default key while that one runs, else the first by name.
-        for (key, action) in binds where triggers[action].map({ key.label < $0.label }) ?? true { triggers[action] = key }
-        for action in Array(triggers.keys) { if let first = first(of: action), binds[first] == action { triggers[action] = first } }
+        for (key, action) in binds { triggers[action, default: []].append(key) }
+        for (action, keys) in triggers where keys.count > 1 {
+            let first = first(of: action)
+            triggers[action] = keys.sorted { ($0 == first ? 0 : 1, $0.label) < ($1 == first ? 0 : 1, $1.label) }
+        }
         // Off is said on the first key's row in the file, or on the rows beside a preset's own key.
         disabled = disabled.filter(isChanged)
         for (key, row) in more { if let action = row.action, disabled.contains(action), !isCustom(action) { apps[row.app]?[key]?.disabled = true } }
@@ -811,7 +810,7 @@ public struct BindStore: Equatable, Sendable {
         for row in try Self.keys(of: file.preset ?? Preset.myBinds.id, in: file).values.sorted(by: { $0.trigger.label < $1.trigger.label }) {
             guard let action = row.action else { continue }
             if binds[row.trigger] == action {
-                if row.trigger == triggers[action], (plan.added + plan.changed).contains(where: { $0.action == action }) { plan.kept.append(Import.Row(action: action, trigger: row.trigger)) }
+                if row.trigger == trigger(for: action), (plan.added + plan.changed).contains(where: { $0.action == action }) { plan.kept.append(Import.Row(action: action, trigger: row.trigger)) }
                 continue
             }
             if let other = taken[row.trigger] ?? setByHand(row.trigger, not: action) {
