@@ -83,7 +83,7 @@ public enum ExtensionCatalogue {
         /// Who made it, a GitHub handle from its PROVENANCE.md's `Pack by: @handle` line (build-index.py); nil for Pilot's
         /// own (T22: the gallery's From others).
         public var author: String? = nil
-        /// Every file in one, a release asset GitHub counts (speed spec T36): a Get fetches it, else the files one by one.
+        /// Every file in one, a release asset GitHub counts (speed spec T36): a Get asks for it beside the files.
         public var archive: Archive? = nil
 
         /// A pack's archive on the `theme-packs` release, as publish-packs.py uploaded it: `<id>-<digest 12>.tar`.
@@ -552,7 +552,7 @@ extension ExtensionCatalogue {
                 let encoded = path.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }
                     .joined(separator: "/")
                 // A theme pack's archive is a release asset, which GitHub counts as a download (T36). No gh after it: a Get
-                // whose archive does not come fetches the pack's files instead, through gh when the repo is private.
+                // asks for the pack's files beside it, through gh when the repo is private.
                 /// `url`'s bytes and status, at most `limit` bytes taken from a 200.
                 func read(_ url: String) async throws -> (Data?, Int) {
                     guard let url = URL(string: url) else { throw Problem.unreachable("bad path \(path)") }
@@ -641,11 +641,12 @@ extension ExtensionCatalogue {
         /// Fetches each of `files` from `folder` in the catalogue into `into`, `together` at once, each held to its listed
         /// size and sha256 (at most `limit` bytes asked) as it lands, written with `mode`'s permissions; `progress` hears
         /// each one (done, of all). Throws mismatch at the first file that differs, the rest stopped: the installers' one
-        /// integrity gate. `seeded`: a copy on this Mac of a file, by its path (the card picture the window fetched, or a
+        /// integrity gate. `whole`, all of them in one answer, is asked beside them and checks its own; then it throws only
+        /// once both ways have failed. `seeded`: a copy on this Mac of a file, by its path (the card picture the window fetched, or a
         /// file a rest on Get fetched), which lands in its place only when it is the listed size and sha256; else it is
         /// removed and that file fetched (speed spec T10, T13).
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
-                      seeded: [String: URL] = [:], whole: (() async throws -> [String: Data])? = nil, progress: (Int, Int) -> Void) async throws {
+                      seeded: [String: URL] = [:], whole: (@Sendable () async throws -> [String: Data])? = nil, progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
             // Each file's start and end from the first's start, for one line once all are in (speed spec T1).
             let began = ContinuousClock.now
@@ -669,46 +670,66 @@ extension ExtensionCatalogue {
                 times.append("\(i + 1) seeded \(data.count / 1024) KB")
                 progress(times.count, files.count)
             }
-            // The files still wanted in one request, when the catalogue offers them as one (a theme pack's archive, T36),
-            // each held to the same listing; when it fails, each is fetched as before.
-            if let whole, !fetched.isEmpty {
-                var got: [String: Data]?
-                do { got = try await whole() } catch is CancellationError { throw CancellationError() } catch {
-                    catalogueLog.notice("catalogue: \(folder, privacy: .public)'s archive not taken, its files fetched instead: \(Problem.reason(error), privacy: .public)")
-                }
-                if let got {
-                    for i in fetched {
-                        guard let data = got[files[i].path] else { throw Problem.mismatch(path: files[i].path) }
-                        try land(files[i], data)
-                        times.append("\(i + 1) from the archive \(data.count / 1024) KB")
-                        progress(times.count, files.count)
-                    }
-                    catalogueLog.notice("catalogue: 1 archive fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
-                    return
-                }
-            }
-            try await withThrowingTaskGroup(of: (Int, Data, ContinuousClock.Instant).self) { group in
+            // The files still wanted also come in one request, when the catalogue offers them as one (a theme pack's archive,
+            // T36), side by side with their own: the archive's server took 0.4 to 3.0 s for packs whose files were mostly here
+            // within 0.7 s, but not always (W50). The first way to have them all ends the other, each file held to the same
+            // listing whichever brought it. A way that fails leaves it to the other; the install fails when both have.
+            enum Part: Sendable { case file(Int, Result<Data, any Error>, ContinuousClock.Instant), archive(Result<[String: Data], any Error>) }
+            var missing = Set(fetched), archiveComes = false, failed: (any Error)?
+            try await withThrowingTaskGroup(of: Part.self) { group in
                 var next = fetched.makeIterator()
                 func ask() {
-                    guard let i = next.next() else { return }
+                    guard failed == nil, let i = next.next() else { return }
                     let path = "\(folder)/\(files[i].path)", most = min(files[i].size, limit)
                     group.addTask {
                         try Task.checkCancellation()
                         let start = ContinuousClock.now
-                        return (i, try await fetch(path, most), start)
+                        do { return .file(i, .success(try await fetch(path, most)), start) } catch is CancellationError { throw CancellationError() }
+                        catch { return .file(i, .failure(error), start) }
+                    }
+                }
+                if let whole, !fetched.isEmpty {
+                    archiveComes = true
+                    group.addTask {
+                        do { return .archive(.success(try await whole())) } catch is CancellationError { throw CancellationError() }
+                        catch { return .archive(.failure(error)) }
                     }
                 }
                 for _ in 0..<Self.together { ask() }
-                // Thrown here, the group stops the files still coming before it ends.
-                while let (i, data, start) = try await group.next() {
-                    let file = files[i]
-                    SpeedCounts.add("files fetched")
-                    guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
-                    try land(file, data)
-                    times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
-                    progress(times.count, files.count)
-                    ask()
+                // Thrown here, the group stops what still comes before it ends.
+                while !missing.isEmpty, let part = try await group.next() {
+                    switch part {
+                    case .archive(.success(let got)):
+                        for i in missing.sorted() {
+                            guard let data = got[files[i].path] else { throw Problem.mismatch(path: files[i].path) }
+                            try land(files[i], data)
+                            times.append("\(i + 1) from the archive \(ms(.now)) ms \(data.count / 1024) KB")
+                            progress(times.count, files.count)
+                        }
+                        missing = []
+                    case .archive(.failure(let error)):
+                        try Task.checkCancellation()
+                        archiveComes = false
+                        catalogueLog.notice("catalogue: \(folder, privacy: .public)'s archive not taken: \(Problem.reason(error), privacy: .public)")
+                        if let failed { throw failed }
+                    case .file(let i, let result, let start):
+                        do {
+                            let data = try result.get(), file = files[i]
+                            SpeedCounts.add("files fetched")
+                            guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
+                            try land(file, data)
+                            missing.remove(i)
+                            times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
+                            progress(times.count, files.count)
+                            ask()
+                        } catch {
+                            try Task.checkCancellation()
+                            guard archiveComes else { throw error }
+                            failed = failed ?? error
+                        }
+                    }
                 }
+                group.cancelAll()
             }
             catalogueLog.notice("catalogue: \(fetched.count) files fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
         }
@@ -735,11 +756,11 @@ extension ExtensionCatalogue {
 
         /// `files`, some of `theme`'s, fetched into `folder`, each held to its size and sha256 as an install's are, a copy in
         /// `seeded` standing in for one when it hashes as listed (T10, T13): a Get's, or a rest's on its button. Those still
-        /// wanted come in one request, the pack's archive, when the index names one (GitHub counts it, T36), its size and
-        /// sha256 checked before it is read and each file in it after (PackArchive); else, or when it fails, one by one.
+        /// wanted come one by one and, when the index names one, as the pack's archive (GitHub counts it, T36), its size and
+        /// sha256 checked before it is read and each file in it after (PackArchive): whichever has them all first (W50).
         public func files(_ files: [File], of theme: Theme, into folder: URL, seeded: [String: URL] = [:],
                           progress: (Int, Int) -> Void = { _, _ in }) async throws {
-            let whole: (() async throws -> [String: Data])? = theme.archive.map { archive in {
+            let whole: (@Sendable () async throws -> [String: Data])? = theme.archive.map { archive in {
                 let data = try await fetch(Self.release(archive.name), archive.size)
                 SpeedCounts.add("files fetched")
                 guard data.count == archive.size, sha256(data) == archive.sha256 else { throw Problem.mismatch(path: archive.name) }

@@ -3,7 +3,8 @@
 of banozz0/pilot (one asset per version, publish-packs.py), summed per theme, for every theme in index.json (0 for one
 never downloaded). Read only: `gh api` GETs, nothing written. Not counted anywhere: Gets by Pilots older than the
 archives, and the pictures an Apply of one of Pilot's own palette-only packs fetches (ShippedWallpapers), both raw
-files. A rest on a tile's Get for 300 ms counts, as it fetches the archive ahead of the click (T13).
+files. The count can come out low: a Get asks for the files too, and ends the archive when they are there first (Q942).
+A rest on a tile's Get for 300 ms counts, as it asks for the archive ahead of the click (T13).
 
   python3 scripts/pack-counts.py          one line a theme, most downloaded first
   python3 scripts/pack-counts.py --json   {id: count}

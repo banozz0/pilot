@@ -11,9 +11,9 @@ of its file list, which changes whenever any file does: that is what an update c
 From others lists it); a pack without one is Pilot's own.
 
 A theme entry carries `archive` ({name, size, sha256}) once publish-packs.py has put the pack's archive on the
-`theme-packs` release of banozz0/pilot (speed spec T36, Q720): Pilot fetches that one file, which GitHub counts, and
-reads the pack out of it; an older Pilot skips the key and reads the files one by one, as every Pilot does when the
-archive fails its checks. Only the name uploaded comes from index.json itself; the archive is built from the pack every
+`theme-packs` release of banozz0/pilot (speed spec T36, Q720): Pilot asks for that one file, which GitHub counts, and
+for the pack's files at once, and keeps whichever way has them all first (Q942); an older Pilot takes the archive
+first, or skips the key and reads the files one by one. Both fall back on the files when the archive fails its checks. Only the name uploaded comes from index.json itself; the archive is built from the pack every
 run, and named while its name still carries the pack's digest, so an index never names an asset not uploaded, and one
 whose bytes moved is stale to check.py.
 
