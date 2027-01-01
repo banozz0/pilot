@@ -326,13 +326,7 @@ private struct TakesPicture: ViewModifier {
     @State private var over = false
 
     func body(content: Content) -> some View {
-        content
-            .dropDestination(for: URL.self) { urls, _ in
-                guard let image = urls.first(where: { $0.isFileURL && WallpaperCycle.isImage($0) }) else { return false }
-                take(image)
-                return true
-            } isTargeted: { over = $0 }
-            .focusBorder(on: over, radius: radius)
+        content.takesFiles(over: $over, where: WallpaperCycle.isImage) { take($0[0]) }.focusBorder(on: over, radius: radius)
     }
 }
 

@@ -59,7 +59,9 @@ final class SelectionTools {
     }
     /// Summarise: the extension run on the selection, its page opening on it.
     var summarise: (String) -> Void = { text in
-        Task { await ExtensionsModule.perform(summariser.actionID(input: text), in: Extension.folder) }
+        let id = summariser.actionID(input: text)
+        if YourSetup.isOff(id) { return HUD.tip(YourSetup.offTip) }
+        Task { await ExtensionsModule.perform(id, in: Extension.folder) }
     }
     /// Puts the pill up with its top-left at a point in AppKit's screen coordinates, or takes it down.
     var present: (SelectionTools, CGPoint) -> Void = { $0.showPanel(at: $1) }

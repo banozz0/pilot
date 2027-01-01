@@ -148,7 +148,7 @@ extension ControlVerbs {
                     case "show": try dock.settings.show(words.joined(separator: " "))
                     // --empty before the name takes its first word as a value: that word is the name's.
                     case "new": try dock.settings.makeSet(([name] + [args.value("empty")].compactMap { $0 }).joined(separator: " "),
-                                                          from: args.has("empty") ? nil : list().filter(\.pinned))
+                                                          from: args.has("empty") ? nil : list().filter(\.pinned), of: .init(id: id))
                     case "rename": try dock.settings.renameSet(name, to: to)
                     case "delete": try dock.settings.deleteSet(name)
                     case "workspaces": try dock.settings.tie(dock.settings.dock(named: name)?.id, to: workspaces)

@@ -54,8 +54,25 @@ def factory_packs(dest):
         manifest.write_text(json.dumps(dict(pack, wallpapers=['wallpapers']), indent=2) + '\n')
 
 
+# What says an app is installed, by the settings folder it makes in its home: a bundle in Applications or a command.
+SUPPORT = 'Library/Application Support'
+INSTALLED = {'.config/zed': 'Zed.app', SUPPORT + '/obsidian': 'Obsidian.app', SUPPORT + '/Code': 'Visual Studio Code.app', SUPPORT + '/Cursor': 'Cursor.app',
+             SUPPORT + '/Windsurf': 'Windsurf.app', SUPPORT + '/VSCodium': 'VSCodium.app', '.config/kitty': 'kitty.app', '.config/alacritty': 'Alacritty.app',
+             '.config/wezterm': 'WezTerm.app', SUPPORT + '/iTerm2': 'iTerm.app', '.warp': 'Warp.app', SUPPORT + '/vesktop': 'vesktop.app', '.config/btop': 'btop',
+             SUPPORT + '/lazygit': 'lazygit', '.config/nvim': 'nvim', '.config/fish': 'fish', '.claude': 'claude'}
+
+
 class Fixture:
+    def install(self, home):
+        """Ghostty, and every app whose settings folder is in `home` now, but for `self.gone`: an app removed since."""
+        for name in ['Ghostty.app'] + [name for folder, name in INSTALLED.items() if (home / folder).is_dir()]:
+            path = home / 'Applications' / name if name.endswith('.app') else self.root / 'bin' / name
+            if name in self.gone: continue
+            if name.endswith('.app'): path.mkdir(parents=True, exist_ok=True)
+            else: path.parent.mkdir(exist_ok=True); path.write_text('#!/bin/sh\n'); path.chmod(0o755)
+
     def __init__(self, label, ghostty=True):
+        self.gone = set()
         self.root = EVIDENCE / 'fixtures' / (label + '-' + uuid.uuid4().hex[:6])
         self.root.mkdir(parents=True)
         self.root = self.root.resolve()
@@ -106,6 +123,7 @@ class Fixture:
     def start(self, extra_env=None, expect_ready=True):
         assert self.process is None
         self.counter += 1
+        if self.settings.get('detectHome'): self.install(Path(self.settings['detectHome']))
         self.log = (self.root / f'host-{self.counter}.log').open('w')
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PILOT_', 'CFFIXED_'))}
         env['PILOT_THEME_FIXTURE'] = str(self.manifest)

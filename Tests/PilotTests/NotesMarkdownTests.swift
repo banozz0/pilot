@@ -349,4 +349,9 @@ struct NotesMarkdownTests {
         editor.setLink("https://e.f")
         #expect(editor.string == "see [docs](https://e.f) now")
     }
+
+    @Test("A list that starts at a number too long to count on from starts at 1")
+    func longListNumber() {
+        #expect(MarkdownBlocks.renumber("\(Int.max). a\n5. b\n" as NSString).text == "1. a\n2. b\n")
+    }
 }

@@ -103,6 +103,13 @@ struct SaveSetupSheet: View {
         KitBlock(title: title, symbol: symbol) { ForEach(rows, id: \.title) { row in SetupRow(first: row.title == rows[0].title, title: row.title, detail: row.detail) } }
     }
 
+    /// A file's own count of what stayed on the Mac it is from: it holds no names.
+    static func reasons(_ left: [JSONValue]) -> String {
+        var counts: [String: Int] = [:]
+        for one in left { counts[one.fields["why"]?.string ?? "", default: 0] += SetupWords.count(one.fields["count"]) }
+        return stays.compactMap { why, title in counts[why].map { "\(title): \($0)" } }.joined(separator: ", ")
+    }
+
     private var left: [(title: String, detail: String)] { Self.staying(look?.fields["leftOut"]?.items ?? []) { id in ExtensionCatalogueModel.shared.index?.entries.first { $0.id == id }?.title } }
 
     /// What stays, by reason, each with the first of its names: a name as the user knows it, never a path or a setting's key.

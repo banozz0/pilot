@@ -90,8 +90,41 @@ struct SetupFixtureTests {
         try Self.make(vault + "/.obsidian")
         let listed = try JSONSerialization.data(withJSONObject: ["vaults": ["a1b2c3": ["path": vault, "ts": 1]]])
         try Self.make(home + "/Library/Application Support/\(spelled)/obsidian.json", listed)
+        try Self.make(home + "/Applications/Obsidian.app/Contents")
         let found = ThemeCoordinator.detectApps(home: home, within: home)
         #expect(found.vaults.map(\.root) == [vault])
+    }
+
+    /// Sven, 2027-01-01: the list of apps a theme recolours showed VS Code and Cursor, of which only the settings were left.
+    @Test("An app whose settings folder stayed after it went is no app a theme recolours; one with its app or command is")
+    func leftoverThemeApps() throws {
+        let home = try Self.sandbox()
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        for folder in ["Library/Application Support/Code/User", "Library/Application Support/Cursor/User", ".config/btop", ".config/fish", ".config/zed"] { try Self.make(home + "/" + folder) }
+        try Self.make(home + "/Applications/Cursor.app/Contents")
+        try Self.make(home + "/bin/fish", Data())
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/bin/fish")
+        let found = ThemeCoordinator.detectApps(home: home, within: home)
+        #expect(found.apps.map(\.kind) == [.cursor, .fish] && found.zed == nil && !found.ghostty)
+    }
+
+    @Test("Apps installed through nvm, fnm, bob or a person's own nix profile are found, and Zed Preview counts as Zed")
+    func installsInOtherPlaces() throws {
+        let home = try Self.sandbox()
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        for command in [".nvm/versions/node/v22.11.0/bin/claude", ".local/share/fnm/aliases/default/bin/fish", "Library/Application Support/bob/nvim-bin/nvim"] {
+            try Self.make(home + "/" + command, Data())
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/" + command)
+        }
+        // nvm's own default after its first install is a name, and a newer Node came later without Claude Code.
+        try Self.make(home + "/.nvm/alias/default", Data("lts/*\n".utf8))
+        try Self.make(home + "/.nvm/versions/node/v24.1.0/bin/node", Data())
+        let commands = ThemeInstalls.commandFolders(home: home, path: nil)
+        // The made-up home's folders alone: this Mac's own hold a real fish, nvim or zed.
+        let installs = ThemeInstalls(applications: [], commands: commands.filter { $0.hasPrefix(home) }) { $0 == "dev.zed.Zed-Preview" }
+        for kind in [ThemeAppKind.claude, .fish, .neovim] { #expect(installs.has(kind.sign, elsewhere: false), "\(kind.name)") }
+        #expect(installs.has(ThemeInstalls.zed, elsewhere: true))
+        #expect(commands.contains("/etc/profiles/per-user/\(NSUserName())/bin"))
     }
 
     /// Bug 11 (2026-11-09): Ghostty's config is a link into a dotfiles repo; Apply refused it, "target escapes bound root".

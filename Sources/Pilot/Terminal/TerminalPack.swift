@@ -59,6 +59,11 @@ enum TerminalPack {
     /// Whether `pin`'s pack is on disk as a plain file (its checks run at load).
     static func isInstalled(_ pin: Pin = pin, in folder: URL = folder) -> Bool { isPlainFile(dylib(pin, in: folder)) }
 
+    /// Whether any pack is there: this Pilot's, or the one before it that an update has yet to replace.
+    static func isInUse(in folder: URL = folder) -> Bool {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []).contains { !$0.hasPrefix(".") }
+    }
+
     /// The release asset built for this Pilot's version, never `latest`: an older Pilot fetches the pack built for its own
     /// ghostty.h. A build of Sven's own (build-app.sh's PILOT_DEV or debug) names its own zip instead, PilotTerminalURL; the
     /// pin checks those bytes the same way.

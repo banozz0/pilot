@@ -82,6 +82,9 @@ struct AnyPageRenders {
             try shot("displays", DisplaysPopup(displays: displays, settings: engine.settings))
             try shot("float", AlwaysFloatPopup(block: block, apps: apps))
             try shot("floatTitles", AlwaysFloatPopup(block: block, apps: apps, titles: .constant(true)))
+            try shot("themeApps", ThemeAppsPopup(apps: .init(zedFound: true, zedOn: true, obsidianOn: true, ghosttyFound: true, ghosttyOn: true, ghostexFound: true, ghostexOn: true,
+                othersOn: true, vaults: [.init(root: "/Notes/Work", on: true)],
+                apps: [ThemeAppKind.btop, .lazygit, .neovim, .fish, .vesktop, .claude].map { .init(kind: $0.rawValue, name: $0.name, on: $0 != .vesktop) })) { _, _ in })
             try shot("neverSearch", NeverSearchPopup(settings: .shared))
             try shot("aliases", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.aliases)))
             try shot("quicklinks", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.quicklinks)))

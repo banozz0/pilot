@@ -169,7 +169,7 @@ extension ControlVerbs {
                 var entry: [String: JSONValue] = ["id": .string(id), "label": .string(row.info.label),
                                                   "module": .string(row.info.module), "kind": .string(row.kind)]
                 entry["key"] = store.trigger(for: id).map { .string($0.label) }
-                if store.isDisabled(id) { entry["off"] = .bool(true) }
+                if store.isDisabled(id) || YourSetup.isOff(id) { entry["off"] = .bool(true) }
                 entry["asks"] = ControlGate.Ask.run(id, quicklinks: links, extensions: extensions).map { .string($0.text) }
                 entry["opens"] = ControlActions.opens(id, extensions: extensions).map { .string($0.rawValue) }
                 entry["on"] = on[id].map(JSONValue.bool)
@@ -197,7 +197,7 @@ extension ControlVerbs {
                 var tips: [String] = []
                 if withheld == nil { tips = await app.readback.watch { RunCaller.with("pilot run") { action.run() } } }
                 else { RunCaller.with("pilot run") { action.run() } }
-                let off = engine.binds.store.isDisabled(id) ? "\(id) is switched off, so nothing ran; turn it on in Binds › More › Export and import (pilot open exportImport)" : nil
+                let off = YourSetup.isOff(id) ? "\(id) came in a setup from another Mac and is off, so nothing ran" : engine.binds.store.isDisabled(id) ? "\(id) is switched off, so nothing ran; turn it on in Binds › More › Export and import (pilot open exportImport)" : nil
                 var answer: [String: JSONValue] = ["dispatched": .string(id), "hud": tips.isEmpty ? .null : .string(tips.joined(separator: "\n")),
                                                    "error": off.map(JSONValue.string) ?? .null]
                 answer["opens"] = ControlActions.opens(id, extensions: app.extensions()).map { .string($0.rawValue) }

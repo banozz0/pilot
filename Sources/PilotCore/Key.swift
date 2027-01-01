@@ -122,6 +122,7 @@ public enum KeyNames {
     /// Also reads back `name(for:)`'s "key<code>" for a key with no name.
     public static func code(for name: String) -> Int64? {
         codes[name.lowercased()] ?? aliases[name.lowercased()] ?? MouseKeys.code(for: name)
-            ?? (name.hasPrefix("key") ? Int64(name.dropFirst(3)) : nil)
+            // A key's code is 16 bits: a file with another number in it must not reach what counts on that.
+            ?? (name.hasPrefix("key") ? UInt16(name.dropFirst(3)).map(Int64.init) : nil)
     }
 }

@@ -271,11 +271,66 @@ struct LookThemeTests {
         return (made, system, ThemePackStore(root: system.appending(path: "packs").path, writableRoot: system.appending(path: "packs").path, factoryRoot: factory))
     }
     /// A theme coordinator over `themeSystem`'s folder: recording nothing, asking no one, Allow always refused.
+    /// `home`: a made-up home whose installed apps follow too.
     static func coordinator(_ system: URL, _ store: ThemePackStore, wallpaper: ThemeCoordinator.WallpaperEffects? = nil,
-                            ghostex: ThemeCoordinator.GhostexEffects? = nil) -> ThemeCoordinator {
+                            ghostex: ThemeCoordinator.GhostexEffects? = nil, home: String? = nil) -> ThemeCoordinator {
         ThemeCoordinator(store: store, binding: ThemeBinding(root: system.deletingLastPathComponent().path, config: "config", generated: "pilot-theme.conf"),
                          stateRoot: system.appending(path: "state").path, effects: .init(kind: "test", refresh: { "" }, appearance: { _ in }),
-                         gate: ControlGate { _, _ in false }, style: { "instrument" }, zedOptOut: true, obsidianOptOut: true, wallpaper: wallpaper, ghostexColours: ghostex)
+                         gate: ControlGate { _, _ in false }, style: { "instrument" }, zedOptOut: true, obsidianOptOut: true, wallpaper: wallpaper,
+                         detect: home.map { home in { ThemeCoordinator.detectApps(home: home, within: home) } }, ghostexColours: ghostex, appsHome: home)
+    }
+
+    /// A theme applied to VS Code in a made-up home, then VS Code removed: its settings file, and the coordinator.
+    private static func themedThenGone(_ label: String) async throws -> (made: URL, settings: URL, owner: ThemeCoordinator) {
+        let (made, system, store) = try themeSystem(label)
+        let home = made.resolvingSymlinksInPath().appending(path: "home"), app = home.appending(path: "Applications/Visual Studio Code.app")
+        let settings = home.appending(path: "Library/Application Support/Code/User/settings.json")
+        for folder in [app, settings.deletingLastPathComponent()] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("{\n  \"editor.fontSize\": 14\n}\n".utf8).write(to: settings)
+        let owner = coordinator(system, store, home: home.path)
+        _ = try await owner.press("nord")
+        try #require(String(contentsOf: settings, encoding: .utf8).contains(ThemeApps.colourKey))
+        try FileManager.default.removeItem(at: app)
+        return (made, settings, owner)
+    }
+
+    @Test("An app that is gone: a theme leaves its settings as they are; Restore takes out Pilot's colours alone, and a later edit stays")
+    func goneAppRestores() async throws {
+        let (made, settings, owner) = try await Self.themedThenGone("gone-app")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let edited = try String(contentsOf: settings, encoding: .utf8).replacingOccurrences(of: "14", with: "15, \"files.autoSave\": \"off\"")
+        try edited.write(to: settings, atomically: true, encoding: .utf8)
+        _ = try await owner.press("gruvbox")
+        #expect(try String(contentsOf: settings, encoding: .utf8) == edited)
+        _ = try await owner.press(nil)
+        let left = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: settings)) as? [String: Any])
+        #expect(left.keys.sorted() == ["editor.fontSize", "files.autoSave"] && left["editor.fontSize"] as? Int == 15)
+    }
+
+    @Test("An app that is gone with its settings folder: neither a theme nor Restore makes the folder again")
+    func goneFolderStaysGone() async throws {
+        let (made, settings, owner) = try await Self.themedThenGone("gone-folder")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let folder = settings.deletingLastPathComponent().deletingLastPathComponent()
+        try FileManager.default.removeItem(at: folder)
+        _ = try await owner.press("gruvbox")
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        _ = try await owner.press(nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test("Pilot's own terminal without the Ghostty app: a theme colours it through Ghostty's settings, and its switch is listed")
+    func ownTerminalFollows() async throws {
+        let (made, system, store) = try Self.themeSystem("own-terminal")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let home = made.resolvingSymlinksInPath().appending(path: "home")
+        for folder in [".config/ghostty", "Library/Application Support/Pilot/Terminal/made-up-pack"] {
+            try FileManager.default.createDirectory(at: home.appending(path: folder), withIntermediateDirectories: true)
+        }
+        let owner = Self.coordinator(system, store, home: home.path)
+        #expect(try owner.appFollowing().ghosttyFound)
+        _ = try await owner.press("nord")
+        #expect(FileManager.default.fileExists(atPath: made.appending(path: "pilot-theme.conf").path))
     }
 
     /// Speed spec T2: every read of the ownership ledger read every screen once a wallpaper claim (32 desktop reads a

@@ -163,7 +163,7 @@ struct DockView: View {
 }
 
 /// The icons of the docks a workspace switch can bring (DockSettings.pinsByWorkspace), read and tinted into the dock's own
-/// caches one at a time, so the switch itself draws none (2.7 ms each, DockTinter). Again when they, the theme or the size
+/// caches one at a time, so the switch itself draws none (DockTinter). Again when they, the theme or the size
 /// change; nothing while no workspace has a dock.
 struct DockIconsAhead: Equatable {
     let pins: [DockPin]
@@ -187,6 +187,7 @@ struct DockIconsAhead: Equatable {
 /// the drag's distance, so a move redraws the dragged icon, not the pill. The offset comes before the report, which
 /// then keeps the icon's place.
 struct DockIconDragged: ViewModifier {
+    @Environment(\.dockHollow) private var hollow
     let drag: DockDrag?
     let index: Int
     let slot: CGFloat
@@ -194,6 +195,7 @@ struct DockIconDragged: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .opacity(hollow == id ? 0.3 : 1)
             .offset(x: drag?.offset(app: index, slot: slot) ?? 0)
             .zIndex(drag?.lifts(app: index) == true ? 1 : 0)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DockPill.space)) } action: { drag?.icons[id] = $0 }
@@ -202,11 +204,13 @@ struct DockIconDragged: ViewModifier {
 
 /// One widget, as DockIconDragged for an icon.
 struct DockDragged: ViewModifier {
+    @Environment(\.dockHollow) private var hollow
     let slot: DockSlot
     let drag: DockDrag
 
     func body(content: Content) -> some View {
         content
+            .opacity(hollow == slot.name ? 0.3 : 1)
             .offset(x: drag.offset(widget: slot))
             .zIndex(drag.piece == .widget(slot) ? 1 : 0)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DockPill.space)) } action: { drag.frames[slot] = $0 }

@@ -24,7 +24,7 @@ final class SettingsMirror {
     /// chat stream on their own, so the page that shows them watches them while it shows (`follow`).
     func start(_ link: SettingsLink, page: AppPage) async {
         self.link = link
-        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview && $0 != .chat }
+        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview && $0 != .chat && $0 != .dock }
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
@@ -84,8 +84,10 @@ final class SettingsMirror {
     func apply(_ event: JSONValue) {
         guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
         // The chat's words never go in the log, and it streams too often for a line each.
-        if kind != .preview, kind != .wallpaper, kind != .chat { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
+        if kind != .preview, kind != .wallpaper, kind != .chat, kind != .dock, fields["data"] == nil { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
         switch kind {
+        case .dock:
+            DockShownFaces.shared.adopt(fields)
         case .chat:
             AIChatPanel.shared.model.adopt(fields)
         case .open:
@@ -102,7 +104,8 @@ final class SettingsMirror {
         case .binds:
             if case .number(let version)? = fields["version"] { bindsVersion = Int(version) }
         case .store:
-            if let file = fields["name"]?.string { StoreSync.reload(file) }
+            guard let store = fields["name"]?.string else { return }
+            if let data = fields["data"]?.string.flatMap({ Data(base64Encoded: $0) }) { StoreSync.adopt(store, data) } else { StoreSync.reload(store) }
         case .reading:
             // The strip's stat items read the sampler: here it holds the main app's values and samples nothing.
             if let values = WatchFeeds.values(fields) { SystemSampler.shared.adopt(values) }

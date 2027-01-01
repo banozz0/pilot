@@ -45,10 +45,14 @@ public struct SetupContents: Codable, Sendable {
     }
 
     public struct Kept: Codable, Equatable, Sendable {
-        /// The places this copy speaks for, and the folders they were in.
-        public var covers: [String], roots: [String: String]
+        /// The places this copy speaks for.
+        public var covers: [String]
         /// What it was made before: "Mac mini's setup".
         public var before: String
+        /// What was there and is not in this copy, by place: a way back leaves it alone.
+        var unread: [String] = []
+        /// The last opening before it (SetupCame.number).
+        public var came = 0
     }
 
     /// How much was there and did not go. A file that was sent cannot be called back, so it holds no name and no path: those
@@ -90,10 +94,39 @@ public struct SetupContents: Codable, Sendable {
     /// What was typed here and never goes: "GitHub: token".
     public var passwords: [String] = []
     public var left: [Left] = []
+    /// What of a newer Pilot's file was not read, kept with what was while the change waits.
+    var newer: [String]?
     /// Set in a copy kept on this Mac before a change.
     public var kept: Kept?
 
     public init(pilot: String, mac: String, saved: Date, list: Int) { self.pilot = pilot; self.mac = mac; self.saved = saved; self.list = list }
+
+    /// Pilot shows these and counts with them, and anybody may have written them: each text is one short line, each number small.
+    fileprivate mutating func clean() {
+        func line(_ text: inout String?) { text = text.map { SetupPlace.line($0) } }
+        func list(_ all: inout [Listed]) { all = all.prefix(1_000).map(one) }
+        func one(_ listed: Listed) -> Listed {
+            var listed = listed
+            listed.id = SetupPlace.line(listed.id)
+            line(&listed.title); line(&listed.version); line(&listed.digest)
+            return listed
+        }
+        (pilot, mac, self.list) = (SetupPlace.line(pilot), SetupPlace.line(mac), min(max(self.list, 0), 1_000_000))
+        line(&macOS); line(&macID)
+        newer = newer.map { $0.prefix(1_000).map { SetupPlace.line($0) } }
+        // Not before Pilot was, nor in a year no calendar has.
+        saved = min(max(saved, Date(timeIntervalSinceReferenceDate: 0)), Date(timeIntervalSinceReferenceDate: 6e9))
+        list(&themes); list(&extensions); list(&widgets); list(&apps)
+        theme = theme.map(one)
+        passwords = passwords.prefix(1_000).map { SetupPlace.line($0) }
+        left = left.prefix(1_000).map { .init(why: SetupPlace.line($0.why), item: $0.item.map { SetupPlace.line($0) }, count: min(max($0.count, 0), 1_000_000)) }
+        webApps = webApps.prefix(1_000).filter { $0.url.utf8.count <= 2_000 && SetupPlace.line($0.url, 2_000) == $0.url }.map { app in
+            var app = app
+            app.name = SetupPlace.line(app.name)
+            line(&app.account)
+            return app
+        }
+    }
 }
 
 /// A setup read from a file or about to be written: its contents, and each place's value.
@@ -108,6 +141,17 @@ public struct Setup: Sendable {
     public var left: [SetupLeftOut] = []
 
     public init(contents: SetupContents) { self.contents = contents }
+
+    /// What a place holds on a Mac whose home folder is `home`.
+    func value(_ place: SetupPlace, _ value: SetupValue, home: String) -> SetupValue {
+        guard homes.contains(place), let mark = contents.home, let data = try? value.data() else { return value }
+        let home = SetupHome(home: home, mark: mark)
+        if case .setting = place {
+            guard let held = try? value.setting() else { return value }
+            return (try? SetupValue.setting(SetupHome.map(held, home.lengthen))) ?? value
+        }
+        return SetupHome.json(data, home.lengthen).map { value.with($0) } ?? value
+    }
 }
 
 public enum SetupFile {
@@ -134,6 +178,7 @@ public enum SetupFile {
     private static func put(_ setup: Setup, in url: URL) throws {
         var contents = setup.contents
         contents.items = []
+        contents.newer = setup.newer.isEmpty ? nil : setup.newer
         let zip = try ZipWriter(url)
         var written: Set<String> = []
         for (place, value) in setup.values.sorted(by: { $0.key < $1.key }) {
@@ -151,9 +196,7 @@ public enum SetupFile {
             }
             contents.items.append(item)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let json = try encoder.encode(contents)
+        let json = try SetupJSON.line(contents)
         guard json.count <= contentsLimit else { throw SetupError("the setup holds too many things for one file") }
         _ = try zip.add(contentsName, .bytes(json))
         try zip.finish()
@@ -161,7 +204,7 @@ public enum SetupFile {
 
     /// Everything that was to be written is in the file that was read back, and nothing else is.
     static func same(_ written: Setup, _ back: Setup) throws {
-        guard written.values.count == back.values.count, back.newer.isEmpty else { throw SetupError("the saved file does not hold everything") }
+        guard written.values.count == back.values.count, back.newer == written.newer else { throw SetupError("the saved file does not hold everything") }
         for (place, value) in written.values where back.values[place]?.hash != value.hash || back.values[place]?.executable != value.executable {
             throw SetupError("\(name(place)) did not read back from the saved file")
         }
@@ -182,9 +225,11 @@ public enum SetupFile {
         if let home = contents.home, !SetupHome.isMark(home) { throw SetupError("The setup is damaged: its home folder does not read.") }
         let items = contents.items
         contents.items = []
+        contents.clean()
         var setup = Setup(contents: contents), seen: Set<String> = [], checked: Set<String> = []
+        setup.newer = contents.newer ?? []
         for item in items {
-            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged: \(item.place) \(why).") }
+            func damaged(_ why: String) -> SetupError { SetupError("The setup is damaged: \(SetupPlace.line(item.place)) \(why).") }
             guard item.hash.count == 64, item.hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw damaged("has no right name") }
             let data: Data
             if let held = item.value {
@@ -198,13 +243,13 @@ public enum SetupFile {
             guard let place = SetupPlace(item.place) else {
                 // A place that tries to leave its folder is an attack, never a newer Pilot's item.
                 if item.place.contains("..") || item.place.contains("//") || item.place.contains(":/") { throw SetupError("The setup is not safe to open: it names a place outside Pilot.") }
-                setup.newer.append(item.place)
+                setup.newer.append(SetupPlace.line(item.place))
                 continue
             }
-            guard (item.form ?? 1) <= SetupContents.itemForm else { setup.newer.append(item.place); continue }
+            guard (item.form ?? 1) <= SetupContents.itemForm else { setup.newer.append(SetupPlace.line(item.place)); continue }
             guard seen.insert(place.folded).inserted else { throw damaged("is in it twice") }
             if let kind = item.kind {
-                guard let known = SetupKind(rawValue: kind) else { setup.newer.append(item.place); continue }
+                guard let known = SetupKind(rawValue: kind) else { setup.newer.append(SetupPlace.line(item.place)); continue }
                 setup.kinds[place] = known
             }
             let executable = item.executable == true
@@ -213,12 +258,16 @@ public enum SetupFile {
                 guard let held = try? SetupValue.setting(value.setting()) else { throw damaged("does not read") }
                 value.identity = held.identity
             }
-            value.created = item.created
-            value.modified = item.modified
+            let sane = { (date: Date?) in date.flatMap { (0...6e9).contains($0.timeIntervalSince1970) ? $0 : nil } }
+            (value.created, value.modified) = (sane(item.created), sane(item.modified))
             if item.homes == true { setup.homes.insert(place) }
             if item.inside == true { setup.inside.insert(place) }
             setup.values[place] = value
         }
+        setup.newer = Array(setup.newer.prefix(1_000))
+        let paths = setup.values.keys.compactMap(\.path), files = Set(paths.map { SetupPlace.file($0.root, $0.path).folded })
+        let folders = Set(paths.map { SetupPlace.file($0.root, ($0.path as NSString).deletingLastPathComponent) })
+        if let folder = folders.first(where: { files.contains($0.folded) || $0.above.contains(where: files.contains) }) { throw SetupError("The setup is damaged: a folder in it, \(SetupPlace.line(SetupFile.name(folder))), is a file in it too.") }
         return setup
     }
 }

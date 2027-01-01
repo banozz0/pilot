@@ -59,7 +59,7 @@ private let appDefaults: Void = UserDefaults.standard.register(defaults: ["Apple
 
 /// `view` at its own size in a borderless window that is never shown.
 @MainActor
-private func hosted(_ view: some View) -> NSWindow {
+func hosted(_ view: some View) -> NSWindow {
     testApp()
     let host = NSHostingView(rootView: view)
     host.frame.size = host.fittingSize
@@ -71,7 +71,7 @@ private func hosted(_ view: some View) -> NSWindow {
 
 /// The hosted view laid out and drawn.
 @MainActor
-private func drawn(_ w: NSWindow, scale: Int) -> NSBitmapImageRep? {
+func drawn(_ w: NSWindow, scale: Int) -> NSBitmapImageRep? {
     guard let host = w.contentView else { return nil }
     host.layoutSubtreeIfNeeded()
     return snapshot(host, scale: scale)

@@ -175,6 +175,8 @@ final class DrawnPilotView: DrawnPageView {
         return [
             Row(symbol: "square.and.arrow.down", title: "Save to a file", detail: "Everything you set up, in one file",
                 right: [kit.button("Save…", label: "Save your setup to a file") { state.popup = .save }]),
+            Row(symbol: "folder", title: "Open a setup", detail: "From another Mac, or from before a change",
+                right: [kit.button("Open…", label: "Open a setup") { state.popup = .open }]),
             // Q847: onboarding again from its first screen; nothing set up is undone, a run in progress resumes.
             Row(symbol: "arrow.clockwise", title: "Run setup again", detail: "Nothing already set up is undone",
                 info: "Opens Welcome from the start: the Hyper key, \(AccessPage.current.name), then Set up for what is not on this Mac yet. A run still going picks up where it is.",

@@ -49,7 +49,7 @@ public struct ControlPeer: Equatable, Sendable {
         // General's Uninstall panel, after its confirm.
         case "uninstall": args.first == "--trash" || args.first == "--end"
         // General's Your setup, after its popup.
-        case "setup": ["look", "save"].contains(args.first)
+        case "setup": true
         // A display's Test connection, its switch and rotation, and Restore all; System's Keep awake.
         case "system": args == ["display", "restore-all"] || (args.count == 3 && args[0] == "display" && args[2] == "--test-connection")
             || (args.count == 4 && args[0] == "display" && ["--connected", "--rotate"].contains(args[2])) || args.first == "awake"

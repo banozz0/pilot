@@ -213,7 +213,7 @@ class Theme(Host):
                                    (home / '.config/btop', 'btop.conf', 'color_theme = "Default"\n'),
                                    (home / '.config/ghostex', 'settings.json', '{}\n')]:
             folder.mkdir(parents=True, exist_ok=True); (folder / name).write_text(text)
-        f.settings['detectHome'] = str(home)
+        f.settings['detectHome'] = str(home); f.install(home)
         # Every pack the index lists: a get reads its files from here (43 MB; the fixture refuses a link out).
         (f.root / 'catalogue').mkdir(parents=True)
         shutil.copy2(REPO / 'catalogue/index.json', f.root / 'catalogue/index.json')

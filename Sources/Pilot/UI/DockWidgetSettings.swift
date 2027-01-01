@@ -1,0 +1,149 @@
+import PilotCore
+import SwiftUI
+
+/// The picked widget's settings, under the page's dock: the dock's own choices (System stats' readings, the clock's look),
+/// or the preferences of the extension it reads, by the Extensions page's own form, so there is one copy of each.
+struct DockWidgetSettings: View {
+    @Environment(\.style) private var style
+    let slot: DockSlot
+    let dock: DockController
+    let prefs: ExtensionsSettings
+    /// Its height changed: the card it stands on goes along.
+    let grew: () -> Void
+    @State private var zonesDraft: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch slot.widget {
+            case .system?:
+                row("Readings", "Any reading the top bar's stats can show. One your Mac lacks is left out of the dock.") {
+                    chips(MenuBarStats.Stat.allCases, title: { BarKind($0).title }, picked: dock.settings.options.stats, least: 1) { stat, on in
+                        let picked = dock.settings.options.stats
+                        dock.settings.options.pick(on ? picked + [stat] : picked.filter { $0 != stat })
+                    }
+                }
+                row("Busiest apps") { picks(DockTopApp.self, \.topApps, title: \.title, least: 0) }
+            case .battery?:
+                row("Look", "Ring, gauge and dots draw a level: the battery's and your devices'. A Mac with no battery shows the power it draws, which has none.") {
+                    Segments(selection: options.batteryLook, options: DockBatteryLook.allCases.map { ($0, $0.title) }, label: "Battery look").fixedSize()
+                }
+                row("Devices") { Toggle("Show your Bluetooth devices beside it", isOn: options.batteryDevices).fixedSize() }
+            case .toggles?:
+                row("Buttons") { picks(DockToggle.self, \.toggles, title: \.title) }
+                row("Do Not Disturb", "macOS lets no app switch Focus, so the button runs a Shortcut of yours that does (Shortcuts › Set Focus). Leave it empty to open Focus settings.") {
+                    TextField("Shortcut name", text: options.dndShortcut).pilotField().frame(width: 240)
+                }
+            case .stacks?:
+                row("Stacks") { picks(DockStack.self, \.stacks, title: \.title) }
+            case .clock?: clock
+            default: extensionSettings
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in grew() }
+    }
+
+    private var options: Binding<DockWidgetOptions> { Binding(get: { dock.settings.options }, set: { dock.settings.options = $0 }) }
+
+    private func row(_ name: String, _ info: String? = nil, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(name).styleText(\.body).foregroundStyle(style.color(\.text))
+                if let info { InfoMark(text: info) }
+            }
+            .frame(width: 140, alignment: .leading)
+            content()
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 11).frame(minHeight: 50)
+        .overlay(alignment: .top) { Rectangle().fill(style.color(\.line)).frame(height: 1) }
+    }
+
+    /// A chip per choice, kept in the choices' own order; `least` of them stay on.
+    private func picks<T: Hashable & CaseIterable & Sendable>(_ kind: T.Type, _ key: WritableKeyPath<DockWidgetOptions, [T]>, title: KeyPath<T, String>, least: Int = 1) -> some View {
+        let picked = dock.settings.options[keyPath: key], all = Array(T.allCases)
+        return chips(all, title: { $0[keyPath: title] }, picked: picked, least: least) { choice, on in
+            options.wrappedValue[keyPath: key] = all.filter { $0 == choice ? on : picked.contains($0) }
+        }
+    }
+
+    private func chips<T: Hashable & Sendable>(_ all: [T], title: @escaping (T) -> String, picked: [T], least: Int, set: @escaping (T, Bool) -> Void) -> some View {
+        Flow(spacing: 6, lineSpacing: 6) {
+            ForEach(all, id: \.self) { choice in
+                let on = picked.contains(choice), last = on && picked.count <= least
+                InstrumentChip(title: title(choice), on: on) { if !last { set(choice, !on) } }
+                    .help(last ? "One always stays on" : "")
+            }
+        }
+    }
+
+    @ViewBuilder private var clock: some View {
+        row("Look") { Segments(selection: options.clockLook, options: DockClockLook.allCases.map { ($0, $0.title) }, label: "Clock look").fixedSize() }
+        row("World clocks", "Up to three time zones, by their ids: Asia/Tokyo, America/New_York. Press Return to set them.") {
+            // Typed into a draft, applied on Return, so a half-typed zone ("Asia/Tok") is never dropped mid-word.
+            TextField("Asia/Tokyo, America/New_York", text: Binding(get: { zonesDraft ?? dock.settings.options.zones.joined(separator: ", ") }, set: { zonesDraft = $0 }))
+                .pilotField().frame(width: 300)
+                .onSubmit {
+                    guard let draft = zonesDraft else { return }
+                    try? dock.settings.options.set("zones", [draft])
+                    zonesDraft = nil
+                }
+        }
+        row("Sun", "The times are where your time zone's city stands, from the list macOS keeps, so Pilot needs no Location.") {
+            Toggle("Show sunrise and sunset", isOn: options.sun).fixedSize()
+        }
+    }
+
+    @ViewBuilder private var extensionSettings: some View {
+        if let id = DockPageFocus.settingsID(slot) {
+            if let row = prefs.rows.first(where: { $0.id == id }) {
+                if row.fields.isEmpty {
+                    line("\(row.ext.title) has no settings.")
+                } else {
+                    ExtensionSettingsForm(row: row, settings: prefs, columns: 2).padding(.top, 10)
+                    line("The top bar's \(row.ext.title) item shows these settings too.")
+                }
+            } else if prefs.loaded {
+                line("The \(id) extension is not installed.")
+            }
+        }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(.vertical, 10)
+    }
+}
+
+/// A dock's name, in a popup: a new one's, or another for one there is. What is wrong with it is said under the field.
+struct DockNameBox: View {
+    struct Choice: Identifiable {
+        let title: String
+        /// What is wrong with the name; nil once it is done.
+        let act: (String) -> String?
+        var id: String { title }
+    }
+
+    @Environment(\.style) private var style
+    let title: String
+    let prompt: String
+    @State var name: String
+    let choices: [Choice]
+    let done: () -> Void
+    @State private var problem: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).styleText(\.title).foregroundStyle(style.color(\.text))
+            TextField(prompt, text: $name).pilotField().focused($typing).onSubmit { choices.first.map(run) }
+            if let problem { Text(problem).styleText(\.caption).foregroundStyle(style.color(\.problem)).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: 8) { ForEach(choices) { choice in Button(choice.title) { run(choice) } } }
+        }
+        .frame(width: 270, alignment: .leading).padding(16)
+        .onAppear { typing = true }
+    }
+
+    private func run(_ choice: Choice) {
+        problem = choice.act(name)
+        if problem == nil { done() }
+    }
+}

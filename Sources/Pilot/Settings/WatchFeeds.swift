@@ -16,6 +16,7 @@ enum WatchFeeds {
     /// The bar's stats held while `reading` is watched, so the main app's sampler reads them as a shown bar would.
     private static var heldStats: Set<BarKind> = []
     private static var previewing: Task<Void, Never>?
+    private static var facing: Task<Void, Never>?
     /// A wallpaper notice's send waits for the main thread's next turn (update).
     private static var wallpaperDue = false
 
@@ -48,6 +49,21 @@ enum WatchFeeds {
             previewing?.cancel()
             previewing = nil
         }
+        // The dock's widgets a second, as its clocks and timers run: sent as they change, and every fifth for a window just opened.
+        if watched.contains(.dock), facing == nil {
+            facing = Task { @MainActor in
+                var last: DockShownFaces.Shown?, turn = 0
+                while !Task.isCancelled, let engine = Engine.shared {
+                    let now = DockShownFaces.read(engine)
+                    if now != last || turn % 5 == 0 { ControlWatch.shared.emit(.dock, DockShownFaces.fields(now)) }
+                    (last, turn) = (now, turn + 1)
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        } else if !watched.contains(.dock) {
+            facing?.cancel()
+            facing = nil
+        }
         if watched.contains(.reading), ticker == nil {
             Engine.shared?.barSources.readings.hold(Set(BarKind.allCases.filter { $0.group == .readings }), replacing: &heldStats)
             ticker = Task { @MainActor in
@@ -65,7 +81,12 @@ enum WatchFeeds {
 
     /// A followed kind's last fields, for a new watcher.
     static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
-        if case .object(let fields)? = last[kind] { fields } else { nil }
+        // The dock may have changed between the window's copy of the settings and its watch.
+        if kind == .store {
+            guard let dock = Engine.shared?.dock, let data = try? JSONEncoder().encode(dock.stored) else { return nil }
+            return StoreSync.fields(DockController.settingsKey, data)
+        }
+        return last[kind]?.fields
     }
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.

@@ -391,14 +391,23 @@ struct ThemeAppsCard: View {
         FoldedCard(title: "Themes recolour other apps", symbol: "paintbrush",
                    line: !apps.othersOn || names.isEmpty ? "Pilot only" : names.prefix(3).joined(separator: ", ") + (names.count > 3 ? "…" : ""),
                    detail: "Pick which apps follow the theme", open: $open) { EmptyView() } popup: {
-            SettingsPopup(title: "Themes recolour other apps", detail: "The next Apply theme uses what you pick here.", size: CGSize(width: 480, height: 440)) {
-                ScrollView { ThemeAppSwitches(apps: apps, stage: stage).padding(.vertical, 4) }
-            }
+            ThemeAppsPopup(apps: apps, stage: stage)
         }
     }
 }
 
-/// The popup's switches: which other apps a theme recolours. The apps sit in two columns of narrow cells, each switch
+struct ThemeAppsPopup: View {
+    let apps: ThemeCoordinator.AppFollowing
+    let stage: (ThemeCoordinator.AppSwitch, Bool) -> Void
+
+    var body: some View {
+        SettingsPopup(title: "Themes recolour other apps", detail: "The next Apply theme uses what you pick here.", size: CGSize(width: 480, height: 480)) {
+            ScrollView { ThemeAppSwitches(apps: apps, stage: stage).padding(.vertical, 4) }
+        }
+    }
+}
+
+/// The popup's switches: which other apps a theme recolours, in short groups by kind (Sven 2027-01-01). The apps sit in two columns of narrow cells, each switch
 /// beside its app's name (Sven, Q402, 2026-11-26: a switch at the page's far edge was misread for the row above). The
 /// names drop "follows": the master switch above already says what they do, and short names keep the cells narrow.
 struct ThemeAppSwitches: View {
@@ -406,39 +415,45 @@ struct ThemeAppSwitches: View {
     let stage: (ThemeCoordinator.AppSwitch, Bool) -> Void
     static let cell: CGFloat = 170, gap: CGFloat = 40, indent: CGFloat = 18
 
-    struct Item { let title: String; let on: Bool; let app: ThemeCoordinator.AppSwitch; var vaults = false }
+    struct Item { let title: String; let on: Bool; let app: ThemeCoordinator.AppSwitch; let group: ThemeAppKind.Group; var help = "", vaults = false }
 
-    /// In the order the one column had: Zed, Ghostex, the detected apps, then Obsidian with its vaults.
+    /// Only what is installed: Ghostty, Zed, Ghostex, the detected apps, then Obsidian with its vaults.
     static func items(_ apps: ThemeCoordinator.AppFollowing) -> [Item] {
         var list: [Item] = []
-        if apps.zedFound { list.append(.init(title: "Zed", on: apps.zedOn, app: .zed)) }
-        if apps.ghostexFound { list.append(.init(title: "Ghostex", on: apps.ghostexOn, app: .ghostex)) }
-        for app in apps.apps { if let kind = ThemeAppKind(rawValue: app.kind) { list.append(.init(title: app.name, on: app.on, app: .app(kind))) } }
-        if !apps.vaults.isEmpty { list.append(.init(title: "Obsidian", on: apps.obsidianOn, app: .obsidian, vaults: true)) }
+        if apps.ghosttyFound {
+            list.append(.init(title: "Ghostty", on: apps.ghosttyOn, app: .ghostty, group: .terminals, help: "Pilot's own terminal uses Ghostty's colours, so this switch counts for both."))
+        }
+        if apps.zedFound { list.append(.init(title: "Zed", on: apps.zedOn, app: .zed, group: .editors)) }
+        if apps.ghostexFound { list.append(.init(title: "Ghostex", on: apps.ghostexOn, app: .ghostex, group: .others, help: "A theme colours its window and sidebar. Its terminals keep their own colours.")) }
+        for app in apps.apps { if let kind = ThemeAppKind(rawValue: app.kind) { list.append(.init(title: app.name, on: app.on, app: .app(kind), group: kind.group, help: kind.followUp ?? "")) } }
+        if !apps.vaults.isEmpty { list.append(.init(title: "Obsidian", on: apps.obsidianOn, app: .obsidian, group: .others, vaults: true)) }
         return list
     }
 
     var body: some View {
-        let items = Self.items(apps)
+        let items = Self.items(apps), groups = ThemeAppKind.Group.allCases.map { group in (name: group.rawValue, items: items.filter { $0.group == group }) }.filter { !$0.items.isEmpty }
         VStack(alignment: .leading, spacing: 10) {
             // Off is Pilot only (Sven, 2026-11-17): Pilot's own look takes the theme and no other app's files change.
             appSwitch("Themes recolour other apps", on: apps.othersOn, app: .others)
                 .help("Off: Pilot only. A theme changes Pilot's own look, and no other app's files.")
                 .frame(width: Self.cell * 2 + Self.gap + Self.indent)
-            Grid(alignment: .topLeading, horizontalSpacing: Self.gap, verticalSpacing: 10) {
-                ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { row in
-                    GridRow {
-                        cell(items[row])
-                        if row + 1 < items.count { cell(items[row + 1]) }
+            ForEach(groups, id: \.name) { group in
+                SectionTitle(text: group.name).padding(.top, 6).padding(.leading, Self.indent - 2)
+                Grid(alignment: .topLeading, horizontalSpacing: Self.gap, verticalSpacing: 10) {
+                    ForEach(Array(stride(from: 0, to: group.items.count, by: 2)), id: \.self) { row in
+                        GridRow {
+                            cell(group.items[row])
+                            if row + 1 < group.items.count { cell(group.items[row + 1]) }
+                        }
                     }
-                }
-            }.padding(.leading, Self.indent).disabled(!apps.othersOn)
+                }.padding(.leading, Self.indent).disabled(!apps.othersOn)
+            }
         }
     }
 
     private func cell(_ item: Item) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            appSwitch(item.title, on: item.on, app: item.app)
+            appSwitch(item.title, on: item.on, app: item.app).help(item.help)
             if item.vaults {
                 ForEach(apps.vaults, id: \.root) { vault in
                     appSwitch(ThemeCoordinator.vaultLabel(vault.root, among: apps.vaults.map(\.root)), on: vault.on, app: .vault(vault.root))

@@ -237,7 +237,7 @@ private struct PagePart: View {
         // The menu bar lane's page (card agent-bo-95422913).
         case .menuBar: MenuBarPage(items: section == .menuBarItems)
         // Pilot's dock's own page (round 4).
-        case .dock: DockPage()
+        case .dock: DockPage(model: model)
         case .wallpapers: WallpapersPage()
         case .cursor: CursorPage()
         case .look where section == .themeCatalogue: ThemeCataloguePage()

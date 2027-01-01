@@ -611,7 +611,7 @@ final class DrawnBindsView: DrawnPageView {
         return kit.block("Export and import", "arrow.up.arrow.down", width: width, rows: [
             told("Export binds", "Every bind in one file, the same JSON as binds.json", "Copy link puts every bind in a pilot://import link to paste on another Mac; Export… saves them as a file.",
                  [kit.button("Copy link") { ExportImportRows.copyLink(engine) }, kit.button("Export…") { ExportImportRows.export(engine) }]),
-            told("Import binds", "From a file; a pilot://import link opens here too", "Reads an exported file and shows what it changes first; nothing changes until you press Apply.",
+            told("Import binds", "From a binds file or a saved setup; a pilot://import link opens here too", "Reads an exported file and shows what it changes first; nothing changes until you press Apply.",
                  [kit.button("Import…") { ExportImportRows.pick() }]),
             told("Keyboard map", "Every layer and the mouse as one picture, to print or keep beside you",
                  "Saves a PNG of the active preset: a keyboard for each layer that has binds, every bound key with what it does, and the mouse's buttons.",

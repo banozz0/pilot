@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 
 /// A colour with its strength: 0xRRGGBB and an alpha from 0 to 1.
-public struct Paint: Equatable, Sendable {
+public struct Paint: Equatable, Sendable, Codable {
     public var rgb: UInt32
     public var alpha: Double
     public init(_ rgb: UInt32, _ alpha: Double = 1) { self.rgb = rgb; self.alpha = alpha }

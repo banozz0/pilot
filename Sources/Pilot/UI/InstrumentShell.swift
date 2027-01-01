@@ -532,7 +532,9 @@ extension AppWindowModel {
     func open(_ hit: SearchHits.Hit) {
         switch hit.target {
         case .setting(let key, let place): go(place); ring(key)
-        case .place(let place): go(place)
+        case .place(let place):
+            if place.section == .dockTray, let dock = Engine.shared?.dock { DockPageFocus.shared.find(query, in: dock.settings) }
+            go(place)
         case .bind(let action): editBind = action; go(AppPlace(.binds))
         case .pane(let pane): openPane(pane)
         }

@@ -83,19 +83,22 @@ public struct ThemePlan: Sendable {
     public let ghostex: [ThemeSettingMutation]
     /// What Pilot owns in Ghostex once this plan is committed.
     public let ghostexClaims: [ThemeSettingClaim]
+    /// Claims in the settings of an app that is not installed now, carried as they are: nothing there is read or written
+    /// until it is back, or Restore puts the person's own settings back.
+    public let heldClaims: [ThemeClaim]
     public let apps: [ThemeAppBinding]
     /// The pack's files as its load found them (ThemePackStore.Loaded.stamps): a press checks them in place of loading the
     /// pack again (speed spec T5). Empty for Restore.
     public let packStamps: [String: ThemeFileStamp]
     public init(id: String, packID: String?, revision: String?, binding: ThemeBinding, style: String, ledger: ThemeSnapshot,
-                protectedLegacy: ThemeSnapshot?, zed: ThemeBinding? = nil, zedOptOut: Bool = false, observations: [ThemeSnapshot] = [], obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, mutations: [ThemeMutation], selection: ThemePack?, warnings: [String], wallpaperState: ThemeWallpaperState? = nil, wallpapers: [ThemeWallpaperMutation] = [], wallpaperImages: Int? = nil, keptWallpapers: [ThemeWallpaperTarget] = [], heldWallpapers: [ThemeWallpaperClaim] = [], takenFiles: [ThemeClaim] = [], backups: [ThemeClaim] = [], rekeyedWallpapers: [ThemeWallpaperClaim]? = nil, keptLook: [String] = [], reloads: [ThemeReloadIntent] = [], ghostexState: [String: String]? = nil, ghostex: [ThemeSettingMutation] = [], ghostexClaims: [ThemeSettingClaim] = [], apps: [ThemeAppBinding] = [], packStamps: [String: ThemeFileStamp] = [:]) {
+                protectedLegacy: ThemeSnapshot?, zed: ThemeBinding? = nil, zedOptOut: Bool = false, observations: [ThemeSnapshot] = [], obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, mutations: [ThemeMutation], selection: ThemePack?, warnings: [String], wallpaperState: ThemeWallpaperState? = nil, wallpapers: [ThemeWallpaperMutation] = [], wallpaperImages: Int? = nil, keptWallpapers: [ThemeWallpaperTarget] = [], heldWallpapers: [ThemeWallpaperClaim] = [], takenFiles: [ThemeClaim] = [], backups: [ThemeClaim] = [], rekeyedWallpapers: [ThemeWallpaperClaim]? = nil, keptLook: [String] = [], reloads: [ThemeReloadIntent] = [], ghostexState: [String: String]? = nil, ghostex: [ThemeSettingMutation] = [], ghostexClaims: [ThemeSettingClaim] = [], heldClaims: [ThemeClaim] = [], apps: [ThemeAppBinding] = [], packStamps: [String: ThemeFileStamp] = [:]) {
         self.id = id; self.packID = packID; self.revision = revision; self.binding = binding; self.style = style
         self.zed = zed; self.zedOptOut = zedOptOut; self.observations = observations
         self.obsidian = obsidian; self.obsidianOptOut = obsidianOptOut
         self.ledger = ledger; self.protectedLegacy = protectedLegacy; self.mutations = mutations; self.selection = selection; self.warnings = warnings
         self.wallpaperState = wallpaperState; self.wallpapers = wallpapers; self.wallpaperImages = wallpaperImages; self.keptWallpapers = keptWallpapers; self.heldWallpapers = heldWallpapers; self.takenFiles = takenFiles; self.backups = backups; self.rekeyedWallpapers = rekeyedWallpapers; self.keptLook = keptLook
         self.reloads = reloads
-        self.ghostexState = ghostexState; self.ghostex = ghostex; self.ghostexClaims = ghostexClaims; self.apps = apps; self.packStamps = packStamps
+        self.ghostexState = ghostexState; self.ghostex = ghostex; self.ghostexClaims = ghostexClaims; self.heldClaims = heldClaims; self.apps = apps; self.packStamps = packStamps
     }
 }
 
@@ -166,13 +169,34 @@ public struct ThemeWallpaperMutation: Codable, Equatable, Sendable {
 /// The apps a theme follows besides Ghostty, Zed and Obsidian. Paths and folder names are taken from each app's own
 /// documentation; none of these apps has been run against this code, so what each one does with the file is unverified.
 public enum ThemeAppKind: String, Codable, CaseIterable, Sendable {
-    case vscode, cursor, windsurf, kitty, alacritty, wezterm, iterm2, btop, lazygit, neovim, fish, vesktop
+    case vscode, cursor, windsurf, vscodium, kitty, alacritty, wezterm, iterm2, warp, btop, lazygit, neovim, fish, vesktop, claude
     public static let schemeName = "Pilot Theme"
     public var name: String {
         switch self {
-        case .vscode: "VS Code"; case .cursor: "Cursor"; case .windsurf: "Windsurf"
-        case .kitty: "Kitty"; case .alacritty: "Alacritty"; case .wezterm: "WezTerm"; case .iterm2: "iTerm2"; case .btop: "btop"
-        case .lazygit: "lazygit"; case .neovim: "Neovim"; case .fish: "fish"; case .vesktop: "Vesktop"
+        case .vscode: "VS Code"; case .cursor: "Cursor"; case .windsurf: "Windsurf"; case .vscodium: "VSCodium"
+        case .kitty: "Kitty"; case .alacritty: "Alacritty"; case .wezterm: "WezTerm"; case .iterm2: "iTerm2"; case .warp: "Warp"; case .btop: "btop"
+        case .lazygit: "lazygit"; case .neovim: "Neovim"; case .fish: "fish"; case .vesktop: "Vesktop"; case .claude: "Claude Code"
+        }
+    }
+    /// What on this Mac says the app is installed.
+    public var sign: ThemeInstalls.Sign {
+        switch self {
+        case .vscode: .init("Visual Studio Code.app", "com.microsoft.VSCode"); case .cursor: .init("Cursor.app", "com.todesktop.230313mzl4w4u92")
+        case .windsurf: .init("Windsurf.app", "com.exafunction.windsurf"); case .vscodium: .init("VSCodium.app", "com.vscodium")
+        case .kitty: .init("kitty.app", "net.kovidgoyal.kitty", "kitty"); case .alacritty: .init("Alacritty.app", "org.alacritty", "alacritty")
+        case .wezterm: .init("WezTerm.app", "com.github.wez.wezterm", "wezterm"); case .iterm2: .init("iTerm.app", "com.googlecode.iterm2")
+        case .warp: .init("Warp.app", "dev.warp.Warp-Stable"); case .vesktop: .init("vesktop.app", "dev.vencord.vesktop")
+        case .btop: .init(command: "btop"); case .lazygit: .init(command: "lazygit"); case .neovim: .init(command: "nvim")
+        case .fish: .init(command: "fish"); case .claude: .init(command: "claude")
+        }
+    }
+    /// Where the popup lists it (Sven 2027-01-01).
+    public enum Group: String, Codable, CaseIterable, Sendable { case terminals = "Terminals", editors = "Editors", others = "Others" }
+    public var group: Group {
+        switch self {
+        case .kitty, .alacritty, .wezterm, .iterm2, .warp, .fish: .terminals
+        case .vscode, .cursor, .windsurf, .vscodium, .neovim: .editors
+        case .btop, .lazygit, .vesktop, .claude: .others
         }
     }
     /// What the app does with the theme, when a person has to do something for it to show.
@@ -181,6 +205,8 @@ public enum ThemeAppKind: String, Codable, CaseIterable, Sendable {
         case .kitty: "Reload Kitty's config (Ctrl+Cmd+,) to see it."
         case .wezterm: "WezTerm: add config.color_scheme = '\(Self.schemeName)' to your wezterm.lua."
         case .iterm2: "iTerm2: pick the profile named \(Self.schemeName) in its Profiles settings."
+        case .claude: "Claude Code: type /theme in it once and pick \(Self.schemeName); after that it follows each theme live."
+        case .warp: "Warp: pick \(Self.schemeName) once in its Settings, under Appearance, Themes; after that it follows each theme live."
         case .lazygit: "lazygit takes the theme the next time it starts: quit an open one (q) and start it again."
         // Pilot never reaches into a running nvim: nothing outside it can reload its colours safely.
         case .neovim: "Neovim takes the theme the next time it starts; in one already open, run :colorscheme pilot."
@@ -189,6 +215,49 @@ public enum ThemeAppKind: String, Codable, CaseIterable, Sendable {
         case .vesktop: "Vesktop: quit it (Cmd+Q) and open it again once to turn the theme on; after that it follows each theme live."
         default: nil
         }
+    }
+}
+
+/// What is installed on this Mac: app bundles in its Applications folders, or anywhere else macOS knows them (`known`, by
+/// bundle id), and commands in the folders a person's shell looks in.
+public struct ThemeInstalls {
+    /// Zed's Preview and Nightly read the same settings folder.
+    public static let zed = Sign("Zed.app", "dev.zed.Zed", "zed", also: ["Zed Preview.app": "dev.zed.Zed-Preview", "Zed Nightly.app": "dev.zed.Zed-Nightly"])
+    public static let obsidian = Sign("Obsidian.app", "md.obsidian")
+    public static let ghostty = Sign("Ghostty.app", "com.mitchellh.ghostty", "ghostty")
+    public struct Sign: Sendable {
+        /// Each bundle's name with its id.
+        let bundles: [String: String]
+        let command: String?
+        public init(_ bundle: String, _ id: String, _ command: String? = nil, also: [String: String] = [:]) {
+            bundles = also.merging([bundle: id]) { $1 }; self.command = command
+        }
+        public init(command: String) { bundles = [:]; self.command = command }
+    }
+    let applications, commands: [String]
+    let known: (String) -> Bool
+    public init(applications: [String], commands: [String], known: @escaping (String) -> Bool = { _ in false }) {
+        self.applications = applications; self.commands = commands; self.known = known
+    }
+
+    /// `elsewhere`: also anywhere outside those folders, which asks macOS.
+    public func has(_ sign: Sign, elsewhere: Bool) -> Bool {
+        let files = FileManager.default
+        return sign.bundles.keys.contains { name in applications.contains { files.fileExists(atPath: $0 + "/" + name) } }
+            || sign.command.map { name in commands.contains { files.isExecutableFile(atPath: $0 + "/" + name) } } == true
+            || elsewhere && sign.bundles.values.contains(where: known)
+    }
+
+    /// Pilot runs with launchd's short PATH, so a command is looked for in the folders Install looks in too
+    /// (InstallCheck.folders), MacPorts', nix's and bob's (Neovim), and in the bin of each hidden folder in the home
+    /// (~/.nix-profile and a tool's own). No shell is started for it.
+    public static func commandFolders(home: String, path: String?) -> [String] {
+        let hidden = ((try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []).filter { $0.hasPrefix(".") }.sorted().map { "\(home)/\($0)/bin" }
+        // Every Node nvm holds: InstallCheck takes one, and its default may be a name (lts/*).
+        let nvm = home + "/.nvm/versions/node", nodes = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []).sorted().map { "\(nvm)/\($0)/bin" }
+        return (path ?? "/usr/bin:/bin").split(separator: ":").map(String.init) + InstallCheck.folders(home: home) + nodes
+            + ["/opt/local/bin", "/run/current-system/sw/bin", "/etc/profiles/per-user/\(NSUserName())/bin"]
+            + ["bin", "go/bin", "Library/Application Support/bob/nvim-bin", ".local/share/bob/nvim-bin", "Library/pnpm", "Library/pnpm/bin", ".local/state/nix/profile/bin"].map { home + "/" + $0 } + hidden
     }
 }
 

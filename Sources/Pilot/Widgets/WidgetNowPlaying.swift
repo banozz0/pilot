@@ -34,6 +34,8 @@ final class NowPlaying {
             let run = playing ? elapsed + now.timeIntervalSince(at) : elapsed
             return duration.map { min(run, $0) } ?? run
         }
+        /// How much of it has played at `now`, 0 to 1; nil where its length is not known.
+        func share(at now: Date) -> Double? { duration.flatMap { $0 > 0 ? min(max(position(at: now) / $0, 0), 1) : nil } }
     }
 
     enum Command: String { case toggle, next, previous }

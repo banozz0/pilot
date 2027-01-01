@@ -41,6 +41,8 @@ final class BindImport {
 
     var pending: (name: String, plan: BindStore.Import, data: Data)?
     var problem: String?
+    /// A whole setup picked in place of a binds file: its preview opens with only its keys ticked.
+    var setup: SetupChoice?
 
     /// pilot://import?pack=<base64url> (the shared link) or pilot://import?file=<path> (a fixture, without a panel).
     func open(_ url: URL) {

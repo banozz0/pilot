@@ -11,11 +11,12 @@ final class PilotPageState {
     static let shared = PilotPageState()
     /// The page's popups; nothing of one is built while it is closed.
     enum Popup: String, Identifiable {
-        case save, hidden, tools, folder, status, credits, uninstall
+        case save, open, hidden, tools, folder, status, credits, uninstall
         var id: String { rawValue }
         /// The one a link or a search for `place` opens.
         init?(_ place: AppSection) {
             switch place {
+            case .openSetup: self = .open
             case .hiddenApps: self = .hidden
             case .helpers: self = .tools
             case .data: self = .folder

@@ -9,6 +9,7 @@ struct PilotPopup: View {
     var body: some View {
         switch popup {
         case .save: SaveSetupSheet()
+        case .open: OpenSetupSheet()
         case .hidden: HiddenAppsSheet(store: state.hiddenApps).onDisappear { state.pickFew() }
         case .tools: HelpersList(state: state)
         case .folder: PilotFolderPopup()

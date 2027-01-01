@@ -335,7 +335,7 @@ extension ControlVerbs {
     /// The bind as the store holds it now.
     private static func bound(_ id: String, _ store: BindStore) -> JSONValue {
         .object(["action": .string(id), "key": store.trigger(for: id).map { .string($0.label) } ?? .null, "custom": .bool(store.isCustom(id)),
-                 "off": .bool(store.isDisabled(id))])
+                 "off": .bool(store.isDisabled(id) || YourSetup.isOff(id))])
     }
 
     /// One preset as `pilot list presets` shows it.

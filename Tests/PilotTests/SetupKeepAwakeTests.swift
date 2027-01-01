@@ -98,6 +98,12 @@ struct SetupKeepAwakeTests {
         #expect(!shown.isOn && shown.until == nil && shown.length == .fourHours)
     }
 
+    @Test("A time longer than a day is no time, however long")
+    func longTimes() {
+        #expect(KeepAwake.Length(word: "24h")?.minutes == 24 * 60)
+        for word in ["25h", "\(UInt64(1) << 63)m", "1e30h"] { #expect(KeepAwake.Length(word: word) == nil) }
+    }
+
     @Test("Keep awake is an action in the System menu, bindable, with no default key")
     func action() {
         var registry = ActionRegistry()

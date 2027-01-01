@@ -1,101 +1,49 @@
 import PilotCore
 import SwiftUI
 
-/// The dock the page's Apps and Widgets edit: a chip for each, the one on screen until another is picked; nothing while
-/// All is the only one.
-struct DockPick: View {
-    @Environment(\.ink) private var ink
-    let settings: DockSettings
-    let id: String?
-    let pick: (String?) -> Void
-
-    var body: some View {
-        if !settings.sets.isEmpty {
-            HStack(spacing: 8) {
-                Text("Dock").font(ink.ui(12)).foregroundStyle(ink.muted)
-                Flow(spacing: 5, lineSpacing: 5) {
-                    ForEach(settings.everyDock, id: \.?.id) { set in
-                        InstrumentChip(title: set?.name ?? DockSet.all, on: set?.id == id) { pick(set?.id) }
-                    }
-                }
-            }
-            .padding(.bottom, 8)
-        }
-    }
-}
-
-/// One dock's apps and dividers in order, shown or not (Sven, 2026-12-12: "how do i add apps to a certain dock"): Add an
-/// app from the installed ones, drag a row or use its arrows to move it, its minus to take it out. Finder stays first.
+/// Every installed app the dock does not hold, in a popup with a search: a press or Return adds it.
 struct DockAppList: View {
-    @Environment(\.ink) private var ink
-    let dock: DockController
-    /// The dock's id; nil is All.
-    let id: String?
-    /// The installed apps, read off the main actor as the list shows.
-    @State private var choices: [(name: String, bundle: String)] = []
+    @Environment(\.style) private var style
+    let held: Set<String>
+    let pick: ((name: String, bundle: String)) -> Void
+    @State private var apps: [(name: String, bundle: String)]?
+    @State private var search = ""
+    @State private var at = 0
+    @FocusState private var typing: Bool
+
+    private var found: [(name: String, bundle: String)] {
+        let words = search.trimmingCharacters(in: .whitespaces)
+        return (apps ?? []).filter { !held.contains($0.bundle) && (words.isEmpty || $0.name.localizedCaseInsensitiveContains(words)) }
+    }
 
     var body: some View {
-        let pins = dock.currentPins, apps = dock.pinList(id, dock: pins)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(apps.enumerated()), id: \.element.key) { i, app in
-                BlockRow(first: i == 0) { row(app, at: i, in: apps, pins: pins) }
-                    .contentShape(.rect)
-                    .accessibilityAction(named: "Move \(app.name) up") { move(app.key, to: i - 1, in: apps) }
-                    .accessibilityAction(named: "Move \(app.name) down") { move(app.key, to: i + 1, in: apps) }
-                    .draggable(app.key) { Text(app.name).padding(4) }
-                    .dropDestination(for: String.self) { dropped, _ in
-                        guard let key = dropped.first, apps.contains(where: { $0.key == key }) else { return false }
-                        move(key, to: i, in: apps)
-                        return true
-                    }
-            }
-            HStack(spacing: 8) {
-                AppPickerField(bundle: nil, name: "Add an app…", label: "Add an app", compact: true, symbol: "plus") {
-                    let held = Set(apps.compactMap(\.bundleID))
-                    ForEach(choices.filter { !held.contains($0.bundle) }, id: \.bundle) { app in
-                        Button { add(app) } label: { AppMenuItem(name: app.name, bundle: app.bundle) }
+        let found = found
+        VStack(spacing: 8) {
+            TextField("Search apps", text: $search).pilotField().focused($typing)
+                .onSubmit { if found.indices.contains(at) { pick(found[at]) } }
+                .onKeyPress(.downArrow) { at = min(at + 1, max(0, found.count - 1)); return .handled }
+                .onKeyPress(.upArrow) { at = max(0, at - 1); return .handled }
+                .onChange(of: search) { at = 0 }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(found.enumerated()), id: \.element.bundle) { i, app in
+                            Button { pick(app) } label: {
+                                AppLabel(name: app.name, bundle: app.bundle, size: 20, spacing: 9).lineLimit(1)
+                                    .foregroundStyle(style.color(\.text)).frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 8).frame(height: 30)
+                                    .background(style.color(\.raised).opacity(i == at ? 1 : 0), in: .rect(cornerRadius: 6)).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).id(app.bundle).onHover { if $0 { at = i } }
+                        }
                     }
                 }
-                .frame(width: 220)
-                Button("Add divider") { edit { $0.addDivider(after: nil, among: apps) } }.buttonStyle(.pilot)
+                .onChange(of: at) { if found.indices.contains(at) { proxy.scrollTo(found[at].bundle) } }
             }
-            .padding(.top, 10)
+            .overlay { if apps != nil, found.isEmpty { Text("No app by that name").styleText(\.caption).foregroundStyle(style.color(\.text3)) } }
         }
-        .font(ink.ui(13))
-        .task { choices = await AppsModule.pickableAppsOffMain() }
+        .frame(width: 280, height: 340).padding(12)
+        .onAppear { typing = true }
+        .task { apps = await AppsModule.pickableAppsOffMain() }
     }
-
-    private func row(_ app: DockApp, at i: Int, in apps: [DockApp], pins: [DockPin]) -> some View {
-        let reach = DockSettings.reach(of: app.key, in: apps)
-        return HStack(spacing: 10) {
-            GripDots().foregroundStyle(ink.muted).frame(width: 14).opacity(reach == nil ? 0 : 1).help("Drag to move")
-            if app.divider {
-                Rectangle().fill(ink.muted).frame(width: 1, height: 16).frame(width: 18)
-                Text(app.name).foregroundStyle(ink.muted)
-            } else {
-                AppLabel(name: app.name, bundle: app.bundleID, size: 18, spacing: 10).foregroundStyle(ink.text).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            if let reach {
-                IconButton(symbol: "chevron.up", label: "Move \(app.name) up", size: 22, glyph: 11) { move(app.key, to: i - 1, in: apps) }
-                    .disabled(i == reach.lowerBound).kitDimmed(i > reach.lowerBound)
-                IconButton(symbol: "chevron.down", label: "Move \(app.name) down", size: 22, glyph: 11) { move(app.key, to: i + 1, in: apps) }
-                    .disabled(i == reach.upperBound).kitDimmed(i < reach.upperBound)
-                IconButton(symbol: "minus", label: "Remove \(app.name)", size: 22, glyph: 11) {
-                    edit { if app.divider { $0.removeDivider(app.key) } else { $0.unpin(app.key, dock: pins) } }
-                }
-            } else {
-                Text("Always first").font(ink.ui(11)).foregroundStyle(ink.muted)
-            }
-        }
-    }
-
-    private func add(_ app: (name: String, bundle: String)) {
-        guard let url = AppsModule.url(forBundle: app.bundle) else { return }
-        withAnimation(Kit.change) { dock.keep(DockPin(bundleID: app.bundle, url: url, name: app.name), in: id) }
-    }
-
-    private func move(_ key: String, to index: Int, in apps: [DockApp]) { edit { $0.moveApp(key, to: index, among: apps) } }
-
-    private func edit(_ change: (inout DockSettings) -> Void) { withAnimation(Kit.change) { dock.settings.on(id, change) } }
 }

@@ -49,12 +49,7 @@ struct ConvertPage: View {
         .overlay { shape.strokeBorder(targeted ? ink.accent : ink.edge, style: StrokeStyle(lineWidth: ink.stroke + 0.5, dash: [6, 4])) }
         .padding(.vertical, 10)
         .contentShape(shape)
-        .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            guard !files.isEmpty else { return false }
-            offer(files)
-            return true
-        } isTargeted: { targeted = $0 }
+        .takesFiles(over: $targeted) { offer($0) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Drop files here to convert them")
     }

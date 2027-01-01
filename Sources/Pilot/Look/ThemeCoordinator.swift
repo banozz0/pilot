@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import PilotCore
 import Synchronization
@@ -131,6 +131,12 @@ final class ThemeCoordinator {
         return ledger.selected
     }
 
+    /// Whether Ghostty follows themes, as its switch was left: a designed theme's pick colours it outside the ledger.
+    static func ghosttyFollows() -> Bool {
+        let saved = (try? Data(contentsOf: support.appending(path: "state/bindings.json"))).flatMap { try? JSONDecoder().decode(LocalSelection.self, from: $0) }
+        return saved?.ghosttyOff != true && saved?.pilotOnly != true
+    }
+
     static func legacyAllowed() -> Bool {
         if FileManager.default.fileExists(atPath: support.appending(path: "state/pending.json").path) { return false }
         do { return try persistedPack() == nil }
@@ -215,6 +221,8 @@ final class ThemeCoordinator {
         var ghostexInterfaceOff: Bool?
         var adoptedApps: [ThemeAppBinding]?
         var appsOff: [ThemeAppKind]?
+        /// Ghostty's own switch (Sven 2027-01-01); nil follows, as it always did.
+        var ghosttyOff: Bool?
         /// Look's "Themes recolour other apps" off (Sven, 2026-11-17): a theme changes Pilot's own look and no other app's
         /// files. Nil recolours them, so a bindings file from before reads as it did.
         var pilotOnly: Bool?
@@ -489,19 +497,30 @@ final class ThemeCoordinator {
         var zed: ThemeBinding?
         var vaults: [ThemeBinding] = []
         var apps: [ThemeAppBinding] = []
+        var ghostty = false, obsidian = false
     }
     private nonisolated static func folder(_ path: String) -> Bool {
         var isFolder: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
     }
-    /// Zed's config folder and Obsidian's listed vaults. The list is data only, never written; anything unreadable means no vaults.
-    /// `within` keeps a fixture's detection inside its own folder.
+    /// The apps installed now (ThemeInstalls), with Zed's config folder and Obsidian's listed vaults. The list is data only, never
+    /// written; anything unreadable means no vaults. `within` keeps a fixture's detection inside its own folder: its home's
+    /// Applications and the bin in `within`, never the Mac's. Pilot's own terminal reads Ghostty's settings, so with its pack
+    /// there Ghostty counts without the app.
     nonisolated static func detectApps(home: String, within: String? = nil) -> DetectedApps {
-        // A fixture looks only in its own home's Applications folder, never the Mac's.
-        var found = DetectedApps(apps: ThemeApps.detect(home: home, applications: within == nil ? ["/Applications", home + "/Applications"] : [home + "/Applications"]))
-        let zed = home + "/.config/zed"
-        if folder(zed) { found.zed = ThemeBinding(root: zed, config: "settings.json", generated: "themes/pilot-theme.json") }
-        guard let bytes = (try? ThemeFiles.read(root: home + "/Library/Application Support/obsidian", path: "obsidian.json"))?.bytes, bytes.count < 4_000_000,
+        let installs = within == nil
+            ? ThemeInstalls(applications: ["/Applications", home + "/Applications", "/Applications/Setapp"],
+                            commands: ThemeInstalls.commandFolders(home: home, path: ProcessInfo.processInfo.environment["PATH"])) { id in
+                NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { !$0.path.contains("/.Trash/") && folder($0.path) } ?? false
+            }
+            : ThemeInstalls(applications: [home + "/Applications"], commands: [within! + "/bin"])
+        let zed = home + "/.config/zed", ghostty = folder(home + "/.config/ghostty")
+        let terminal = within == nil ? TerminalPack.folder : URL(filePath: home + "/Library/Application Support/Pilot/Terminal")
+        var found = DetectedApps(apps: ThemeApps.detect(home: home, installs: installs),
+                                 ghostty: installs.has(ThemeInstalls.ghostty, elsewhere: ghostty) || ghostty && TerminalPack.isInUse(in: terminal),
+                                 obsidian: installs.has(ThemeInstalls.obsidian, elsewhere: folder(home + "/Library/Application Support/obsidian")))
+        if folder(zed), installs.has(ThemeInstalls.zed, elsewhere: true) { found.zed = ThemeBinding(root: zed, config: "settings.json", generated: "themes/pilot-theme.json") }
+        guard found.obsidian, let bytes = (try? ThemeFiles.read(root: home + "/Library/Application Support/obsidian", path: "obsidian.json"))?.bytes, bytes.count < 4_000_000,
               let listed = (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["vaults"] as? [String: Any] else { return found }
         for root in Set(listed.values.compactMap({ ($0 as? [String: Any])?["path"] as? String })).sorted() where within.map({ root.hasPrefix($0 + "/") }) ?? true {
             guard let vault = try? ObsidianThemeAdapter.binding(root: root, configDir: ".obsidian"), folder(root + "/.obsidian") else { continue }
@@ -554,11 +573,26 @@ final class ThemeCoordinator {
     /// What follows now: stored choices, what Pilot still owns, then each detected app not switched off. An app that is
     /// not there adds nothing; one that cannot take this pack is skipped with a warning and never stops the plan.
     /// Pilot only (`pilotOnly`) reads as no pack here: no app is checked for it, and the caller's plan gives none of them it.
-    private func effective(for pack: ThemePack?) throws -> (local: LocalSelection, notes: [String]) {
-        let saved = try stored(), pack = saved.pilotOnly == true ? nil : pack
-        guard let detect else { return (saved, []) }
-        let claims = try ledger().1.claims, owned = Set(claims.map(\.root)).subtracting(goneRoots(saved, claims: claims)), found = detect()
+    /// `left`: the folders of apps a theme coloured that are not installed now. A theme leaves them and its claims there as
+    /// they are (Sven 2027-01-01); only Restore, with no pack, puts the person's own settings back in them.
+    private func effective(for pack: ThemePack?) throws -> (local: LocalSelection, notes: [String], left: Set<String>, ghostty: Bool) {
+        let saved = try stored(), applying = pack != nil, pack = saved.pilotOnly == true ? nil : pack
+        guard let detect else { return (saved, [], [], true) }
+        let claims = try ledger().1.claims, found = detect()
+        var owned = Set(claims.map(\.root)).subtracting(goneRoots(saved, claims: claims)), left: Set<String> = []
         var local = saved, notes: [String] = []
+        if applying {
+            func leave(_ name: String, _ roots: [String]) {
+                let here = roots.filter(owned.contains)
+                guard !here.isEmpty else { return }
+                left.formUnion(here); notes.append("\(name) is not installed now, so Pilot leaves its settings as they are; Restore puts your own back")
+            }
+            if saved.zed == nil, found.zed == nil { leave("Zed", [saved.adoptedZed?.root].compactMap(\.self)) }
+            if !found.obsidian { leave("Obsidian", (saved.adoptedObsidian ?? []).map(\.root).filter { root in !(saved.obsidian ?? []).contains { $0.root == root } }) }
+            if !found.ghostty { leave("Ghostty", [binding.root]) }
+            for app in saved.adoptedApps ?? [] where !found.apps.contains(where: { $0.kind == app.kind }) { leave(app.kind.name, [app.root]) }
+            owned.subtract(left)
+        }
         func usable(_ name: String, adapter: String, _ check: () throws -> Void) -> Bool {
             guard pack?.adapters[adapter] != nil else { return true }
             do { try check(); return true } catch { notes.append("\(name) skipped: \(error)"); return false }
@@ -582,7 +616,7 @@ final class ThemeCoordinator {
             do { try checkDetected(app: app, pack); apps.append(app) } catch { notes.append("\(app.kind.name) skipped: \(error)") }
         }
         local.apps = apps
-        return (local, notes)
+        return (local, notes, left, found.ghostty)
     }
 
     /// Detected destinations Pilot owns whose folder is gone (deleted, moved, a drive unplugged). There is nothing left to
@@ -655,19 +689,20 @@ final class ThemeCoordinator {
 
     struct AppFollowing: Encodable {
         struct Vault: Encodable { let root: String; let on: Bool }
-        let zedFound, zedOn, obsidianOn, ghostexFound, ghostexOn: Bool
+        let zedFound, zedOn, obsidianOn, ghosttyFound, ghosttyOn, ghostexFound, ghostexOn: Bool
         /// Off is Pilot only: the per-app switches below it then change nothing until it is on again.
         let othersOn: Bool
         let vaults: [Vault]
         struct App: Encodable { let kind: String; let name: String; let on: Bool }
         let apps: [App]
     }
-    enum AppSwitch { case others, zed, obsidian, ghostex, vault(String), app(ThemeAppKind) }
+    enum AppSwitch { case others, zed, obsidian, ghostty, ghostex, vault(String), app(ThemeAppKind) }
     static let pilotOnly = "Other apps skipped: Pilot only is on, so this theme changes Pilot's own look and no other app's files. To have them follow, turn on “Themes recolour other apps” on the Themes page"
 
     func appFollowing() throws -> AppFollowing {
-        let saved = try stored(), found = detect?() ?? DetectedApps()
-        return AppFollowing(zedFound: found.zed != nil, zedOn: !saved.zedOptOut, obsidianOn: saved.obsidianOptOut != true, ghostexFound: ghostexColours?.installed() ?? false, ghostexOn: saved.ghostexInterfaceOff != true,
+        let saved = try stored(), found = detect?() ?? DetectedApps(ghostty: Self.folder(binding.root))
+        return AppFollowing(zedFound: found.zed != nil, zedOn: !saved.zedOptOut, obsidianOn: saved.obsidianOptOut != true,
+                            ghosttyFound: found.ghostty, ghosttyOn: saved.ghosttyOff != true, ghostexFound: ghostexColours?.installed() ?? false, ghostexOn: saved.ghostexInterfaceOff != true,
                             othersOn: saved.pilotOnly != true, vaults: found.vaults.map { .init(root: $0.root, on: !(saved.obsidianOff ?? []).contains($0.root)) },
                             apps: found.apps.map { .init(kind: $0.kind.rawValue, name: $0.kind.name, on: !(saved.appsOff ?? []).contains($0.kind)) })
     }
@@ -679,6 +714,7 @@ final class ThemeCoordinator {
             case .others: ["apps"]
             case .zed: ["zed"]
             case .obsidian: ["obsidian"]
+            case .ghostty: ["ghostty"]
             case .ghostex: ["ghostex"]
             case .app(let kind): [kind.rawValue]
             case .vault(let root): ["vault", root]
@@ -692,6 +728,7 @@ final class ThemeCoordinator {
         case .others: next.pilotOnly = on ? nil : true
         case .zed: next.zedOptOut = !on
         case .obsidian: next.obsidianOptOut = !on
+        case .ghostty: next.ghosttyOff = on ? nil : true
         case .ghostex: next.ghostexInterfaceOff = on ? nil : true
         case .app(let kind):
             let off = (next.appsOff ?? []).filter { $0 != kind } + (on ? [] : [kind])
@@ -2074,10 +2111,12 @@ final class ThemeCoordinator {
         }
         // Pilot only (Look's "Themes recolour other apps" off): the pack reaches no other app, so it plans as Restore does
         // for every one of them and only Pilot's own look, the Mac's parts and the wallpaper take it.
-        let (local, notes) = try effective(for: loaded?.pack), others = local.pilotOnly == true ? nil : loaded
+        let (local, notes, left, ghosttyHere) = try effective(for: loaded?.pack), others = local.pilotOnly == true ? nil : loaded
         let gone = goneRoots(try stored(), claims: kept.claims)
         var record = kept
         record.claims.removeAll { gone.contains($0.root) }
+        let heldClaims = record.claims.filter { $0.bindingID == nil && left.contains($0.root) }
+        record.claims.removeAll { heldClaims.contains($0) }
         if let pack = loaded?.pack {
             guard Set(pack.adapters.keys).isSubset(of: ["ghostty", "zed", "obsidian"]),
                   pack.adapters.values.allSatisfy({ $0 == .object([:]) }) else { throw ThemeFailure("unsupported adapter data; palette-only Ghostty/Zed/Obsidian mappings") }
@@ -2087,9 +2126,11 @@ final class ThemeCoordinator {
         if detect == nil, others?.pack.adapters["obsidian"] != nil, (local.obsidian ?? []).isEmpty, local.obsidianOptOut != true {
             throw ThemeFailure("Obsidian not selected/bound; choose explicit vault and config folder or opt out; installation unknown")
         }
-        // Ghostty counts as a detected app: with no config folder and nothing owned, it is skipped silently.
+        // Ghostty counts as a detected app: not installed, or with no config folder and nothing owned, it is skipped silently.
+        // Its switch off releases what Pilot wrote there, as every app's does.
         let ghosttyOwned = record.claims.contains { $0.root == binding.root }
-        let ghostty = ghosttyOwned || others?.pack.adapters["ghostty"] != nil && (detect == nil || Self.folder(binding.root))
+        let ghosttyFollows = others?.pack.adapters["ghostty"] != nil && local.ghosttyOff != true && !left.contains(binding.root)
+        let ghostty = ghosttyOwned || ghosttyFollows && ghosttyHere && (detect == nil || Self.folder(binding.root))
         var targets = try ghostty ? [binding.generated, binding.config].map { try destination(binding.root, $0) } : []
         if let zed = local.zed, others?.pack.adapters["zed"] != nil && !local.zedOptOut || record.claims.contains(where: { $0.root == zed.root }) {
             guard zed.config == "settings.json", zed.generated == "themes/pilot-theme.json" else { throw ThemeFailure("unsupported Zed destination binding") }
@@ -2134,7 +2175,7 @@ final class ThemeCoordinator {
             + targets.filter(\.linkedOut).map { "\($0.root)/\($0.path) is a link: Pilot's block goes in the real file, \($0.resolved), and the link stays" }
             + targets.filter { $0.anchor == ThemeFiles.folderMissing }.map { "Apply creates \(URL(fileURLWithPath: $0.resolved).deletingLastPathComponent().path); Restore removes it if still empty" }
             + Set(backups.map { AppConfigs.tilde($0.resolved, home: NSHomeDirectory()) }).sorted().map { "\($0) changed outside Pilot since the theme: Pilot writes it anyway, and first saves a copy of its part in \(AppConfigs.tilde(backupRoot, home: NSHomeDirectory()))" }
-        if ghostty, let pack = others?.pack, pack.adapters["ghostty"] != nil {
+        if ghostty, ghosttyFollows, let pack = others?.pack {
             changes += try GhosttyThemeAdapter.prepare(pack.adapter("ghostty"), binding: binding, snapshots: Array(targets.prefix(2)), claims: record.claims.filter { $0.root == binding.root })
         }
         if let oldGhostex = local.ghostex { warnings.append("Ghostex terminal colours no longer follow themes: Pilot removes its earlier change from \(oldGhostex.root)") }
@@ -2243,7 +2284,7 @@ final class ThemeCoordinator {
         let appObservations = try custom.map { try ThemeFiles.read(root: $0.app, path: "Contents/Info.plist") }
         let plan = ThemePlan(id: UUID().uuidString, packID: id, revision: loaded?.revision, binding: binding, style: style(),
                              ledger: recordFile, protectedLegacy: legacy, zed: local.zed, zedOptOut: local.zedOptOut, observations: targets + appObservations + [try state("bindings"), try state("components")],
-                             obsidian: local.obsidian ?? [], obsidianOptOut: local.obsidianOptOut ?? false, mutations: changes, selection: loaded?.pack, warnings: warnings, wallpaperState: wallpaperState, wallpapers: wallpapers, wallpaperImages: folder?.images.count, keptWallpapers: keptWallpapers, heldWallpapers: heldWallpapers, takenFiles: takenFiles, backups: backups, rekeyedWallpapers: rekeyedWallpapers, keptLook: nativePlan.2, reloads: reloads, ghostexState: ghostexPlan.state, ghostex: ghostexPlan.changes, ghostexClaims: ghostexPlan.claims, apps: local.apps ?? [], packStamps: loaded?.stamps ?? [:])
+                             obsidian: local.obsidian ?? [], obsidianOptOut: local.obsidianOptOut ?? false, mutations: changes, selection: loaded?.pack, warnings: warnings, wallpaperState: wallpaperState, wallpapers: wallpapers, wallpaperImages: folder?.images.count, keptWallpapers: keptWallpapers, heldWallpapers: heldWallpapers, takenFiles: takenFiles, backups: backups, rekeyedWallpapers: rekeyedWallpapers, keptLook: nativePlan.2, reloads: reloads, ghostexState: ghostexPlan.state, ghostex: ghostexPlan.changes, ghostexClaims: ghostexPlan.claims, heldClaims: heldClaims, apps: local.apps ?? [], packStamps: loaded?.stamps ?? [:])
         if plans.count >= 32 { plans.removeAll() }
         plans[plan.id] = (plan, try context(), nativePlan.0, nativePlan.1)
         return plan
@@ -2656,6 +2697,7 @@ final class ThemeCoordinator {
             claim.bindingID = change.bindingID
             return claim
         }
+        next.claims += plan.heldClaims
         let wallpaperClaims = plan.wallpapers.filter { !$0.release }.map { change in
             ThemeWallpaperClaim(target: change.target, original: plan.keptWallpapers.contains(change.target) ? change.before : old.wallpapers?.first { $0.target == change.target }?.original ?? change.before, last: change.after,
                                 identity: plan.wallpaperState?.displays.first { .display($0.id) == change.target }?.identity)

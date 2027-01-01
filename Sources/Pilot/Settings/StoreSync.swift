@@ -109,6 +109,26 @@ enum StoreSync {
         SettingsProcess.shared.changed("\(name) written")
     }
 
+    /// The main app's: a blob changed here, so the settings window takes it before its next edit, which goes back whole.
+    /// `itsOwn`: the change came from that window, which holds it already.
+    static func changed(_ key: String, _ data: Data, itsOwn: Bool) {
+        if !itsOwn { ControlWatch.shared.emit(.store, fields(key, data)) }
+        // The spare copied the old one at its start, as with a file. A test run has none to start.
+        if !isTestRun { SettingsProcess.shared.changed("\(key) changed") }
+    }
+
+    static func fields(_ key: String, _ data: Data) -> [String: JSONValue] { ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())] }
+
+    /// The child's: the dock as the main app holds it now. An edit here not sent yet wins, as it is the newer one.
+    static func adopt(_ name: String, _ data: Data) {
+        guard name == "defaults:\(DockController.settingsKey)", let suite = UserDefaults.runStore, let dock = Engine.shared?.dock, waiting[name] == nil,
+              !SettingsForwarder.isUnsent(DockController.settingsKey), let held = try? JSONDecoder().decode(DockSettings.self, from: data) else { return }
+        dock.adopt(held)
+        known[name] = suite.data(forKey: DockController.settingsKey)
+        SettingsForwarder.took(DockController.settingsKey)
+        storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
+    }
+
     /// The child's: the main app wrote `name`, so its store reads the file again.
     static func reload(_ name: String) {
         guard let file = reloads[name] else { return }
