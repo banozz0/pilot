@@ -27,6 +27,7 @@ final class FavouriteBook {
     @ObservationIgnored private let changed: (Favourites) -> Void
 
     static let unreadable = "Pilot can't read favourites.json, so it won't save over it. Fix or move that file first."
+    static let orderUnreadable = "Pilot can't read favourites-order.json, so it won't save over it. Fix or move that file first."
 
     init(store: FavouritesStore, mainApp: MainApp.Send? = nil, changed: @escaping (Favourites) -> Void = { _ in }) {
         self.store = store
@@ -56,7 +57,8 @@ final class FavouriteBook {
 
     /// Puts `row` before `next`, last with none, among the favourites as they are listed (`shown`).
     @discardableResult func move(_ row: String, before next: String?, shown: [String]) -> String? {
-        change(("add", ["favourites", "--row", row, "--before", next ?? Self.end])) { $0.move(row, before: next, shown: shown) }
+        guard favourites.orderReads else { return Self.orderUnreadable }
+        return change(("add", ["favourites", "--row", row, "--before", next ?? Self.end])) { $0.move(row, before: next, shown: shown) }
     }
 
     /// `--before`'s word for the last place.
