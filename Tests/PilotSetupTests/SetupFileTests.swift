@@ -70,6 +70,18 @@ import Testing
         #expect(SetupHome.mark({ made.removeFirst() }, taken: { ["{home-1}", "{home-2}"].contains($0) }) == "{home-3}")
     }
 
+    /// Pilot shows a note whose ending is in capitals, so it goes. One file with an odd name never stops the save: it stays, named.
+    @Test func capitalsGoAndAnOddNameStaysByName() throws {
+        let anna = MadeUpMac("anna", filled: false), file = anna.root.appending(path: "odd.pilotsetup")
+        for path in ["notes/LIST.MD", "notes/attachments/Icon\r", "notes/attachments/a:b.png", "notes/attachments/c.png"] { anna.write(path, "x") }
+        #expect(MadeUpMac.marks.mark(file: "notes/LIST.MD") == .goes(.notes))
+        try anna.save(to: file)
+        let places = try SetupFile.read(file).values.keys
+        #expect(places.contains(.file(.notes, "LIST.MD")) && places.contains(.file(.notes, "attachments/c.png")))
+        #expect(try anna.store.outgoing(SetupFacts(pilot: "1.2")).left.filter { $0.why == "oddName" }.map(\.name) == ["attachments/Icon", "attachments/a:b.png"])
+        #expect(try SetupFile.read(file).contents.left.contains { $0.why == "oddName" && $0.item == "notes/attachments/**" && $0.count == 2 })
+    }
+
     /// Nothing that was there and stays behind is passed over in silence. This Mac hears the names; the file says how many, never which.
     @Test func whatIsLeftOutIsSaid() throws {
         let anna = MadeUpMac("anna", filled: false), outside = anna.root.appending(path: "outside")
