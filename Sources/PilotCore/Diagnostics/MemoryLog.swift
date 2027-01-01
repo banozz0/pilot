@@ -7,7 +7,8 @@ import Synchronization
 /// processor was busy (`busyShare`); each line holds the processor time so far (`cpu`, in seconds). It is written
 /// to `memory-log.txt` in Pilot's folder on this Mac and nothing sends it anywhere. A line holds a time, the build,
 /// numbers and names from `Mark` alone: no text can reach it, so no window title, file name or typed word does.
-/// A settled, a moved and an hourly line also split the memory by what macOS has it down as (`kinds`).
+/// A settled, a moved and an hourly line also split the memory by what macOS has it down as (`kinds`), and an hourly one says how
+/// often each feature was used since the last (`uses`): counts by `Mark`, never what was opened, typed or copied.
 ///
 /// Dev builds and the sandbox host keep one always. A release keeps one only where the file already is, as a dev build
 /// left it: it never makes the file, looks for it at launch and when a line is due, and with no file runs nothing. Only
@@ -54,6 +55,8 @@ public final class MemoryLog: Sendable {
 
     private struct State {
         var used: Set<Mark> = []
+        /// How often each was used since the last hourly line.
+        var uses: [Mark: Int] = [:]
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
         /// The last look's uptime in nanoseconds and processor time in seconds.
@@ -74,12 +77,13 @@ public final class MemoryLog: Sendable {
     /// A part of the launch is through.
     public static func started(_ mark: Mark) { shared?.note(mark, .started) }
 
-    /// A feature was used. The first use since launch gets its line and its settled one; a later one is only what the next
-    /// moved line comes after.
+    /// A feature was used. The first use since launch gets its line and its settled one; a later one is only counted for the
+    /// hourly line, and what the next moved line comes after.
     public static func used(_ mark: Mark) {
         guard let shared else { return }
         let first = shared.state.withLock { s in
             s.last = (mark, clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+            s.uses[mark, default: 0] += 1
             return s.used.insert(mark).inserted
         }
         guard first else { return }
@@ -130,7 +134,12 @@ public final class MemoryLog: Sendable {
     /// `after`: when the use a moved line names was, in uptime nanoseconds.
     private func write(_ mark: Mark, _ phase: Phase, _ now: Reading, after: UInt64? = nil) {
         let uptime = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), date = Date.now
-        state.withLock { $0.written = now }
+        let uses = state.withLock { s -> [Mark: Int] in
+            s.written = now
+            guard phase == .hourly else { return [:] }
+            defer { s.uses = [:] }
+            return s.uses
+        }
         queue.async { [self] in
             guard isKept else { return }
             var line = "\(date.formatted(.iso8601)) build=\(build) up=\((uptime - began) / 1_000_000_000) \(phase.rawValue)=\(mark.rawValue)"
@@ -145,6 +154,10 @@ public final class MemoryLog: Sendable {
                 let spare = Diagnostics.taskMemory(TASK_VM_INFO_PURGEABLE)?.purgeable_volatile_pmap ?? 0
                 line += String(format: " heap=%.1f heapHeld=%.1f spare=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated),
                                Self.mb(spare)) + Self.kinds()
+            }
+            if !uses.isEmpty {
+                let counts = uses.sorted { ($1.value, $0.key.rawValue) < ($0.value, $1.key.rawValue) }
+                line += " uses=" + counts.map { "\($0.key.rawValue):\($0.value)" }.joined(separator: ",")
             }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")
