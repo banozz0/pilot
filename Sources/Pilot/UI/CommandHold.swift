@@ -27,7 +27,7 @@ final class CommandHold {
         }
     }
 
-    func hear(_ event: NSEvent) {
+    private func hear(_ event: NSEvent) {
         // A key pressed with Command is a shortcut: the wait ends. Keys already shown stay, so ⌘2 then ⌘3 reads on.
         guard event.type == .flagsChanged else { waiting?.cancel(); return }
         guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return show(false) }
