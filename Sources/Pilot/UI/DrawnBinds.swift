@@ -180,7 +180,8 @@ final class DrawnBindsView: DrawnPageView {
 
     // MARK: Acts
 
-    private func pick(_ code: Int64) { state.picked = (state.tab, code); takeKeys() }
+    /// Picks key `code`: Return opens its bind next, whatever Tab was on.
+    private func pick(_ code: Int64) { state.picked = (state.tab, code); takeKeys(); unring(keeping: true) }
     private func startKey(_ code: Int64) -> Key? { state.tab.sublayer.map { Key(keyCode: code, modifiers: $0.modifiers) } }
     /// What Return or Delete on key `code` asks for; false when there is nothing to do.
     @discardableResult private func run(returnKey: Bool, on code: Int64?) -> Bool {
@@ -200,7 +201,9 @@ final class DrawnBindsView: DrawnPageView {
 
     /// Return opens the picked key's bind, Delete clears it.
     override func take(_ event: NSEvent) -> Bool {
-        switch event.keyCode {
+        // Held: the press it began with has done its work.
+        if event.isARepeat, [36, 76, 51, 117].contains(event.keyCode) { return true }
+        return switch event.keyCode {
         case 36, 76: run(returnKey: true, on: key)
         case 51, 117: run(returnKey: false, on: key)
         default: false

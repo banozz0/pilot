@@ -108,13 +108,17 @@ class DrawnView: NSView {
     private var focus: (panel: DrawnPanel, spot: Int)? {
         panels.lazy.compactMap { panel in panel.ringed.flatMap { panel.sheet.spots.indices.contains($0) ? (panel, $0) : nil } }.first
     }
-    /// The mouse or another view took over: the next Return is not for what Tab was on.
-    func unring() { panels.forEach { $0.ringed = nil } }
+    /// Return is not for what Tab was on now: the mouse, another view or the page's own pick took over. `keeping`: Tab goes on from there.
+    func unring(keeping: Bool = false) {
+        left = keeping ? focus ?? left : nil
+        panels.forEach { $0.ringed = nil }
+    }
+    private var left: (panel: DrawnPanel, spot: Int)?
     override func resignFirstResponder() -> Bool { unring(); return super.resignFirstResponder() }
 
     private func step(_ by: Int) {
         let all = panels.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
-        let at = focus.flatMap { now in all.firstIndex { $0.panel === now.panel && $0.spot == now.spot } }
+        let at = (focus ?? left).flatMap { now in all.firstIndex { $0.panel === now.panel && $0.spot == now.spot } }
         let next = at.map { $0 + by } ?? (by > 0 ? 0 : all.count - 1)
         unring()
         guard all.indices.contains(next) else { return by > 0 ? window!.selectNextKeyView(self) : window!.selectPreviousKeyView(self) }
