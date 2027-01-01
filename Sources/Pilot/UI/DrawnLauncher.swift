@@ -357,7 +357,7 @@ final class DrawnLauncherView: DrawnPageView {
                 for (i, line) in rows.enumerated() {
                     let place = CGRect(x: at.x, y: y + CGFloat(i) * tall, width: width, height: tall)
                     if line.id == carried { sheet.fill(place.insetBy(dx: 8, dy: 2), 7, Paint(colors.raised.rgb, colors.raised.alpha * 0.4)) }
-                    else { row(line, list, rowMenu, in: place, on: carried == nil && line.id == pick, alone: rows.count == 1, sheet) }
+                    else { row(line, list, rowMenu, in: place, on: carried == nil && line.id == pick, picked: line.id == state.picked, alone: rows.count == 1, sheet) }
                 }
                 foot.put(sheet, CGPoint(x: at.x, y: box.maxY - foot.size.height))
             }
@@ -418,7 +418,7 @@ final class DrawnLauncherView: DrawnPageView {
     // MARK: Its rows
 
     /// A row: the dots to drag it by, its icon and name, and the minus that takes it off.
-    private func row(_ line: Line, _ list: LauncherList, _ menu: DrawnParts, in place: CGRect, on: Bool, alone: Bool, held: Bool = false, _ sheet: DrawnSheet) {
+    private func row(_ line: Line, _ list: LauncherList, _ menu: DrawnParts, in place: CGRect, on: Bool, picked: Bool = false, alone: Bool, held: Bool = false, _ sheet: DrawnSheet) {
         let colors = menu.colors, hub = hub, box = hub ? place.insetBy(dx: 8, dy: 0) : place, radius = hub ? menu.style.radii.control : 0
         let paint = line.dim ? colors.text3 : colors.text
         func draw() {
@@ -428,6 +428,7 @@ final class DrawnLauncherView: DrawnPageView {
                     sheet.ring(box, radius, colors.line2)
                     sheet.fill(CGRect(x: box.minX + 4, y: box.midY - 7, width: 2, height: 14), 1, colors.accent)
                 } else { sheet.fill(CGRect(x: box.minX, y: box.minY, width: 3, height: box.height), 0, colors.accent) }
+                if picked { sheet.ring(box.insetBy(dx: 1, dy: 1), radius, colors.accent, 2) }
             } else if !held { sheet.hover(DrawnSheet.round(box, radius), Paint(colors.raised.rgb, colors.raised.alpha * 0.6)) }
             @MainActor func put(_ piece: Piece, _ x: CGFloat) { piece.put(sheet, CGPoint(x: x, y: place.midY - piece.size.height / 2)) }
             for column in 0..<2 { for row in 0..<3 {
@@ -533,17 +534,23 @@ final class DrawnLauncherView: DrawnPageView {
         if let row = settings.root.rows().first(where: { $0.id == id }) { settings.root.show(row, false) }
     }
 
+    /// An arrow that is still down made the pick: its repeats move nothing.
+    private var picking = false
+
     override func take(_ event: NSEvent) -> Bool {
+        let arrow = [125, 126].contains(event.keyCode)
+        if !event.isARepeat { picking = false }
         // A picked row that has gone since is none.
         guard let picked = state.picked, ids(picked.list).contains(picked.id) else {
-            // The first row looks picked, as the launcher opens: an arrow makes it so, and the next one moves it.
-            guard [125, 126].contains(event.keyCode), let first = ids(.rows).first else { return false }
-            state.pick(first, .rows)
+            // The first row looks as the launcher opens, not picked: an arrow picks it, with the ring, and the next press moves it.
+            guard arrow, let first = ids(.rows).first else { return false }
+            if !event.isARepeat { picking = true; state.pick(first, .rows) }
             return true
         }
+        if picking && arrow { return true }
         // A held Delete takes off one row, and no key moves a list while one of its rows is in hand.
         let takesOff = [51, 117].contains(event.keyCode)
-        if takesOff && event.isARepeat || state.held != nil && (takesOff || [125, 126].contains(event.keyCode)) { return true }
+        if takesOff && event.isARepeat || state.held != nil && (takesOff || arrow) { return true }
         switch event.keyCode {
         case 126: move(picked.id, picked.list, by: -1)
         case 125: move(picked.id, picked.list, by: 1)

@@ -58,6 +58,26 @@ extension SharedLook {
             #expect(window.firstResponder === view)
         }
 
+        @Test("A held arrow picks the launcher's first row and moves nothing; the next press moves it")
+        func heldArrowMovesNothing() throws {
+            let settings = MenuRootSettings(defaults: MenuRootSettingsTests.defaults())
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), settings: settings,
+                                         style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            view.frame = CGRect(x: 0, y: 0, width: 1000, height: 700)
+            view.layoutSubtreeIfNeeded()
+            func down(held: Bool) throws {
+                view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                                 characters: "", charactersIgnoringModifiers: "", isARepeat: held, keyCode: 125)))
+            }
+            let was = settings.root.shownRows().map(\.id)
+            try down(held: true)
+            try down(held: false)
+            for _ in 0..<5 { try down(held: true) }
+            #expect(settings.root.shownRows().map(\.id) == was)
+            try down(held: false)
+            #expect(settings.root.shownRows().map(\.id).prefix(2) == [was[1], was[0]])
+        }
+
         func cursorPage(_ size: CGSize) throws -> DrawnCursorView {
             let look = Look(ghostty: LookTests.FakeGhostty(), defaults: MenuRootSettingsTests.defaults())
             let view = DrawnCursorView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), look: look,
