@@ -97,7 +97,11 @@ class DrawnView: NSView {
 
     override var acceptsFirstResponder: Bool { NSApp.isFullKeyboardAccessEnabled }
 
+    /// A click, a drag, a key or VoiceOver's press on one of its panels.
+    func touched() {}
+
     override func keyDown(with event: NSEvent) {
+        touched()
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return super.keyDown(with: event) }
         if event.keyCode == 48, NSApp.isFullKeyboardAccessEnabled { return step(event.modifierFlags.contains(.shift) ? -1 : 1) }
         if let focus, event.keyCode == 49 || event.keyCode == 36 { return event.isARepeat ? () : focus.panel.press(focus.spot) }
@@ -234,6 +238,10 @@ class DrawnPageView: DrawnView {
     var shown = true { didSet { if shown != oldValue { attend() } } }
     /// The block a link or the search asked for: scrolled to once it stands.
     var landing: BlockLanding? { didSet { if landing?.place != nil { again() } } }
+    /// Where the last link landed: kept there as what is above it grows, until the page is scrolled or
+    /// used, so it never moves under a hand.
+    private var landed: (place: AppSection, y: CGFloat)?
+    override func touched() { landed = nil }
 
     let scroll = NSScrollView()
     /// What scrolls.
@@ -335,17 +343,22 @@ class DrawnPageView: DrawnView {
     }
 
     override final func place() {
+        let kept = landed.flatMap { $0.y == scroll.contentView.bounds.minY ? $0.place : nil }
+        landed = nil
         put(top, CGRect(x: 0, y: 0, width: width, height: top.sheet.size.height))
         put(scroll, CGRect(x: 0, y: top.frame.maxY, width: width, height: max(0, bounds.height - top.frame.maxY)))
         put(page, CGRect(x: 0, y: 0, width: width - track, height: max(stand(), scroll.frame.height)))
         scrolled()
-        guard let landing, let place = landing.place else { return }
-        self.landing = nil
+        let asked = landing?.place == nil ? nil : landing
+        guard let place = asked?.place ?? kept else { return }
         if let at = standing.first(where: { $0.place == place })?.view.frame ?? frame(of: place) {
             scroll.contentView.scroll(to: CGPoint(x: 0, y: min(at.minY, max(0, page.frame.height - scroll.contentView.bounds.height))))
             scroll.reflectScrolledClipView(scroll.contentView)
+            landed = (place, scroll.contentView.bounds.minY)
         }
-        Task { landing.landed() }
+        guard let asked else { return }
+        landing = nil
+        Task { asked.landed() }
     }
 
     /// The blocks one under the other from `y`; where the last ends.
