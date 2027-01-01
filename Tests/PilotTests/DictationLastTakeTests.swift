@@ -1,5 +1,6 @@
 import AppKit
 import PilotCore
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -495,30 +496,38 @@ struct DictationLastTakeTests {
         tap.touched()
         #expect(tap.keyTouches.hand == 4 && tap.touchesNow() == nil, "no tap, no counts to trust")
         // For Show desktop: his last key was Command-Tab, its switcher's arrows with it; the next key or bind ends that.
-        #expect(!tap.switchesApps)
+        #expect(tap.switcher == .closed)
         try press(KeyCode.tab, .maskCommand)
         try press(KeyCode.rightArrow, .maskCommand)
         try press(KeyCode.v, .maskCommand, own: true)
-        #expect(tap.switchesApps && tap.handKeys() == nil)
+        #expect(tap.switcher == .open && tap.handKeys() == nil)
         try press(KeyCode.c, .maskCommand)
-        #expect(!tap.switchesApps)
-        // It switches as Command comes up, and a password field on or off after it does not make it a new one (review 4).
+        #expect(tap.switcher == .closed)
+        // It switches as Command comes up, told once, and Command held again at once changes nothing. A password field on or
+        // off after it does not make it a new one (review 4), nor does a side button.
+        let letGo = Mutex(0)
+        tap.onSwitcherLetGo = { letGo.withLock { $0 += 1 } }
         func command(_ flags: CGEventFlags) throws {
             let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(KeyCode.leftCommand), keyDown: true))
             (event.type, event.flags) = (.flagsChanged, flags)
             _ = tap.handle(type: .flagsChanged, event: event)
         }
+        func commandTab() throws {
+            try command(.maskCommand)
+            try press(KeyCode.tab, .maskCommand)
+            #expect(tap.switcher == .open, "still held")
+            try command([])
+            #expect(tap.switcher == .letGo)
+        }
+        try commandTab()
         try command(.maskCommand)
-        try press(KeyCode.tab, .maskCommand)
-        #expect(!tap.switchedApps, "still held")
         try command([])
-        #expect(tap.switchedApps)
+        #expect(tap.switcher == .letGo && letGo.withLock { $0 } == 1)
         tap.setSecureInput(true)
         tap.setSecureInput(false)
-        #expect(!tap.switchedApps)
-        try press(KeyCode.tab, .maskCommand)
-        #expect(tap.switchedApps)
+        #expect(tap.switcher == .closed)
+        try commandTab()
         tap.isBound = { _ in false }
-        #expect(!tap.mouseButton(4, isDown: true) && !tap.switchedApps, "nor does a side button")
+        #expect(!tap.mouseButton(4, isDown: true) && tap.switcher == .closed)
     }
 }

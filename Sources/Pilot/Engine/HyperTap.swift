@@ -464,7 +464,7 @@ final class HyperTap: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         if on != secureInput {
             touches.hand += 1
-            switchesApps = false
+            switcher = .closed
         }
         secureInput = on
         if on { dictated(dictationKey.reset()) }
@@ -585,7 +585,7 @@ final class HyperTap: @unchecked Sendable {
     /// Key ups the tap will not see (paused, stopped, or dropped while macOS had it off) end every hold now.
     private func releaseAll() {
         touches.hand += 1
-        switchesApps = false
+        switcher = .closed
         // An open ring closes first, running nothing: its trigger's release below was lost, never let go on a wedge.
         closeRing?()
         otherControl(modifiersNow())
@@ -627,23 +627,22 @@ final class HyperTap: @unchecked Sendable {
     func touched() {
         lock.withLock {
             touches.hand += 1
-            switchesApps = false
+            switcher = .closed
         }
     }
 
-    /// His last key was Command-Tab, or an arrow in its switcher (Show desktop: who brought the next app forward).
-    @TapLocked private(set) var switchesApps = false
-
-    @TapLocked private var commandDown = false
-
-    /// Command-Tab switches only as Command comes up, which the tap sees first: while it is held a switch is macOS's own.
-    var switchedApps: Bool { switchesApps && !commandDown }
+    /// Command-Tab was his last key, or an arrow in its switcher (Show desktop: who brought the next app forward). It
+    /// switches only as Command comes up, which the tap sees first: a switch while it is open is macOS's own.
+    enum Switcher { case closed, open, letGo }
+    @TapLocked private(set) var switcher = Switcher.closed
+    /// Command came up with it open.
+    @TapLocked var onSwitcherLetGo: () -> Void = { }
 
     /// His keys by now for the tiler; nil while the tap may not see every key.
     func handKeys() -> HandKeys? {
         lock.lock(); defer { lock.unlock() }
         guard tap != nil, !isPaused, !secureInput else { return nil }
-        return HandKeys(count: touches.hand, switchesApps: switchedApps)
+        return HandKeys(count: touches.hand, switchesApps: switcher == .letGo, switcherOpen: switcher == .open)
     }
 
     /// The counts without the mouse's, which a test's tap never reads.
@@ -651,14 +650,18 @@ final class HyperTap: @unchecked Sendable {
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         lock.lock(); defer { lock.unlock() }
-        if type == .flagsChanged, event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { commandDown = event.flags.contains(.maskCommand) }
+        if type == .flagsChanged, event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark,
+           switcher == .open, !event.flags.contains(.maskCommand) {
+            switcher = .letGo
+            onSwitcherLetGo()
+        }
         let passed = decide(type: type, event: event)
         guard type == .keyDown, passed != nil else { return passed }
         if event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark { touches.own += 1 } else {
             touches.hand += 1
             let code = event.getIntegerValueField(.keyboardEventKeycode)
-            switchesApps = event.flags.contains(.maskCommand)
-                && (code == KeyCode.tab || switchesApps && [KeyCode.leftArrow, KeyCode.rightArrow].contains(code))
+            let switches = code == KeyCode.tab || switcher == .open && [KeyCode.leftArrow, KeyCode.rightArrow].contains(code)
+            switcher = switches && event.flags.contains(.maskCommand) ? .open : .closed
             if code == KeyCode.returnKey || code == KeyCode.keypadEnter, event.flags.isDisjoint(with: [.maskShift, .maskAlternate]) { touches.returns += 1 }
         }
         return passed
@@ -886,7 +889,7 @@ final class HyperTap: @unchecked Sendable {
         if captureMouse != nil, isDown { log.notice("mouse learn: button \(number, privacy: .public) (Mouse \(number + 1, privacy: .public))") }
         let taken = take(mouse.route(MouseKeys.button(number), isDown: isDown, hyper: isDown && isHyperHeld(), learning: captureMouse != nil,
                                      isBound: isBound, holds: isBound))
-        if isDown { if taken { touches.others -= 1 } else { (touches.hand, switchesApps) = (touches.hand + 1, false) } }
+        if isDown { if taken { touches.others -= 1 } else { (touches.hand, switcher) = (touches.hand + 1, .closed) } }
         return taken
     }
 

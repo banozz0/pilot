@@ -645,6 +645,7 @@ final class Engine {
         // Esc cancels Pilot's own take as its pill's ✕ does, the words kept for Undo.
         let dictation = PilotDictation.shared
         handKeys = { [weak tap] in tap?.handKeys() }
+        tap.onSwitcherLetGo = hopping { switcherLetGo() }
         dictation.last.world.touches = { [weak tap] in tap?.touchesNow() }
         dictation.onLive = { [unowned self] live in
             tap.cancelsDictationOnEscape = live
