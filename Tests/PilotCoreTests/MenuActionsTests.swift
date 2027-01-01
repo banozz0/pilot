@@ -244,6 +244,24 @@ struct MenuActionsTests {
         guard case .run(let row) = nav.handle(.number(1)) else { Issue.record("⌘1 ran nothing"); return }
         #expect(row.target == .file(folder.path))
     }
+
+    @Test("A favourite bookmark, read once the menu is up, moves no number already on a row", arguments: [true, false])
+    func lateBookmark(hub: Bool) throws {
+        var bookmark = MenuEntry(title: "A page", target: .action(AppLink.url(bundle: "com.apple.Safari", url: "https://example.com").id), home: .bookmarks)
+        bookmark.ownKind = .bookmark
+        let key = try #require(bookmark.frecencyKey)
+        var nav = MenuNavigator(entries: Self.entries, favourites: ["app:com.apple.TextEdit", key], hub: hub, now: Self.now)
+        nav.provide(.bookmark, home: .bookmarks, [bookmark])
+        #expect(Array(nav.rows.prefix(2)) == [Self.textEdit, bookmark])
+    }
+
+    @Test("A favourite on a mounted network drive is listed without asking the drive")
+    func networkFavourite() {
+        var asked: [String] = []
+        let rows = MenuNavigator.files(of: ["file:/Volumes/Share/plans", "file:/Volumes/Shared", "app:a.one"], network: { ["/Volumes/Share"] },
+                                       exists: { asked.append($0); return false })
+        #expect(rows.map(\.target) == [.file("/Volumes/Share/plans")] && asked == ["/Volumes/Shared"])
+    }
 }
 
 extension MenuNavigator {

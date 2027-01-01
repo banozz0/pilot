@@ -453,7 +453,9 @@ enum AppsModule {
         let own = ext.isEmpty || ext == "app"
         let key = (own ? path : "." + ext) as NSString
         if let cached = fileIcons.object(forKey: key) { return cached }
-        let icon = own ? small(NSWorkspace.shared.icon(forFile: path)) : NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data)
+        // On a network drive the plain folder's or app's: its own is read from the drive, which may hang.
+        let type = own ? (ext == "app" ? .applicationBundle : .folder) : UTType(filenameExtension: ext) ?? .data
+        let icon = own && !NetworkDrives.hold(path) ? small(NSWorkspace.shared.icon(forFile: path)) : NSWorkspace.shared.icon(for: type)
         fileIcons.setObject(icon, forKey: key)
         return icon
     }

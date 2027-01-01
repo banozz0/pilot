@@ -1290,19 +1290,25 @@ public struct MenuNavigator: Sendable {
     }
 
     /// The root's favourites before typing, by name, none twice: the rows pinned with Cmd+K among those the root can list
-    /// untyped, and the pinned files and folders.
+    /// untyped, and the pinned files and folders. Bookmarks come last: they are read once the menu is up, and no number
+    /// already on a row may move then.
     private func pinnedRows() -> [MenuEntry] {
         guard !favourites.isEmpty else { return [] }
         var seen = Set<MenuEntry.Target>()
-        return (entries.filter(Self.listedUntyped) + rootRows + favouriteFiles).filter(isFavourite).sorted(by: Self.byTitle)
-            .filter { seen.insert($0.id).inserted }
+        let pinned = (entries.filter(Self.listedUntyped) + rootRows + favouriteFiles).filter(isFavourite).sorted(by: Self.byTitle)
+        return (pinned.filter { $0.kind != .bookmark } + pinned.filter { $0.kind == .bookmark }).filter { seen.insert($0.id).inserted }
     }
 
     /// The rows of the favourites that name a file or folder still there; one that is gone (a drive not plugged in) keeps
-    /// its place in favourites.json.
-    private static func files(of favourites: Set<String>) -> [MenuEntry] {
-        let paths = favourites.filter { $0.hasPrefix("file:") }.map { String($0.dropFirst(5)) }.filter(FileManager.default.fileExists(atPath:))
-        return MenuEntries.files(paths.map { .init(path: $0) }, home: NSHomeDirectory())
+    /// its place in favourites.json. One on a mounted network drive is listed unasked: a drive that hangs would hold the
+    /// menu up as it opens.
+    static func files(of favourites: Set<String>, network: () -> [String] = NetworkDrives.mounted,
+                      exists: (String) -> Bool = FileManager.default.fileExists(atPath:)) -> [MenuEntry] {
+        let paths = favourites.filter { $0.hasPrefix("file:") }.map { String($0.dropFirst(5)) }
+        guard !paths.isEmpty else { return [] }
+        let drives = network()
+        let there = paths.filter { NetworkDrives.hold($0, drives) || exists($0) }
+        return MenuEntries.files(there.map { .init(path: $0) }, home: NSHomeDirectory())
     }
 
     /// The rows ⌘1 to ⌘9 run: the favourites on the root before typing, the list's own in any other.
