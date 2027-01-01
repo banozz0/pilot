@@ -83,8 +83,10 @@ struct SetupImport {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may be written, and where.
             guard let kind = kind(of: place) else { plan.left.append("\(SetupFile.name(place)): needs a newer Pilot"); continue }
             guard kinds.contains(kind) || Self.always(place) else { continue }
+            if let root = place.path?.root, here.missing.contains(root) { continue }
             taken.append((place, homes(place, value), kind))
         }
+        plan.left += here.missing.sorted { $0.rawValue < $1.rawValue }.map { "Your \($0.rawValue) folder is not there, so nothing was put in it" }
         plan.left += file.newer.map { "\($0): needs a newer Pilot" }
         let on = commandsHere()
         for item in taken { if case .setting(let key) = item.place { try setting(key, item.value, item.kind) } }
@@ -119,12 +121,13 @@ struct SetupImport {
     }
 
     private func homes(_ place: SetupPlace, _ value: SetupValue) -> SetupValue {
-        guard file.homes.contains(place), let data = try? value.data() else { return value }
+        guard file.homes.contains(place), let mark = file.contents.home, let data = try? value.data() else { return value }
+        let home = SetupHome(home: store.home, mark: mark)
         if case .setting = place {
             guard let held = try? value.setting() else { return value }
-            return (try? SetupValue.setting(SetupHome.map(held) { SetupHome.lengthen($0, store.home) })) ?? value
+            return (try? SetupValue.setting(SetupHome.map(held, home.lengthen))) ?? value
         }
-        return SetupHome.json(data) { SetupHome.lengthen($0, store.home) }.map { .bytes($0) } ?? value
+        return SetupHome.json(data, home.lengthen).map { .bytes($0) } ?? value
     }
 
     // MARK: Writing into the plan
@@ -180,6 +183,13 @@ struct SetupImport {
         if store.marks.asks(key) { plan.left.append("\(key): type it here again, so a key typed on this Mac is not sent there"); return }
         if let rule = store.marks.keepsMore[key], !rule.keeps((try? value.setting() as? NSNumber)?.doubleValue, over: (try? old?.setting() as? NSNumber)?.doubleValue) {
             plan.left.append("\(key): this Mac keeps more")
+            return
+        }
+        if key == SetupMerge.tiling {
+            do {
+                guard let coming = try value.setting() as? Data else { throw SetupError("does not read in this Pilot") }
+                set(place, try .setting(SetupMerge.tiling(try old?.setting() as? Data, coming)), kind)
+            } catch { plan.left.append("Tiling: \(error.localizedDescription)") }
             return
         }
         if store.marks.isUnion(key), let old, let mine = try? old.setting() as? [Any], let coming = try? value.setting() as? [Any] {
@@ -394,7 +404,7 @@ struct SetupImport {
         for (place, value) in here.values {
             switch place {
             case .setting(let key) where key != SetupMarks.offKey: on.formUnion(Self.commands(value, setting: true))
-            case .file(.support, let path) where SetupMerge.lists[path] != nil && path != "binds.json" && !path.hasPrefix("frecency"): on.formUnion(Self.commands(value, setting: false))
+            case .file(.support, let path) where SetupMerge.lists[path] != nil && path != "binds.json": on.formUnion(Self.commands(value, setting: false))
             default: break
             }
         }
@@ -422,7 +432,7 @@ struct SetupImport {
                 plan.after.off.append(row.fields["name"]?.string ?? "A quicklink")
             }
             return
-        case .file(.support, let path) where SetupMerge.lists[path] != nil && !path.hasPrefix("frecency"): found = Self.commands(value, setting: false)
+        case .file(.support, let path) where SetupMerge.lists[path] != nil: found = Self.commands(value, setting: false)
         default: return
         }
         found.subtract(on)
@@ -487,9 +497,15 @@ enum SetupRestore {
     static func make(store: SetupStore, here: SetupStore.Snapshot, kept: Setup, kinds: Set<SetupKind>) throws -> SetupPlan {
         guard let facts = kept.contents.kept else { throw SetupError("This is not a copy kept on this Mac.") }
         var plan = SetupPlan(), moved: Set<SetupRoot> = []
-        for root in SetupRoot.allCases where facts.roots[root.rawValue] != store.roots[root]?.path(percentEncoded: false) {
+        for root in SetupRoot.allCases {
+            let then = facts.roots[root.rawValue]
+            // Out now, or when the copy was made: nothing is known of what is in it, so nothing is put there or removed.
+            if here.missing.contains(root) || then == nil {
+                plan.left.append("Your \(root.rawValue) folder is not there, or was not then, so what is in it stays")
+            } else if then != store.roots[root]?.path(percentEncoded: false) {
+                plan.left.append("The \(root.rawValue) folder is another one now, so what is in it stays")
+            } else { continue }
             moved.insert(root)
-            plan.left.append("The \(root.rawValue) folder is another one now, so what is in it stays")
         }
         let now = Dictionary(here.values.keys.map { ($0.folded, $0) }) { a, _ in a }
         let then = Dictionary(kept.values.map { ($0.key.folded, $0) }) { a, _ in a }

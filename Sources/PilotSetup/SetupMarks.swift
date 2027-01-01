@@ -111,6 +111,14 @@ public struct SetupMarks: Codable, Sendable {
         (settings.values.flatMap(\.self) + after.keys + [Self.offKey]).map { "setting:" + $0 }.sorted() + (files.values.flatMap(\.self) + keptOnly).sorted()
     }
 
+    /// The lines of the list a place falls under, in the list's own words: they name nothing of this Mac's.
+    func lines(for place: String) -> [String] {
+        if place.hasPrefix("setting:") { return covers.filter { $0.hasPrefix("setting:") && Self.names($0, place) } }
+        guard place.hasPrefix("file:") else { return [] }
+        let parts = place.dropFirst("file:".count).split(separator: "/").map(String.init)
+        return covers.filter { !$0.hasPrefix("setting:") && Self.leads($0.split(separator: "/").map(String.init), parts) }
+    }
+
     static func covered(_ place: SetupPlace, by covers: [String]) -> Bool {
         switch place {
         case .setting(let key): covers.contains { $0.hasPrefix("setting:") && names(String($0.dropFirst("setting:".count)), key) }
@@ -126,11 +134,23 @@ public struct SetupMarks: Codable, Sendable {
 
     // MARK: Patterns
 
-    /// `name` or a pattern with one `*`.
+    /// `name` or a pattern in which each `*` is any text.
     static func names(_ pattern: String, _ name: String) -> Bool {
-        guard let star = pattern.firstIndex(of: "*") else { return pattern == name }
-        let head = pattern[..<star], tail = pattern[pattern.index(after: star)...]
-        return name.count >= head.count + tail.count && name.hasPrefix(head) && name.hasSuffix(tail)
+        let pieces = pattern.split(separator: "*", omittingEmptySubsequences: false)
+        guard pieces.count > 1, let head = pieces.first, let tail = pieces.last else { return pattern == name }
+        guard name.count >= head.count + tail.count, name.hasPrefix(head), name.hasSuffix(tail) else { return false }
+        var rest = name.dropFirst(head.count).dropLast(tail.count)
+        for piece in pieces.dropFirst().dropLast() where !piece.isEmpty {
+            guard let found = rest.range(of: piece) else { return false }
+            rest = rest[found.upperBound...]
+        }
+        return true
+    }
+
+    /// Whether a folder (or link) at `parts` can hold something the pattern names.
+    static func leads(_ glob: [String], _ parts: [String]) -> Bool {
+        if glob.last == "**", parts.count >= glob.count { return matches(glob.joined(separator: "/"), parts) }
+        return parts.count <= glob.count && zip(glob, parts).allSatisfy { $0 == "**" || names($0, $1) }
     }
 
     private static func fits(_ pattern: String, _ part: String) -> Bool { names(pattern, part) }

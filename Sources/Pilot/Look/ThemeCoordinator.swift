@@ -12,7 +12,7 @@ final class ThemeCoordinator {
     /// The sandbox host takes PILOT_SANDBOX_THEMES=<a throwaway folder with no link in its path> for the theme system, and
     /// as the built-in packs a test bundle lacks its `factory` folder when there is one, else the repo's Packaging/ThemePacks;
     /// that folder is resolved as the app's own bundled packs are (`bundledPacks`).
-    private static let sandbox: (support: URL, factory: String)? = {
+    nonisolated private static let sandbox: (support: URL, factory: String)? = {
         #if DEBUG
         guard isIsolatedTestRun, let folder = ProcessInfo.processInfo.environment["PILOT_SANDBOX_THEMES"], folder.hasPrefix("/") else { return nil }
         let own = folder + "/factory"
@@ -27,8 +27,8 @@ final class ThemeCoordinator {
     /// Pilot.app run from /private/tmp, under App Translocation or behind a linked folder lists its packs. Only this
     /// folder, which comes from the bundle's location and not from a person, is resolved; every folder a person
     /// hands the store still has to be link-free as given.
-    static func bundledPacks(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
-    private static var support: URL { sandbox?.support ?? PilotFolder.support.appending(path: "ThemeSystem") }
+    nonisolated static func bundledPacks(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+    nonisolated private static var support: URL { sandbox?.support ?? PilotFolder.support.appending(path: "ThemeSystem") }
 
     /// Supported Ghostty destination, locally bound and shown in every plan. Portable data cannot replace it.
     static func production() throws -> ThemeCoordinator {
@@ -120,7 +120,8 @@ final class ThemeCoordinator {
         return .stock(next)
     }
 
-    static func persistedPack() throws -> ThemePack? {
+    /// The pack worn, as its record says: read only, so any thread may ask.
+    nonisolated static func persistedPack() throws -> ThemePack? {
         let path = support.appending(path: "state/ownership.json")
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
         let ledger = try ThemeLedger.decode(Data(contentsOf: path))

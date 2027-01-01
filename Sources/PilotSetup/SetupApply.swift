@@ -72,9 +72,9 @@ public final class SetupApply {
     // MARK: Before Pilot closes
 
     /// The preview: what opening `file` would do. Nothing is written.
-    public func preview(_ file: URL, kinds: Set<SetupKind>) throws -> (setup: Setup, plan: SetupPlan, unknown: [String]) {
+    public func preview(_ file: URL, kinds: Set<SetupKind>) throws -> (setup: Setup, plan: SetupPlan) {
         let setup = try SetupFile.read(file), here = try store.snapshot()
-        return (setup, try SetupImport.make(store: store, here: here, file: setup, kinds: kinds, hasApp: hasApp), here.unknown)
+        return (setup, try SetupImport.make(store: store, here: here, file: setup, kinds: kinds, hasApp: hasApp))
     }
 
     public func preview(back name: String, kinds: Set<SetupKind>) throws -> (setup: Setup, plan: SetupPlan) {
@@ -154,7 +154,7 @@ public final class SetupApply {
 
         if exists(now) { try FileManager.default.removeItem(at: now) }
         try FileManager.default.createDirectory(at: now, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var next = Setup(contents: SetupContents(pilot: waiting.pilot, mac: store.macName, saved: store.now()))
+        var next = Setup(contents: SetupContents(pilot: waiting.pilot, mac: store.macName, saved: store.now(), list: store.marks.version))
         for change in plan.changes { next.values[change.place] = change.after }
         try SetupFile.write(next, to: nextFile)
         let result = SetupResult(end: .done, how: waiting.how, title: waiting.title, kept: kept.name,

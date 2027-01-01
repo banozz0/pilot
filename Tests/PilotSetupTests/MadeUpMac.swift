@@ -108,6 +108,13 @@ final class MadeUpMac {
         case "look.windowBorderWidth": return 2.5
         case "capture.settings": return Data(#"{"capturesFolder":"\#(home)/Pictures/Shots","format":"\#(name)"}"#.utf8)
         case "files.imageTextFolders": return ["\(home)/Scans"]
+        case "ai.baseURL.one": return "http://\(name).example/v1"
+        case "capture.backdropPresets": return Data(#"[{"name":"\#(name)","fill":{"image":{"_0":"\#(home)/Pictures/back.jpg"}}}]"#.utf8)
+        case "pilotBlock":
+            return Data(#"""
+            {"rules":[{"appId":"both","workspace":"\#(name)"},{"appId":"\#(name)","workspace":"1"}],"floatAppIds":["both","\#(name)"],"floatApps":[],"floatTitles":["\#(name)"],
+             "gaps":{"inner":\#(name == "anna" ? 7 : 3),"outer":4},"gapsOn":true,"glide":\#(name == "anna"),"topBar":[{"monitor":"\#(name) screen","height":33}],"dock":[{"monitor":"\#(name) screen","height":44}]}
+            """#.utf8)
         case "menu.fallbacks": return ["apps.web:https://example.com/{query}", "scripts.run:\(name).sh"]
         default: return "\(key) of \(name)"
         }
@@ -127,13 +134,13 @@ final class MadeUpMac {
         write("support/rings.json", #"{"version":\#(Rings.version),"rings":[{"id":"\#(name)-ring","name":"\#(name)","slices":[{"action":"scripts.run:\#(name).sh"},\#(empty)]}],"holdAfter":200,"flickRuns":true,"hideNames":false}"#)
         write("support/snippets.json", #"[{"id":"\#(mine)","keyword":";\#(name)","name":"\#(name)","text":"mine"},{"id":"\#(both)","keyword":";both","name":"Both","text":"of \#(name)"}]"#)
         write("support/quicklinks.json", #"[{"id":"\#(mine)","keyword":"\#(name)","name":"\#(name)","url":"https://example.com/\#(name)"},{"id":"\#(both)","keyword":"deep","name":"Deep link","url":"things:///add?by=\#(name)"}]"#)
-        write("support/aliases.json", #"[{"key":"action:\#(name)","alias":"a","title":"A"}]"#)
+        write("support/aliases.json", #"[{"key":"action:\#(name)","alias":"a","title":"A"},{"key":"file:\#(home)/Plan.pdf","alias":"p","title":"Plan"}]"#)
         write("support/ai-commands.json", #"[{"id":"\#(mine)","title":"\#(name)","prompt":"Say it","output":"replace"}]"#)
         write("support/Speech/vocabulary.json", #"{"words":["\#(name)"],"replacements":[{"heard":"pie lot","written":"\#(name)"}]}"#)
-        write("support/favourites.json", #"["action:\#(name)","both"]"#)
+        write("support/favourites.json", #"["action:\#(name)","both","sticker:\#(home)/Stickers/cat.png"]"#)
         write("support/workspace-presets.json", #"{"presets":{"\#(name)":{"name":"\#(name)","apps":[],"openMissing":true,"openWidths":[]}},"workspaces":{"1":"\#(name)"}}"#)
-        write("support/frecency.json", #"{"action:\#(name)":["2026-12-30T10:00:00Z"]}"#)
-        write("support/frecency.typed.json", #"{"action:\#(name)":[{"query":"q","at":"2026-12-30T10:00:00Z"}]}"#)
+        write("support/frecency.json", #"{"action:\#(name)":["2026-12-30T10:00:00Z"],"file:\#(home)/\#(Self.canary).pdf":["2026-12-30T10:00:00Z"]}"#)
+        write("support/frecency.typed.json", #"{"action:\#(name)":[{"query":"\#(Self.canary)","at":"2026-12-30T10:00:00Z"}]}"#)
         write("support/reminders.json", #"{"upcoming":[{"id":"\#(mine)","text":"\#(name)","due":"2027-02-01T10:00:00Z"}]}"#)
         write("support/note-reminders.json", #"{"\#(name).md":"2027-02-01"}"#)
         write("support/Scripts/\(name).sh", "#!/bin/sh\necho \(name)\n", executable: true)
@@ -212,7 +219,10 @@ final class MadeUpMac {
     }
 
     func save(to url: URL) throws {
-        let facts = SetupFacts(pilot: "1.2", theme: .init(id: "void", title: "Void"), webApps: [.init(name: "Mail", url: "https://mail.example.com")])
+        let login = "anna:\(Self.canary)"
+        let facts = SetupFacts(pilot: "1.2", theme: .init(id: "void", title: "Void"), webApps: [
+            .init(name: "Mail", url: "https://\(login)@mail.example.com/in?box=1#top", externalBrowser: "com.apple.Safari", account: "Work", sameSiteHosts: ["example.org"],
+                  settings: .object(["windowSize": .string("phone")]))])
         try SetupFile.write(store.outgoing(facts), to: url)
     }
 }

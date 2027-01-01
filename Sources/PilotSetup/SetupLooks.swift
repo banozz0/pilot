@@ -21,7 +21,8 @@ extension Setup {
             amounts[kind, default: .init()].count += count(place, value, &units)
         }
         amounts[.extensions, default: .init()].count += contents.extensions.count + contents.webApps.count
-        amounts[.theme, default: .init()].count += contents.theme == nil ? 0 : 1
+        amounts[.theme, default: .init()].count += contents.themes.count
+        amounts[.widgets, default: .init()].count += contents.widgets.count
         return Dictionary(uniqueKeysWithValues: amounts.filter { $0.value.count > 0 }.map { ($0.key.rawValue, $0.value) })
     }
 
@@ -40,7 +41,6 @@ extension Setup {
         case "workspace-presets.json": return json.fields["presets"]?.fields.count ?? 0
         case "Speech/vocabulary.json": return (json.fields["words"]?.items.count ?? 0) + (json.fields["replacements"]?.items.count ?? 0)
         case "reminders.json": return json.fields["upcoming"]?.items.count ?? 0
-        case "frecency.json", "frecency.typed.json": return 0
         default: return json.items.count
         }
     }

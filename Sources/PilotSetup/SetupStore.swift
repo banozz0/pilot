@@ -29,6 +29,29 @@ public final class PreferencesSettings: SetupSettings {
     }
 }
 
+/// Why something that was there did not go.
+public enum SetupLeft: String, Sendable {
+    /// A link: what it leads to is not Pilot's.
+    case link
+    /// Nobody said whether it goes: another Pilot's, or not Pilot's at all.
+    case unmarked
+    /// Settings of an extension or a widget that is not on this Mac.
+    case noOwner
+    /// Some settings in it that its extension does not name.
+    case undeclared
+    /// A picked folder that is not there.
+    case missing
+    /// A value Pilot cannot read.
+    case unread
+}
+
+/// Something that was there and did not go, by its name: said on this Mac, never in a file.
+public struct SetupLeftOut: Codable, Equatable, Hashable, Sendable {
+    public var name: String, why: String
+    /// Where it is, as items name their places; nil when it has none.
+    public var place: String?
+}
+
 /// Where one Mac's setup lives, and every read and write of it. A write goes through `SetupChange` alone (SetupApply).
 public final class SetupStore {
     public let settings: any SetupSettings
@@ -39,10 +62,12 @@ public final class SetupStore {
     public let macName: String
     /// A folder that left: to the Trash, or a test's own.
     let trash: (URL) throws -> Void
+    /// The roots a person picked: one that is not there is a drive that is out, never an empty folder.
+    let picked: Set<SetupRoot>
     let now: () -> Date
 
     public init(settings: any SetupSettings, support: URL, notes: URL, canvases: URL, marks: SetupMarks, home: String, macName: String,
-                now: @escaping () -> Date = Date.init,
+                picked: Set<SetupRoot> = [], now: @escaping () -> Date = Date.init,
                 trash: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
         self.settings = settings
         // A root may be a link (notes kept in iCloud): what is below it may not.
@@ -51,6 +76,7 @@ public final class SetupStore {
         self.marks = marks
         self.home = home.hasSuffix("/") ? String(home.dropLast()) : home
         self.macName = macName
+        self.picked = picked
         self.now = now
         self.trash = trash
     }
@@ -74,12 +100,14 @@ public final class SetupStore {
     /// Everything of this Mac's setup, and what could not be read: a kept copy is made only from a whole read.
     public struct Snapshot {
         public var values: [SetupPlace: SetupValue] = [:]
-        /// Settings and files with no mark, by name: never saved, never touched.
-        public var unknown: [String] = []
-        /// Links in a folder of the setup: never followed.
-        public var links: [String] = []
+        /// What is here and does not go though nobody would expect it: never touched either.
+        public var left: [SetupLeftOut] = []
+        /// Picked folders that are not there: nothing is known of what is in them.
+        public var missing: Set<SetupRoot> = []
 
         subscript(_ place: SetupPlace) -> SetupValue? { values[place] }
+
+        mutating func leave(_ name: String, _ why: SetupLeft, _ place: String? = nil) { left.append(.init(name: name, why: why.rawValue, place: place)) }
     }
 
     public func snapshot() throws -> Snapshot {
@@ -88,41 +116,57 @@ public final class SetupStore {
             switch marks.mark(setting: key) {
             case .goes, .after, .keptOnly: if let value = settings.value(key) { snapshot.values[.setting(key)] = try .setting(value) }
             case .stays: break
-            case nil: snapshot.unknown.append("setting \(key)")
+            case nil: snapshot.leave(key, .unmarked, "setting:\(key)")
             }
         }
         for root in SetupRoot.allCases { try walk(root, into: &snapshot) }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: roots[.support]!.path(percentEncoded: false)))?.sorted() ?? [] where !known(name) {
-            snapshot.unknown.append("file \(name)")
-        }
         return snapshot
     }
 
-    /// Whether a name at the top of Pilot's folder has a mark, itself or for something in it.
-    private func known(_ name: String) -> Bool {
-        name == ".DS_Store" || name.hasPrefix(".dat.nosync") || marks.mark(file: "support/" + name) != nil || marks.globs(in: .support).contains { SetupMarks.names($0[0], name) }
+    /// The names in a folder; nil when it does not exist. Anything else that is in the way is an error, never an empty folder.
+    static func names(in url: URL) throws -> [String]? {
+        do { return try FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false)).sorted() } catch {
+            var facts = stat()
+            if lstat(url.path(percentEncoded: false), &facts) != 0, errno == ENOENT { return nil }
+            throw SetupError("\(url.lastPathComponent) could not be read: \(error.localizedDescription)")
+        }
     }
+
+    /// What macOS itself leaves in any folder.
+    private static func isMacOSs(_ name: String) -> Bool { [".DS_Store", ".localized"].contains(name) || name.hasPrefix(".dat.nosync") }
 
     private func walk(_ root: SetupRoot, into snapshot: inout Snapshot) throws {
         let globs = marks.globs(in: root)
         func visit(_ parts: [String]) throws {
             let path = parts.joined(separator: "/"), url = url(root, path)
             var facts = stat()
-            guard lstat(url.path(percentEncoded: false), &facts) == 0 else { return }
+            guard lstat(url.path(percentEncoded: false), &facts) == 0 else {
+                if errno == ENOENT { return }
+                throw SetupError("\(path) could not be read: \(String(cString: strerror(errno)))")
+            }
+            let name = parts[parts.count - 1], place = "\(root.rawValue)/\(path)", mark = marks.mark(file: place), leads = globs.contains { SetupMarks.leads($0, parts) }
+            // In Pilot's own folder everything is somebody's: what has no mark is named, a hidden folder once and never entered.
+            if root == .support, mark == nil, !leads || name.hasPrefix(".") {
+                if !Self.isMacOSs(name) { snapshot.leave(path, .unmarked, "file:\(place)") }
+                return
+            }
             switch facts.st_mode & S_IFMT {
             case S_IFLNK:
-                if globs.contains(where: { Self.leads($0, parts) }) { snapshot.links.append("\(root.rawValue)/\(path)") }
+                if leads { snapshot.leave(path, .link, "file:\(place)") }
             case S_IFDIR:
-                guard globs.contains(where: { Self.leads($0, parts) }) else { return }
-                for name in try FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false)).sorted() { try visit(parts + [name]) }
+                guard leads else { return }
+                for name in try Self.names(in: url) ?? [] { try visit(parts + [name]) }
             case S_IFREG:
-                switch marks.mark(file: "\(root.rawValue)/\(path)") {
+                switch mark {
                 case .goes, .keptOnly: break
+                case nil where root == .support && !Self.isMacOSs(name): snapshot.leave(path, .unmarked, "file:\(place)"); return
                 default: return
                 }
                 do {
-                    if marks.holdsFields("\(root.rawValue)/\(path)") {
-                        for (name, value) in try fields(root, path) { snapshot.values[.field(root, path, name)] = value }
+                    if marks.holdsFields(place) {
+                        let (found, left) = try fields(root, path)
+                        for (name, value) in found { snapshot.values[.field(root, path, name)] = value }
+                        if let left { snapshot.leave(path, left, "file:\(place)") }
                     } else {
                         snapshot.values[.file(root, path)] = try .file(url)
                     }
@@ -130,20 +174,22 @@ public final class SetupStore {
             default: break
             }
         }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: roots[root]!.path(percentEncoded: false)))?.sorted() ?? [] { try visit([name]) }
+        guard let names = try Self.names(in: roots[root]!) else {
+            if picked.contains(root) {
+                snapshot.missing.insert(root)
+                snapshot.leave("Your \(root.rawValue) folder", .missing, "file:\(root.rawValue)")
+            }
+            return
+        }
+        for name in names { try visit([name]) }
     }
 
-    /// Whether a folder (or link) at `parts` can hold something the pattern names.
-    private static func leads(_ glob: [String], _ parts: [String]) -> Bool {
-        if glob.last == "**", parts.count >= glob.count { return SetupMarks.matches(glob.joined(separator: "/"), parts) }
-        return parts.count <= glob.count && zip(glob, parts).allSatisfy { $0 == "**" || SetupMarks.names($0, $1) }
-    }
-
-    /// A settings file's fields but those its manifest calls a password or does not know.
-    private func fields(_ root: SetupRoot, _ path: String) throws -> [(String, SetupValue)] {
+    /// A settings file's fields but those its manifest calls a password or does not know, and why some of the rest stay.
+    private func fields(_ root: SetupRoot, _ path: String) throws -> ([(String, SetupValue)], SetupLeft?) {
         let held = try SetupJSON.read(Data(contentsOf: url(root, path))).fields
-        guard let declared = manifest(for: path) else { return [] }
-        return try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) }
+        guard let declared = manifest(for: path) else { return ([], held.isEmpty ? nil : .noOwner) }
+        let odd = held.keys.contains { !declared.plain.contains($0) && !declared.passwords.contains($0) }
+        return (try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) }, odd ? .undeclared : nil)
     }
 
     struct Manifest { var plain: Set<String> = [], passwords: Set<String> = [], title = "" }
