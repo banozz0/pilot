@@ -201,7 +201,11 @@ public enum BindsPage {
 
     /// What Reset does to `action`, its tooltip.
     public static func resetTip(store: BindStore, action: String) -> String {
-        "Brings back the key from \(store.preset.title)." + (store.hasAdded(action) ? " The keys you added go away." : "")
+        let preset = store.preset.title, keys = store.triggers(for: action).count + store.takenKeys(for: action).count
+        guard store.defaultTrigger(for: action) != nil else {
+            return "\(preset) has no key for it" + (keys == 0 ? "." : keys == 1 ? ", so its key goes away." : ", so its keys go away.")
+        }
+        return "Brings back the key from \(preset)." + (store.hasAdded(action) ? " The keys you added go away." : "")
     }
 
     /// The first key `action` gives up when it moves to `key`, which the editor's Move here names; any key beside it stays

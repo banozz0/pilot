@@ -232,6 +232,8 @@ struct BindPlan: Equatable {
     var freed: String?
     /// The picked action runs on these keys already.
     var already = false
+    /// It is the edited action's other key: Save is off, and the line under the keys says why, as the foot has Unbind there.
+    var own = false
     /// Whether Add key and Move here are offered: for an action with one key. One with more gets another.
     var offersMove: Bool { has.count == 1 && !already && keys != nil }
 
@@ -255,7 +257,7 @@ struct BindPlan: Equatable {
         (self.has, holderID) = (has, holder)
         holderKeeps = key.flatMap { key in holder.flatMap { store.triggers(for: $0, without: key, from: old, on: oldKey).first?.label } }
         // Another key of the edited action's own: saving would only take the edited one away, which Unbind says it does.
-        let own = key.map { key in target == old && old.map { store.triggers(for: $0).contains(key) && key != oldKey ?? store.trigger(for: $0) } ?? false } ?? false
+        own = key.map { key in target == old && old.map { store.triggers(for: $0).contains(key) && key != oldKey ?? store.trigger(for: $0) } ?? false } ?? false
         already = own || key.map(has.contains) ?? false
         // On it already: nothing to save, unless the edited bind gives its key up.
         if already, own || old == nil { enabled = false }
@@ -369,6 +371,7 @@ extension BindEditor {
         if let mouse { return mouseCaption(mouse) }
         if recording { return "Press Hyper and a key, or a plain combo (Cmd, Ctrl or Alt and a key). Press esc to stop." }
         guard let key else { return "Press Record and then the keys, or use Choose key." }
+        if plan.own { return plan.sentence }
         if !key.hyper { return "A plain combo, without Hyper. Pilot uses it in every app, so the apps don't get it." }
         let store = engine.binds.store
         if let action, store.triggers(for: action).contains(key), store.isChanged(action) {

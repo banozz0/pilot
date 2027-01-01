@@ -498,7 +498,7 @@ public struct BindStore: Equatable, Sendable {
     /// gives up its key `on`. Refused, store unchanged, when another action holds the key.
     public mutating func add(_ action: String, _ key: Key, from old: String? = nil, on oldKey: Key? = nil) throws(BindError) {
         if let other = clash(key, for: action, from: old, on: oldKey) { throw .triggerTaken(key, by: other) }
-        if old != action { free(oldKey ?? old.flatMap { triggers[$0] }, of: old) }
+        vacate(old, oldKey, for: action)
         put(action, key)
         rebuild()
     }
@@ -507,8 +507,8 @@ public struct BindStore: Equatable, Sendable {
     @discardableResult
     public mutating func addReplacing(_ action: String, _ key: Key, from old: String? = nil, on oldKey: Key? = nil) -> String? {
         let other = clash(key, for: action, from: old, on: oldKey)
+        vacate(old, oldKey, for: action)
         take(key, from: other)
-        if old != action { free(oldKey ?? old.flatMap { triggers[$0] }, of: old) }
         put(action, key)
         rebuild()
         return other
@@ -542,6 +542,12 @@ public struct BindStore: Equatable, Sendable {
         let next = more.values.filter { $0.action == action && binds[$0.trigger] == action }.map(\.trigger).min { $0.label < $1.label }
         if let next { dropRow(next, of: action) }
         assign(action, next)
+    }
+
+    /// The bind the editor gives to another action leaves its key `on` (its first, unsaid). Before `take`, which has to see
+    /// whether the same action then has a key left.
+    private mutating func vacate(_ old: String?, _ oldKey: Key?, for action: String) {
+        if let old, old != action { free(oldKey ?? triggers[old], of: old) }
     }
 
     /// Replace: `key` off the action that held it. An app or page bound by hand that is left with no key keeps its place in
@@ -613,21 +619,22 @@ public struct BindStore: Equatable, Sendable {
     /// store unchanged, when another action holds the key.
     public mutating func set(_ action: String, to key: Key?, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) throws(BindError) {
         if let key, let other = clash(key, for: action, from: old, on: oldKey) { throw .triggerTaken(key, by: other) }
-        move(action, to: key, moving: moving, from: old, on: oldKey)
+        vacate(old, oldKey, for: action)
+        move(action, to: key, moving: moving ?? (old == action ? oldKey : nil))
     }
 
     /// `set` whatever action held the key, which keeps its others: the editor's Replace. Returns that action.
     @discardableResult
     public mutating func replace(_ action: String, with key: Key, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) -> String? {
         let other = clash(key, for: action, from: old, on: oldKey)
+        vacate(old, oldKey, for: action)
         take(key, from: other)
-        move(action, to: key, moving: moving, from: old, on: oldKey)
+        move(action, to: key, moving: moving ?? (old == action ? oldKey : nil))
         return other
     }
 
-    private mutating func move(_ action: String, to key: Key?, moving: Key?, from old: String?, on oldKey: Key?) {
-        if let old, old != action { free(oldKey ?? triggers[old], of: old) }
-        let moving = moving ?? (old == action ? oldKey : nil) ?? triggers[action]
+    private mutating func move(_ action: String, to key: Key?, moving: Key?) {
+        let moving = moving ?? triggers[action]
         if let key, let moving, moving != first(of: action) {
             // A key beside the first one: the new one takes its place there.
             if moving != key { dropRow(moving, of: action); put(action, key) }
@@ -753,6 +760,9 @@ public struct BindStore: Equatable, Sendable {
         public internal(set) var added: [Row] = [], changed: [Row] = [], clashes: [Refusal] = []
         /// Further keys (W16) new here, each beside its action's first one.
         public internal(set) var keys: [Row] = []
+        /// Keys the file has beside an action's first one that are that action's first here, which a new first one would push
+        /// out: they stay, beside it. Not new, so the summary leaves them out.
+        var kept: [Row] = []
         /// App binds (story 143) new or changed here, and those whose key one of Sven's own binds in that app holds.
         public internal(set) var apps: [AppBind] = [], appClashes: [AppBind] = []
 
@@ -805,7 +815,11 @@ public struct BindStore: Equatable, Sendable {
             if isCustom(row.action) { plan.changed.append(r) } else { plan.added.append(r) }
         }
         for row in try Self.keys(of: file.preset ?? Preset.myBinds.id, in: file).values.sorted(by: { $0.trigger.label < $1.trigger.label }) {
-            guard let action = row.action, binds[row.trigger] != action else { continue }
+            guard let action = row.action else { continue }
+            if binds[row.trigger] == action {
+                if row.trigger == triggers[action], (plan.added + plan.changed).contains(where: { $0.action == action }) { plan.kept.append(Import.Row(action: action, trigger: row.trigger)) }
+                continue
+            }
             if let other = taken[row.trigger] ?? setByHand(row.trigger, not: action) {
                 plan.clashes.append(Refusal(action: action, trigger: row.trigger, takenBy: other))
                 continue
@@ -827,7 +841,7 @@ public struct BindStore: Equatable, Sendable {
         for r in plan.added + plan.changed { assign(r.action, r.trigger) }
         rebuild()
         // Rebuilt after each: the next key goes beside this one only once this one runs.
-        for r in plan.keys { if let key = r.trigger { put(r.action, key); rebuild() } }
+        for r in plan.kept + plan.keys { if let key = r.trigger { put(r.action, key); rebuild() } }
         disabled.formUnion(plan.switchedOff)
         for var b in plan.apps {
             b.disabled = b.action.map(Self.arrivesOff) ?? false

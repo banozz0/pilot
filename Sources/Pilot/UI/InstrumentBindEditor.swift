@@ -368,6 +368,7 @@ extension BindEditor {
                     .keyboardShortcut(searchFocused || formField != nil ? nil : KeyboardShortcut(.delete, modifiers: .command))
                 if let action, engine.binds.store.isChanged(action) {
                     Button { reset() } label: { Label("Reset", systemImage: "arrow.counterclockwise") }.buttonStyle(InstrumentButtonStyle(kind: .ghost))
+                        .help(BindsPage.resetTip(store: engine.binds.store, action: action))
                 }
                 if let refusal { Text(refusal).styleText(\.caption).foregroundStyle(style.color(\.text2)).lineLimit(2) }
             } else if let refusal {

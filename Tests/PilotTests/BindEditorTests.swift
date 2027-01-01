@@ -52,7 +52,7 @@ struct BindEditorTests {
         // A key changed to the action's other one is no save: it would take a key away unsaid.
         for (key, oldKey) in [(Self.ret, Self.t), (Self.t, Self.ret)] {
             let other = edit("apps.terminal", key, on: oldKey)
-            #expect(!other.enabled && other.taken == nil && other.sentence == "apps.terminal is on \(key.label) already.")
+            #expect(!other.enabled && other.own && other.taken == nil && other.sentence == "apps.terminal is on \(key.label) already.")
         }
         #expect(edit("apps.terminal", Self.t, on: Self.t).enabled)
 

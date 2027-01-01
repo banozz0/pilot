@@ -220,6 +220,48 @@ struct SeveralKeysTests {
         #expect(back.triggers(for: Self.shell).count == 2 && back.triggers(for: "windows.close").count == 2)
     }
 
+    @Test("Import that brings another first key keeps this Mac's first one where the file has it too, and does not count it as new")
+    func importingOverFirst() throws {
+        var file = BindStore(presets: Self.tables, actions: Self.actions)
+        try file.set("apps.launcher", to: Key("f"))
+        try file.add("apps.launcher", Key("space"))
+        try file.set("apps.terminal", to: Key("g"))
+        try file.add("apps.terminal", Key("h"))
+        for byHand in [false, true] {
+            var here = BindStore(presets: Self.tables, actions: Self.actions)
+            if byHand { try here.set("apps.terminal", to: Key("h")) }
+            let plan = try here.plan(importing: file.json())
+            #expect(plan.summary(name: "f") == (byHand ? "f: 1 new bind, 1 changed, 0 clashes." : "f: 3 new binds, 0 changed, 0 clashes."))
+            here.apply(plan)
+            #expect(here.triggers(for: "apps.launcher") == [Key("f"), Key("space")] && here.triggers(for: "apps.terminal") == [Key("g"), Key("h")])
+        }
+    }
+
+    @Test("Replace by the editor takes both keys of an app bound by hand, and the app stays listed")
+    func replacingBothKeys() throws {
+        let app = "apps.open:com.example.notes"
+        for moves in [false, true] {
+            var store = BindStore(presets: Self.tables, actions: Self.actions)
+            try store.add(app, Key("j"))
+            try store.add(app, Key("l"))
+            if moves { store.replace("apps.terminal", with: Key("j"), from: app, on: Key("l")) } else { store.addReplacing("apps.terminal", Key("j"), from: app, on: Key("l")) }
+            #expect(store.triggers(for: app).isEmpty && store.actions.contains(app) && store.triggers(for: "apps.terminal") == [Key("j")])
+        }
+    }
+
+    @Test("Reset's tooltip says what becomes of the keys: the preset's comes back, added ones go, and one the preset has none for loses its own")
+    func resetTip() throws {
+        var store = BindStore(presets: Self.tables, actions: Self.actions)
+        try store.set("windows.close", to: Key("x"))
+        #expect(BindsPage.resetTip(store: store, action: "windows.close") == "Brings back the key from Easy.")
+        try store.add("windows.close", Key("y"))
+        #expect(BindsPage.resetTip(store: store, action: "windows.close") == "Brings back the key from Easy. The keys you added go away.")
+        try store.set("apps.terminal", to: Key("j"))
+        #expect(BindsPage.resetTip(store: store, action: "apps.terminal") == "Easy has no key for it, so its key goes away.")
+        try store.add("apps.terminal", Key("k"))
+        #expect(BindsPage.resetTip(store: store, action: "apps.terminal") == "Easy has no key for it, so its keys go away.")
+    }
+
     @Test("A key switched off stays off when it moves, and when its action's other key goes")
     func offStays() throws {
         var store = try Self.open(Self.file([Self.row("preset:easy", Self.shell, "L", off: true), Self.row("preset:easy", Self.shell, "K", off: true)]))
