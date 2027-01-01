@@ -13,7 +13,7 @@ final class ControlStatus {
     var screenRecording: @MainActor (Engine) -> Bool? = { engine in
         BarItemsStore.shared.settings.exactMenuItems ? !engine.barSources.readings.menuApps.pictures.lacksPermission : nil
     }
-    var loginItem: @MainActor () -> (status: LaunchAtLogin.Status, problem: String?) = { (LoginItem.shared.status, LoginItem.shared.problem) }
+    var loginItem: @MainActor () async -> (status: LaunchAtLogin.Status, problem: String?) = { (await LoginItem.shared.read(), LoginItem.shared.problem) }
     var link = CommandLineLink.shared
     /// Reads the login shell's PATH into `link.onPath`.
     var readPath: @MainActor (CommandLineLink) async -> Void = { await $0.readPath() }
@@ -147,7 +147,7 @@ final class ControlStatus {
             return .object(["total": .number(Double(today.total(now: now))), "top": Self.counts(today.top(10, now: now)),
                             "byHour": .array(today.hours(now: now).map { .number(Double($0)) })])
         case .loginItem:
-            let item = loginItem()
+            let item = await loginItem()
             return .object(["wanted": .bool(engine.settings.launchAtLogin), "status": .string(item.status.rawValue),
                             "problem": Self.json(item.problem)])
         case .commandLink:

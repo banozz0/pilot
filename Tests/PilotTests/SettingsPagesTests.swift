@@ -108,6 +108,19 @@ struct SettingsPagesTests {
         #expect(try await waits(true), "a press asks again")
     }
 
+    @Test("In the settings window a press of Launch at login shows no refusal: the login item is the main app's, and what it says stands")
+    func loginItemIsMainApps() async throws {
+        var said: [String: JSONValue] = ["status": .string("requiresApproval"), "problem": .null]
+        let refused = { throw LoginItem.LoginItemRefused() }
+        let item = LoginItem(service: .init(status: { .notRegistered }, register: refused, unregister: refused), main: { said })
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        settings.launchAtLogin = true
+        #expect(item.problem == nil)
+        #expect(await item.read() == .requiresApproval && item.mainStatus == .requiresApproval)
+        said = ["status": .string("notRegistered"), "problem": .string("Operation not permitted")]
+        #expect(await item.read() == .notRegistered && item.problem == "Operation not permitted", "the main app's own failure shows")
+    }
+
     static func clipboard() -> ClipboardSettingsView {
         ClipboardSettingsView(history: ClipboardHistory(defaults: UserDefaults(suiteName: testSuite())!))
     }

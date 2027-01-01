@@ -97,6 +97,8 @@ final class SettingsMirror {
             values[key] = value
             // The change reaches the child's own store, so the page bound to it shows it (SettingsForwarder.adopt).
             Task { await SettingsForwarder.adopt(key, value) }
+            // The main app has applied it by now: what macOS said to that.
+            if key == "launchAtLogin" { Task { _ = await LoginItem.shared.read() } }
         case .binds:
             if case .number(let version)? = fields["version"] { bindsVersion = Int(version) }
         case .store:
@@ -209,6 +211,11 @@ final class SettingsMirror {
     /// key engine every 3 s (it sends no event), the workspaces at each workspace event.
     private func readState(_ parts: String) async {
         adoptState(await quiet(ControlRequest(verb: "status", args: ["--part", parts])))
+    }
+
+    /// The main app's login item, empty without an answer (`LoginItem.read`).
+    func loginItem() async -> [String: JSONValue] {
+        await quiet(ControlRequest(verb: "status", args: ["--part", "loginItem"]))["loginItem"]?.fields ?? [:]
     }
 
     private func adoptState(_ parts: [String: JSONValue]) {
