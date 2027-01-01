@@ -24,8 +24,8 @@ extension TilerTreeTests {
             let delay: Duration, process: Process, window: UInt32
             var isOpen = true, isMinimised = false
             var frames: [(at: ContinuousClock.Instant, rect: CGRect)] = []
-            /// When it last answered which windows it has.
-            var answered = ContinuousClock.now
+            /// When it answered which windows it has.
+            var answers: [ContinuousClock.Instant] = []
 
             init(_ id: Int, answersIn delay: Duration) {
                 (self.delay, process, window) = (delay, Process(pid_t(2_000_000_200 + id)), UInt32(5_000 + id))
@@ -40,7 +40,7 @@ extension TilerTreeTests {
             }
             override func refreshAndGetAliveWindowIds(frontmostAppBundleId: String?) async throws -> [UInt32] {
                 try await Task.sleep(for: delay)
-                answered = .now
+                answers.append(.now)
                 return isOpen ? [window] : []
             }
             override func isMacosNativeFullscreen(_: UInt32, _: CancellationMode) async throws -> Bool? { try await Task.sleep(for: delay); return false }
@@ -59,7 +59,7 @@ extension TilerTreeTests {
         enum Way: CaseIterable { case closed, minimised, quit }
 
         /// One window goes, `told` at once or found by the complete refresh: when the others had their last frame, and the frames.
-        private func leave(_ way: Way, _ delays: [Duration], told: Bool) async throws -> (took: Duration, beforeTheSlowest: Bool, frames: [CGRect], writes: Int, minimised: Bool) {
+        private func leave(_ way: Way, _ delays: [Duration], told: Bool, switching: Bool = false) async throws -> (took: Duration, beforeTheSlowest: Bool, beforeItsApp: Bool, frames: [CGRect], writes: Int, minimised: Bool) {
             try setUpWorkspacesForTests()
             isTilerEnabled = true
             leftApps = [:]
@@ -77,7 +77,7 @@ extension TilerTreeTests {
                 isTilerEnabled = false
             }
             await runHeavyCompleteRefreshSession(.pilotCall("test"), assumeCancellable: false)
-            for app in apps { app.frames = [] }
+            for app in apps { (app.frames, app.answers) = ([], []) }
 
             let going = apps[0], stay = apps.dropFirst()
             switch way {
@@ -89,24 +89,30 @@ extension TilerTreeTests {
             }
             let start = ContinuousClock.now
             if told { windowLeft(going.pid) }
-            await runHeavyCompleteRefreshSession(.pilotCall("test"), assumeCancellable: false)
+            await runHeavyCompleteRefreshSession(.pilotCall("test"), assumeCancellable: false, optimisticallyPreLayoutWorkspaces: switching)
             #expect(leftApps.isEmpty)
             let last = try stay.map { app in
                 let end = try #require(app.frames.last?.rect)
                 return try #require(app.frames.first { $0.rect == end }).at
             }
             let end = try #require(last.max())
-            return (end - start, end < (try #require(stay.map(\.answered).max())), stay.compactMap(\.frames.last?.rect), stay.map(\.frames.count).max() ?? 0,
+            let drawn = try #require(stay.compactMap(\.frames.first?.at).max())
+            return (end - start, end < (try #require(stay.compactMap(\.answers.last).max())), going.answers.first.map { drawn < $0 } ?? true, stay.compactMap(\.frames.last?.rect), stay.map(\.frames.count).max() ?? 0,
                     MacWindow.allWindowsMap[going.window]?.parent is MacosMinimizedWindowsContainer)
         }
 
         @Test(arguments: Way.allCases) func theOthersDoNotWaitForASlowApp(_ way: Way) async throws {
-            let delays: [Duration] = [.milliseconds(2), .milliseconds(2), .milliseconds(300)]
+            let delays: [Duration] = [.milliseconds(2), .milliseconds(2), .milliseconds(100)]
             let before = try await leave(way, delays, told: false), after = try await leave(way, delays, told: true)
             // By order, not by the clock: a busy Mac stretches every time here.
             #expect(after.beforeTheSlowest && !before.beforeTheSlowest, "\(before.took) before, \(after.took) after")
             #expect(after.frames == before.frames && after.writes == 1)
             #expect(after.minimised == (way == .minimised) && before.minimised == after.minimised)
+        }
+
+        /// Another app comes forward as the window goes: what he switched to does not wait for a busy app's answer.
+        @Test func anAppSwitchDoesNotWaitForTheAppThatLostAWindow() async throws {
+            #expect(try await leave(.closed, [.milliseconds(100), .milliseconds(2), .milliseconds(2)], told: true, switching: true).beforeItsApp)
         }
 
         @Test(.enabled(if: ProcessInfo.processInfo.environment["PILOT_RETILE"] != nil)) func timings() async throws {
