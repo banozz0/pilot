@@ -239,8 +239,10 @@ public final class ImageShapes: @unchecked Sendable {
 
     /// Width against height as shown: EXIF orientations 5 to 8 turn the image a quarter.
     static func read(_ url: URL) -> WallpaperCycle.Shape? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap(read)
+    }
+    static func read(_ source: CGImageSource) -> WallpaperCycle.Shape? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { return nil }
         return shape(width: width, height: height, orientation: properties[kCGImagePropertyOrientation] as? Int ?? 1)

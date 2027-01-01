@@ -650,6 +650,7 @@ final class Engine {
         let dictation = PilotDictation.shared
         handKeys = { [weak tap] in tap?.handKeys() }
         tap.onSwitcherLetGo = hopping { switcherLetGo() }
+        tap.onMinimiseKey = hopping { focusedMayMinimise() }
         dictation.last.world.touches = { [weak tap] in tap?.touchesNow() }
         dictation.onLive = { [unowned self] live in
             tap.cancelsDictationOnEscape = live

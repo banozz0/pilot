@@ -37,6 +37,8 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
     // todo think if it's possible to integrate this global mutable state to https://github.com/nikitabobko/AeroSpace/issues/1215
     //      and make deinitialization automatic in deinit
     @MainActor static var allAppsMap: [pid_t: MacApp] = [:]
+    /// Pilot: a test runs whole refresh sessions, on the apps it registered alone.
+    @MainActor static var refreshesInTests = false
     @MainActor private static var wipPids: [pid_t: (latch: AwaitableOneTimeBroadcastLatch, since: ContinuousClock.Instant)] = [:]
     /// Pilot (card agent-bo-95423031): apps whose registration ran past axWaitDeadline, left out until axUnansweredPause ends.
     @MainActor private(set) static var slowSince: [pid_t: ContinuousClock.Instant] = [:]
@@ -516,7 +518,7 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
                 activationPolicy(of: nsApp) { nsApp.activationPolicy }
             }
             // Register new apps
-            let running = NSWorkspace.shared.runningApplications
+            let running = refreshesInTests ? [] : NSWorkspace.shared.runningApplications
             prunePolicies(keeping: Set(running.map(ObjectIdentifier.init)),
                           refreshing: NSWorkspace.shared.frontmostApplication.map(ObjectIdentifier.init))
             for nsApp in appsToRefresh(running: running, registered: MacApp.allAppsMap.values.map(\.nsApp),

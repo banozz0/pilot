@@ -1,17 +1,21 @@
 // Vendored from AeroSpace (MIT, nikitabobko/AeroSpace) at 74a1bf17: Sources/AppBundle/normalizeLayoutReason.swift
+import Darwin
+
+/// Pilot: `apps`, only their windows (layOutWithoutLeft).
 @MainActor
-func normalizeLayoutReason() async throws {
+func normalizeLayoutReason(of apps: Set<pid_t>? = nil) async throws {
+    func asked(_ window: Window) -> Bool { apps?.contains(window.app.pid) != false }
     for workspace in Workspace.all {
-        let windows: [Window] = workspace.allLeafWindowsRecursive
+        let windows: [Window] = workspace.allLeafWindowsRecursive.filter(asked)
         try await _normalizeLayoutReason(workspace: workspace, windows: windows)
     }
-    try await _normalizeLayoutReason(workspace: focus.workspace, windows: macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self))
-    try await validateStillPopups()
+    try await _normalizeLayoutReason(workspace: focus.workspace, windows: macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self).filter(asked))
+    try await validateStillPopups(asked)
 }
 
 @MainActor
-private func validateStillPopups() async throws {
-    for case let popup as MacWindow in macosPopupWindowsContainer.children {
+private func validateStillPopups(_ asked: (Window) -> Bool) async throws {
+    for case let popup as MacWindow in macosPopupWindowsContainer.children where asked(popup) {
         let windowLevel = getWindowLevel(for: popup.windowId)
         try await skippingSlowApp { // Pilot (card agent-bo-95423039)
             if try await popup.isWindowHeuristic(windowLevel, .cancellable) {
