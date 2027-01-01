@@ -233,7 +233,7 @@ final class DrawnLauncherView: DrawnPageView {
         let line: CGFloat = hub ? 12 : 9.5, top: CGFloat = hub ? 21 : 20
         dot(hub ? 8 : 7, hub ? 6 : 7.5, hub ? 6 : 5, colors.accent)
         bar(hub ? 19 : 16, hub ? 7.5 : 8.5, hub ? 46 : 22, colors.text3)
-        if hub { sheet.rule(face.minX, face.minY + 17, face.width) }
+        if hub { sheet.edge(face.minX, face.minY + 17, face.width) }
         sheet.fill(CGRect(x: face.minX + (hub ? 4 : 1), y: face.minY + top, width: face.width - (hub ? 8 : 2), height: line), hub ? 3 : 0, colors.raised)
         for (i, long) in (hub ? [40, 28, 52, 34, 43] : [30, 23, 33, 26, 36, 21, 28, 24]).enumerated() where top + CGFloat(i + 1) * line <= face.height {
             let y = top + CGFloat(i) * line + (line - 3.5) / 2
@@ -318,12 +318,15 @@ final class DrawnLauncherView: DrawnPageView {
     /// How many lines Column's favourites take: as many as are saved until they are read.
     private var pinned: Int { LauncherHome.shared.favourites?.count ?? FavouriteBook.shared.rows.count }
 
+    /// The room between Hub's groups and its Go to rows.
+    private static let groupGap: CGFloat = 18
+
     /// How tall each face is, by its rows.
     private func height(_ list: LauncherList) -> CGFloat {
         let count = list == .rows ? settings.root.shownRows().count : fallbacks.count, rows = CGFloat(count) * rowHeight
         if list == .rows, !hub { return MenuPanelSize.lineRoot(rows: count + pinned, headings: pinned > 0 ? 2 : 1, room: .infinity).height }
         let bars = hub ? MenuPanelSize.hubSearch + MenuPanelSize.hubFoot : MenuPanelSize.lineSearch + 1 + MenuPanelSize.s(42)
-        return bars + (list == .rows ? 12 + CGFloat(groups.count) * Self.groupRow + 39 : 6 + MenuPanelSize.instrumentHeading) + rows + 8
+        return bars + (list == .rows ? 6 + CGFloat(groups.count) * Self.groupRow + Self.groupGap + 39 : 6 + MenuPanelSize.instrumentHeading) + rows + 8
     }
 
     private func face(_ list: LauncherList, width: CGFloat) -> Piece {
@@ -350,7 +353,7 @@ final class DrawnLauncherView: DrawnPageView {
                     y += 6
                     @MainActor func divide(_ heading: Piece) {
                         let tall = MenuPanelSize.classicRootHeading, lined = BarEdge.lined
-                        heading.put(sheet, CGPoint(x: at.x + (lined ? 40 : 20), y: y + (tall - heading.size.height) / 2))
+                        heading.put(sheet, CGPoint(x: at.x + (lined ? 40 : 20), y: y + (tall - heading.size.height) / 2 + (lined ? 0 : ClassicMenu.headingDrop)))
                         if lined {
                             let mid = (y + tall / 2).rounded(), from = at.x + 48 + heading.size.width
                             sheet.fill(CGRect(x: at.x + 20, y: mid, width: 12, height: 1), 0, colors.line2)
@@ -370,7 +373,7 @@ final class DrawnLauncherView: DrawnPageView {
                 } else {
                     y += 6
                     for line in gathered { line.put(sheet, CGPoint(x: at.x, y: y)); y += Self.groupRow }
-                    if opening { y += 6; sheet.edge(at.x, y, width); y += 1 }
+                    if opening { y += Self.groupGap; sheet.edge(at.x, y, width); y += 1 }
                     let tall = opening ? 38 : MenuPanelSize.instrumentHeading
                     heading.put(sheet, CGPoint(x: at.x + 18, y: y + (tall - heading.size.height) / 2))
                     y += tall

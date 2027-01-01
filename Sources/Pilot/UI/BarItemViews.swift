@@ -887,12 +887,12 @@ struct ClockPopover: View {
             hero(now, week: month.week, here: here, ink: ink)
             yearRail(now, here: here, ink: ink)
             grid(month, ink: ink)
-            rule
+            rule.padding(.top, Self.groupGap)
             if !on {
                 showEvents(ink)
             } else if let events {
                 upcoming(ClockMonth.upcoming(events, now: now, timeZone: here), now: now, here: here, ink: ink)
-                rule
+                rule.padding(.top, Self.groupGap)
                 NewEvent(calendar: readings.calendar, hours: hours)
             } else if readings.calendar.refused {
                 refused(ink)
@@ -916,6 +916,9 @@ struct ClockPopover: View {
 
     private var zone: TimeZone? { store.settings.clockZone.flatMap(TimeZone.init(identifier:)) }
     private var hours: TopBarClockFormat { store.settings.clock.hoursAndMinutes }
+
+    /// More room over what comes under the month and over the new event's field, as no line parts them.
+    private static var groupGap: CGFloat { BarEdge.lined ? 0 : 8 }
 
     private var rule: some View {
         EdgeRule().padding(.horizontal, -PopoverMetrics.inset)

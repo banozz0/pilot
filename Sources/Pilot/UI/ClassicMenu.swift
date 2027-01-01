@@ -34,6 +34,8 @@ enum ClassicMenu {
 
     /// The root's row face: 16 pt, a step over a list's.
     static let rootRow: Double = 16
+    /// How far under its middle a heading stands, nearer the rows it names.
+    static let headingDrop: CGFloat = 3
 }
 
 // MARK: - Kinds
@@ -136,6 +138,7 @@ private struct ClassicHeading: View {
             if BarEdge.lined { Rectangle().fill(style.color(\.line)).frame(height: 1) } else { Spacer(minLength: 0) }
         }
         .padding(.horizontal, 20)
+        .offset(y: BarEdge.lined ? 0 : ClassicMenu.headingDrop)
         .frame(maxWidth: .infinity, minHeight: MenuPanelSize.classicRootHeading, maxHeight: MenuPanelSize.classicRootHeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
