@@ -275,6 +275,11 @@ struct StyleTests {
         #expect(kill.allSatisfy { InstrumentRowIcon.glyph($0) == shared })
         #expect(InstrumentRowIcon.shared(MenuBrowseRenders.update().rows) == nil, "Update's rows differ")
         #expect(InstrumentRowIcon.shared(Array(kill.prefix(1))) == nil, "one row repeats nothing")
+        // Before the launcher's first draw this read every listed app's icon, four fifths of its panel's time (2027-01-01).
+        let apps = AppsModule.installedApps().prefix(20).map { MenuEntry(title: $0.name, target: .app($0.bundle)) }
+        let branches = [MenuBranch.emoji, .stickers].map { MenuEntry(title: $0.title, target: .branch($0)) }
+        let read = MemPagesProbe.counted("app icons read") { #expect(InstrumentRowIcon.shared(apps + branches) == nil) }
+        #expect(apps.count > 5 && read == 0, "\(read) icons read")
         let row = MenuEntry(title: "Finder", target: .app("com.apple.finder"))
         let copies = [RowAction.copyPath, .copyBundleID, .copyTitle, .copyID].map { $0.instrumentSymbol(on: row) }
         #expect(Set(copies).count == copies.count, "\(copies)")

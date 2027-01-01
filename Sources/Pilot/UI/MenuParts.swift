@@ -403,10 +403,16 @@ extension InstrumentRowIcon {
         return row.art(tiled: false)
     }
 
-    /// The one glyph every row of `rows` that wears a glyph would wear, when at least two do; nil once two differ.
+    /// The one glyph every row of `rows` that wears a glyph would wear, when at least two do; nil once two differ. The rows
+    /// that may wear a picture are asked last: asking reads it, and the launcher's root has two glyphs that differ, so its
+    /// first open reads only the icons it draws.
     @MainActor static func shared(_ rows: [MenuEntry]) -> String? {
+        func pictured(_ row: MenuEntry) -> Bool {
+            if case .app = row.target { return true }
+            return row.app != nil || row.icon != nil || row.target.filePath != nil
+        }
         var shared: String?, count = 0
-        for row in rows {
+        for row in rows.filter({ !pictured($0) }) + rows.filter(pictured) {
             guard let g = glyph(row) else { continue }
             if let shared, shared != g { return nil }
             shared = g
