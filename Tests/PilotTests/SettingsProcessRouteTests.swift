@@ -3,6 +3,7 @@ import os
 import PilotCore
 import Testing
 @testable import Pilot
+@testable import PilotTiler
 
 /// The settings process's defaults are a throwaway suite (ADR 0019), so a page's edit to a store it holds only a copy of
 /// reaches the main app only as that store's own verbs (MainApp.route). Each row edits a child store as its page does,
@@ -302,6 +303,19 @@ struct SettingsProcessRouteTests {
         let before = SettingsProcess.shown()
         tools.set(.readAloud, on: !was)
         #expect(SettingsProcess.shown() != before)
+    }
+
+    @Test("The settings window's close hands the front back through Pilot, whose tiler keeps Show desktop's windows away (review, 2026-12-31)")
+    func handBackReachesTheTiler() async {
+        let verbs = ControlVerbs()
+        PagePress.registerVerb(verbs)
+        shownDesktop = ShownDesktop(workspace: Workspace.get(byName: "hand-back"), focusedAtPress: nil)
+        defer { shownDesktop = nil }
+        #expect(await verbs.answer(ControlRequest(verb: "page-press", args: ["hand-back", "4242"]), peer: Self.child).ok)
+        shownDesktop?.activated(4242)
+        #expect(shownDesktop?.cameForward == nil, "the app handed the front counts as picked")
+        shownDesktop?.activated(4242)
+        #expect(shownDesktop?.cameForward == 4242)
     }
 
     @Test("AI › Setup's calendar switch shows Pilot's remembered Allow, its Off forgets it and its On remembers it in Pilot, On the spawned child's alone")

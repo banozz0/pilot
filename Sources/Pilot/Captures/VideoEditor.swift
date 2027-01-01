@@ -84,7 +84,7 @@ enum VideoEditor {
         // Opens on Clip: the inspector's Backdrop tab is its own, never the capture editor's panel (BackdropLibrary.panelOpen).
         let model = VideoEditorModel(url: url)
         model.tell = { text, file in
-            HUD.tip(text, seconds: 6, action: file.map { file in HUD.TipAction(title: "Show") { NSWorkspace.shared.activateFileViewerSelecting([file]) } })
+            HUD.tip(text, seconds: 6, action: file.map { file in HUD.TipAction(title: "Show") { NSWorkspace.shared.revealShowing([file]) } })
         }
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         _ = sizeWatch

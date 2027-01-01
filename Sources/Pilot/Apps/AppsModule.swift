@@ -156,7 +156,7 @@ enum AppsModule {
             alog.notice("\(LinkToken.redact(url.absoluteString), privacy: .public): \(bundle, privacy: .public) not installed")
             return false
         }
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { _, error in
+        NSWorkspace.shared.openShowing([url], with: app) { _, error in
             if let error { alog.error("\(LinkToken.redact(url.absoluteString), privacy: .public) in \(bundle, privacy: .public): \(error.localizedDescription, privacy: .public)") }
         }
         alog.notice("\(LinkToken.redact(url.absoluteString), privacy: .public) → \(bundle, privacy: .public)")
@@ -460,7 +460,7 @@ enum AppsModule {
         if AppRole.terminalApps.contains(bundle) { alog.notice("terminal app: \(bundle, privacy: .public) opens via \(RunCaller.name, privacy: .public)") }
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = newInstance
-        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, error in
+        NSWorkspace.shared.openShowing(app: url, config) { _, error in
             if let error { alog.error("open \(bundle, privacy: .public): \(error.localizedDescription, privacy: .public)") }
         }
         return true
@@ -472,7 +472,7 @@ enum AppsModule {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundle }) else {
             return open(bundle: bundle)
         }
-        app.activate()
+        app.activateShowing()
         let pid = app.processIdentifier
         // The menu walk may take up to a second: off the main thread, as DriveModule's pressFront (audit F3).
         Task {
@@ -509,18 +509,18 @@ enum AppsModule {
     static func openWeb(_ url: URL) {
         if let webApp = WebAppDirectory.app(for: url) {
             alog.notice("web \(LinkToken.redact(url.absoluteString), privacy: .public) → web app \(webApp.bundleID, privacy: .public)")
-            NSWorkspace.shared.openApplication(at: webApp.location, configuration: .init()) { _, error in
+            NSWorkspace.shared.openShowing(app: webApp.location) { _, error in
                 if let error { alog.error("web app \(webApp.bundleID, privacy: .public): \(error.localizedDescription, privacy: .public)") }
             }
             return
         }
         if let host = url.host, let webApp = safariWebApp(host: host) {
             alog.notice("web \(host, privacy: .public) → web app \(webApp.lastPathComponent, privacy: .public)")
-            NSWorkspace.shared.openApplication(at: webApp, configuration: .init()) { _, _ in }
+            NSWorkspace.shared.openShowing(app: webApp)
             return
         }
         alog.notice("web \(LinkToken.redact(url.absoluteString), privacy: .public) → default browser")
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.openShowing(url)
     }
 
     /// Safari's "Add to Dock" web apps are bundles in ~/Applications with a com.apple.Safari.WebApp bundle id; the

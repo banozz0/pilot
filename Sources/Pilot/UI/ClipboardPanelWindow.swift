@@ -1185,9 +1185,9 @@ struct ReadingText: View {
 /// rather than runs modal, so the tap keeps going while it is open (card agent-bo-95422784).
 @MainActor
 struct PilotOpener: ClipOpening {
-    func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    func open(_ url: URL) { NSWorkspace.shared.openShowing(url) }
     func openWith(_ urls: [URL]) { FileActions.openWith(urls) }
-    func reveal(_ urls: [URL]) { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+    func reveal(_ urls: [URL]) { NSWorkspace.shared.revealShowing(urls) }
     func copy(_ text: String, tip: String) { SystemModule.copy(text, tip: tip) }
 
     func markUp(_ data: Data, clip: Int64) { if !CapturesModule.open(data, clip: clip) { HUD.tip("That image could not be opened.") } }

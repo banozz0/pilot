@@ -255,7 +255,7 @@ final class PillDrop {
             DropdownBlocks.openPage(layout.layout.extensions, at: i)
         case .pause(let i): DropdownNow.press(i, pause: true)
         case .stop(let i): DropdownNow.press(i, pause: false)
-        case .empty(.music): NSWorkspace.shared.open(URL(filePath: "/System/Applications/Music.app"))
+        case .empty(.music): NSWorkspace.shared.openShowing(app: URL(filePath: "/System/Applications/Music.app"))
         // Choosing views and the pill's extensions is Menu bar › Pill.
         case .choosePages, .empty:
             BarDrops.shared.close(.pill)

@@ -57,7 +57,7 @@ enum InstallModule {
 
     /// A search's page: the App Store's in the App Store, anything else in Zen.
     static func openPage(_ url: URL) {
-        if url.scheme == "macappstore" { NSWorkspace.shared.open(url) } else { AppsModule.open(url, in: MyBinds.zen) }
+        if url.scheme == "macappstore" { NSWorkspace.shared.openShowing(url) } else { AppsModule.open(url, in: MyBinds.zen) }
     }
 
     /// The confirm step's shape: title, what will run, and what runs on yes.

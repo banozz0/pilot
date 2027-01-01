@@ -17,7 +17,7 @@ enum ScriptsModule {
         do { try PilotFolder.makeFolder(folder) } catch {
             return dlog.error("scripts folder: \(error.localizedDescription, privacy: .public)")
         }
-        NSWorkspace.shared.open(folder)
+        NSWorkspace.shared.openShowing(folder)
     }
 
     /// The action a `scripts.run:` id names, with the values the root's answer put in it, labelled with its script's title

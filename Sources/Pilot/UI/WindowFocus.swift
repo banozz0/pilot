@@ -1,4 +1,5 @@
 import AppKit
+import PilotCore
 import PilotTiler
 
 /// Settings and Finish setup open from the menu bar. macOS 26 hands a menu-bar click to its own menu-bar host, so
@@ -40,10 +41,23 @@ enum WindowFocus {
             MainActor.assumeIsolated {
                 stopWatching()
                 // Only while Pilot has the front: otherwise closing the window moves no focus and Sven is elsewhere.
-                if NSApp.isActive { previousApp?.activate(from: .current, options: []) }
+                if NSApp.isActive, let previousApp {
+                    handingBack(to: previousApp)
+                    previousApp.activate(from: .current, options: [])
+                }
                 previousApp = nil
             }
         }
+    }
+
+    /// Said before Pilot gives the front back to `app`: that is no pick, so Show desktop keeps its windows away. The tiler
+    /// runs in the main app, so the settings process tells it there, and waits for the answer: the app must not come
+    /// forward first.
+    static func handingBack(to app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        guard SettingsRole.isOn else { return TilerOwnWindows.handingBack(to: pid) }
+        guard let path = ProcessInfo.processInfo.environment["PILOT_SOCKET"] else { return }
+        _ = SettingsLink.exchange(path, ControlRequest(verb: "page-press", args: ["hand-back", String(pid)]), wait: 0.3)
     }
 
     private static func stopWatching() {

@@ -1115,7 +1115,7 @@ final class Engine {
             })
         }
         try? registry.register(Action(id: "engine.support", label: "Support Pilot", module: .engine) {
-            NSWorkspace.shared.open(GeneralPage.supportURL)
+            NSWorkspace.shared.openShowing(GeneralPage.supportURL)
         })
         // Send feedback (card agent-bo-95423195): unbound; the menu finds both by "feedback".
         for kind in Feedback.Kind.allCases {
@@ -1191,7 +1191,7 @@ final class Engine {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name || $0.bundleIdentifier == name }) else {
             log.error("press: \(name, privacy: .public) is not running, skipped"); return false
         }
-        app.activate()
+        app.activateShowing()
         for _ in 0..<20 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return true }
             usleep(50_000)

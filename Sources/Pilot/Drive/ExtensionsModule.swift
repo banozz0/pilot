@@ -194,7 +194,7 @@ enum ExtensionActions {
         switch action.kind {
         case .open(let target):
             guard let url = ExtensionList.url(target) else { hud("Pilot can't open \(target)."); return nil }
-            NSWorkspace.shared.open(url)
+            NSWorkspace.shared.openShowing(url)
         case .copy(let text): SystemModule.copy(text)
         case .paste(let text): SnippetPaster().paste(text)
         case .hud(let text, let sound):

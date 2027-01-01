@@ -14,7 +14,9 @@ let lockScreenAppBundleId = "com.apple.loginwindow"
 func unparkAllWindows() {
     // Pilot (card agent-bo-95423038): popups, Pilot's top bars among them, were never laid out, so there is nothing to undo.
     for window in MacWindow.allWindowsMap.values where window.parent !== macosPopupWindowsContainer {
-        let monitor = window.macApp.getAxRectForTermination(window.windowId)?.center.monitorApproximation ?? mainMonitorInfo
+        // Pilot: the display its workspace is on; a window parked in a corner has its centre past that display's edge, over
+        // a neighbour. Only one on no workspace (minimized) goes by its frame.
+        let monitor = window.nodeWorkspace?.workspaceMonitor ?? window.macApp.getAxRectForTermination(window.windowId)?.center.monitorApproximation ?? mainMonitorInfo
         let monitorVisibleRect = monitor.visibleRect
         let windowSize = window.lastFloatingSize ?? CGSize(width: monitorVisibleRect.width, height: monitorVisibleRect.height)
         // Pilot: on its own monitor; AeroSpace's offset without the monitor's corner put a second monitor's windows on the main one.

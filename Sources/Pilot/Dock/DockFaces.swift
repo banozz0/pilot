@@ -144,8 +144,8 @@ struct DockWidgetView: View {
         case .install: AppWindowController.shared.open(AppPlace(.extensionCatalogue))
         case .settings(let id): AppWindowController.shared.open(AppPlace(.extensions), extension: id)
         case .askCalendar: Task { await reader.calendar.ask() }
-        case .calendarPrivacy: NSWorkspace.shared.open(ClockCalendar.privacy)
-        case .bluetooth: NSWorkspace.shared.open(Self.bluetoothSettings)
+        case .calendarPrivacy: NSWorkspace.shared.openShowing(ClockCalendar.privacy)
+        case .bluetooth: NSWorkspace.shared.openShowing(Self.bluetoothSettings)
         }
     }
 
@@ -249,10 +249,10 @@ struct DockLiveStack: View {
     var body: some View {
         DockStackPanel(stack: stack, files: extras.files[stack] ?? []) { file in
             BarPanel.shared.close()
-            NSWorkspace.shared.activateFileViewerSelecting([file.url])
+            NSWorkspace.shared.revealShowing([file.url])
         } openFolder: {
             BarPanel.shared.close()
-            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { NSWorkspace.shared.open(folder) }
+            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { NSWorkspace.shared.openShowing(folder) }
         }
     }
 }

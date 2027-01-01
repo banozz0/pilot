@@ -351,6 +351,6 @@ enum SystemModule {
 
     static func pane(_ id: String) {
         slog.notice("settings pane \(id, privacy: .public)")
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:\(id)")!)
+        NSWorkspace.shared.openShowing(URL(string: "x-apple.systempreferences:\(id)")!)
     }
 }

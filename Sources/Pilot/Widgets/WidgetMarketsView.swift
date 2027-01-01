@@ -109,7 +109,7 @@ private struct MarketsOpens: ViewModifier {
             .accessibilityAddTraits(.isLink).accessibilityAction(.default, open)
     }
 
-    private func open() { if let page = symbol.page { NSWorkspace.shared.open(page) } }
+    private func open() { if let page = symbol.page { NSWorkspace.shared.openShowing(page) } }
 }
 
 private extension View {

@@ -3,6 +3,7 @@ import CoreAudio
 import CoreMediaIO
 import Observation
 import PilotCore
+import PilotTiler
 
 /// What the Status lights item shows (Sven, 2026-10-16, Q194-Q196, Q201, Q202): the lit sources among the agents, privacy
 /// and jobs. Every source pushes, nothing here polls, and nothing runs while the item is off every shown bar
@@ -275,12 +276,15 @@ final class StatusLights {
             process.arguments = ["focus", ref]
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
+            for id in SameApp.ghostex {
+                endShownDesktop(opening: NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL)
+            }
             try? process.run()
         case .app(let name):
-            NSWorkspace.shared.runningApplications.first { $0.localizedName == name && $0.activationPolicy == .regular }?.activate()
+            NSWorkspace.shared.runningApplications.first { $0.localizedName == name && $0.activationPolicy == .regular }?.activateShowing()
         case .file(let url):
             let there = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-            NSWorkspace.shared.activateFileViewerSelecting([there ? url : url.deletingLastPathComponent()])
+            NSWorkspace.shared.revealShowing([there ? url : url.deletingLastPathComponent()])
         case .settings(let pane): SystemModule.pane(pane)
         case .none: break
         }

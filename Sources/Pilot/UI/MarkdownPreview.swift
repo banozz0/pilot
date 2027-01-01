@@ -105,7 +105,7 @@ struct MarkdownWebView: NSViewRepresentable {
         var task: Task<Void, Never>?
         var seeThrough = false
         /// What a clicked web or mail link does: opens in its app; the E2E probe watches it instead.
-        static var openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+        static var openLink: (URL) -> Void = { NSWorkspace.shared.openShowing($0) }
 
         func cancel() {
             render?.cancel()

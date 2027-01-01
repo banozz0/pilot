@@ -1402,7 +1402,10 @@ final class PilotMenu {
         onCancel = nil
         logPicks = true
         onPick = nil
-        if restoreFocus { previousApp?.activate() }
+        if restoreFocus, let previousApp {
+            WindowFocus.handingBack(to: previousApp)
+            previousApp.activate()
+        }
         putAway()
         mlog.notice("menu closed")
         cancelled?()
@@ -1924,7 +1927,7 @@ final class PilotMenu {
             CapturesModule.edit(path)
         case .file(let path):
             close(restoreFocus: false)
-            mlog.notice("menu: open file \(path, privacy: .public) \(NSWorkspace.shared.open(URL(fileURLWithPath: path)) ? "opened" : "not opened", privacy: .public)")
+            mlog.notice("menu: open file \(path, privacy: .public) \(NSWorkspace.shared.openShowing(URL(fileURLWithPath: path)) ? "opened" : "not opened", privacy: .public)")
         case .copy(let text):
             close(restoreFocus: true)
             SystemModule.copy(text)
@@ -1979,7 +1982,7 @@ final class PilotMenu {
             mlog.notice("menu: search the web with \(choice.via, privacy: .public)")
         case .openURL(let url):
             close(restoreFocus: false)
-            NSWorkspace.shared.open(url)
+            NSWorkspace.shared.openShowing(url)
             mlog.notice("menu: open a typed web address")
         case .openPage(let place):
             close(restoreFocus: false)
@@ -2090,7 +2093,7 @@ final class PilotMenu {
         }
         guard let url else { return }
         close(restoreFocus: false)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        NSWorkspace.shared.revealShowing([url])
         mlog.notice("menu: show \(url.path, privacy: .public) in Finder")
     }
 }

@@ -11,9 +11,7 @@ extension TilerTreeTests {
     struct AeroCommandCallsTest {
         /// The engine on, each call as the harness's `run` (layout needs real AX, so no runLightSession here).
         private func tiler() -> InProcessTiler {
-            isTilerEnabled = true
-            tilerStarted = true
-            return InProcessTiler { _, body in try await run(body) }
+            testTiler()
         }
 
         /// Windows 1 and 2 side by side on `name`, 1 focused.

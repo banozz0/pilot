@@ -54,7 +54,7 @@ enum ConvertFiles {
             outcome.failed.forEach { convertLog.error("convert: \($0.0.path, privacy: .public) failed, \($0.1, privacy: .public)") }
             let written = outcome.written
             HUD.tip(batch.summary(outcome), seconds: 8,
-                    action: written.isEmpty ? nil : HUD.TipAction(title: "Reveal") { NSWorkspace.shared.activateFileViewerSelecting(written) })
+                    action: written.isEmpty ? nil : HUD.TipAction(title: "Reveal") { NSWorkspace.shared.revealShowing(written) })
         }
         return run
     }
