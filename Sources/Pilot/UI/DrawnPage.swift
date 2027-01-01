@@ -423,7 +423,11 @@ final class DrawnPopUp: NSPopUpButton {
         action = #selector(picked)
         setAccessibilityLabel(label)
     }
-    @objc private func picked() { pick?(indexOfSelectedItem) }
+    /// Picked by keyboard too: the page counts as used.
+    @objc private func picked() {
+        sequence(first: self as NSView, next: \.superview).lazy.compactMap { $0 as? DrawnView }.first?.touched()
+        pick?(indexOfSelectedItem)
+    }
 
     private static var sizes: [[String]: CGSize] = [:]
     static func size(_ titles: [String]) -> CGSize {
