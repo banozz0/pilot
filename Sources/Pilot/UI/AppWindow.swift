@@ -491,7 +491,7 @@ final class AppWindowController: NSObject {
         let w = Self.makeWindow(content: content, styleMask: [.borderless])
         w.alphaValue = 0
         w.ignoresMouseEvents = true
-        w.setFrame(NSRect(origin: NSPoint(x: -20000, y: -20000), size: Self.size), display: false)
+        w.setFrame(NSRect(origin: NSPoint(x: -20000, y: -20000), size: PageBench.size ?? Self.size), display: false)
         window = w
         followLook()
     }
