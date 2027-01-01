@@ -576,7 +576,7 @@ final class DrawnBindsView: DrawnPageView {
         }
         var rows = [kit.row(room, { _ in [picker("First key", swap.first) { state.swap.first = $0 }, kit.symbol("arrow.left.arrow.right", size: kit.words.size, colors.text3),
                                           picker("Second key", swap.second) { state.swap.second = $0 },
-                                          kit.info("Only these keys can be swapped. A Hyper key cannot: pick another Hyper key above the keyboard first.")] },
+                                          kit.info("You can only swap these keys, and not your Hyper key. To swap that one, pick another Hyper key above the keyboard first.")] },
                             [kit.button("Swap", kind: .primary, enabled: refusal == nil) { settings.keySwaps.append(KeySwap(swap.first, swap.second)) }])]
         if let refusal { rows.append(kit.row(room, { [kit.plain(refusal, kit.small, colors.problem, width: $0 - 4).boxed(side: 2)] })) }
         rows += swaps.map { swap in
