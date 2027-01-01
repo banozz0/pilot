@@ -45,5 +45,27 @@ extension SharedLook {
             try await stands(["Suggestions", "apps", "actions"])
             #expect(top == again)
         }
+
+        @Test("The Launcher page has the keyboard once it shows, so the first arrow moves a row")
+        func takesKeys() async throws {
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()),
+                                         settings: MenuRootSettings(defaults: MenuRootSettingsTests.defaults()), style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: .titled, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = view
+            for _ in 0..<100 where window.firstResponder !== view { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(window.firstResponder === view)
+        }
+
+        @Test("The two Macs stay inside Your setup's card at every width", arguments: [780.0, 960, 1100, 1257, 1650])
+        func macsFit(width: Double) throws {
+            let view = DrawnPilotView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), state: PilotPageState(),
+                                      style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            view.frame = CGRect(x: 0, y: 0, width: width, height: 900)
+            view.layoutSubtreeIfNeeded()
+            let card = try #require(view.frame(of: .yourSetup)), screen = try #require(view.scroll.documentView?.subviews.first { $0 is DrawnDesk }).frame
+            #expect(screen.minX >= card.minX + 18 && screen.maxX <= card.midX)
+        }
     }
 }

@@ -225,7 +225,7 @@ struct GeneralPage: View {
 
     var body: some View {
         // What Pilot uses is read only while the page or its Status shows in the window in use.
-        let reads = shown && (model.live || state.popup == .status)
+        let reads = shown && model.onScreen && (model.isKey || state.popup == .status)
         DrawnPilotHost(state: state)
             .sheet(item: $state.popup) { PilotPopup(popup: $0, state: state).pilotSheet() }
             .onChange(of: landing?.place, initial: true) {

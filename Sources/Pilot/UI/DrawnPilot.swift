@@ -188,9 +188,10 @@ final class DrawnPilotView: DrawnPageView {
     private func setupCard(_ size: CGSize) -> Piece {
         let style = style, kit = kit, colors = style.colors, state = state, list = setupRows, top = kit.head + 1
         let over = size.height - top - Self.scene - Self.row * CGFloat(list.count), scene = CGRect(x: 0, y: top, width: size.width, height: Self.scene + (over * 0.35).rounded())
-        // Two Macs, a file and two arrows, closer together where the half is narrow.
-        let mac = Self.macSize, file = CGSize(width: 70, height: 86), arrow: CGFloat = 38
-        let gap = min(20, max(6, (size.width - Self.side * 2 - mac.width * 2 - file.width - arrow * 2) / 4))
+        // Two Macs, a file and two arrows: closer together where the half is narrow, then smaller (`k`).
+        let room = size.width - Self.side * 2, k = min(1, room / (Self.macSize.width * 2 + 70 + 38 * 2 + 6 * 4))
+        let mac = CGSize(width: Self.macSize.width * k, height: Self.macSize.height * k), file = CGSize(width: 70 * k, height: 86 * k), arrow = 38 * k
+        let gap = min(20, max(6 * k, (room - mac.width * 2 - file.width - arrow * 2) / 4))
         var x = ((size.width - mac.width * 2 - file.width - arrow * 2 - gap * 4) / 2).rounded()
         let first = CGRect(x: x, y: (scene.midY - mac.height / 2).rounded(), width: mac.width, height: mac.height)
         x = first.maxX + gap
@@ -206,21 +207,21 @@ final class DrawnPilotView: DrawnPageView {
                 sheet.fill(i == 0 ? edge.subtracting(hole) : edge, colors.sunken)
                 sheet.ring(frame, 9, colors.line3, 1.5)
             }
-            let icons = dock, each: CGFloat = 15, step = each + 3.5
-            var left = screen.midX - (CGFloat(icons.count) * step - 3.5) / 2
+            let icons = dock, each = 15 * k, step = each + 3.5 * k
+            var left = screen.midX - (CGFloat(icons.count) * step - 3.5 * k) / 2
             for icon in icons {
-                sheet.image(icon, CGRect(x: left, y: screen.maxY - 6 - each, width: each, height: each))
+                sheet.image(icon, CGRect(x: left, y: screen.maxY - 6 * k - each, width: each, height: each))
                 left += step
             }
             sheet.ring(second.insetBy(dx: 5, dy: 5), 4, colors.line)
-            kit.mark(30, colors.line3, colors.line3).put(sheet, CGPoint(x: second.midX - 15, y: second.midY - 15))
+            kit.mark(30 * k, colors.line3, colors.line3).put(sheet, CGPoint(x: second.midX - 15 * k, y: second.midY - 15 * k))
             for x in arrows {
                 let line = CGMutablePath()
                 line.addLines(between: [CGPoint(x: x + 1, y: scene.midY), CGPoint(x: x + arrow - 1, y: scene.midY)])
                 line.addLines(between: [CGPoint(x: x + arrow - 8, y: scene.midY - 6), CGPoint(x: x + arrow - 1, y: scene.midY), CGPoint(x: x + arrow - 8, y: scene.midY + 6)])
                 sheet.line(line, colors.text2, 1.3)
             }
-            let fold: CGFloat = 22, flap = CGMutablePath()
+            let fold = 22 * k, flap = CGMutablePath()
             flap.addLines(between: [CGPoint(x: paper.maxX - fold, y: paper.minY - 1), CGPoint(x: paper.maxX + 1, y: paper.minY - 1), CGPoint(x: paper.maxX + 1, y: paper.minY + fold)])
             flap.closeSubpath()
             sheet.fill(DrawnSheet.round(paper, 5).subtracting(flap), colors.inverse)
@@ -228,7 +229,7 @@ final class DrawnPilotView: DrawnPageView {
             turned.addLines(between: [CGPoint(x: paper.maxX - fold, y: paper.minY), CGPoint(x: paper.maxX - fold, y: paper.minY + fold), CGPoint(x: paper.maxX, y: paper.minY + fold)])
             turned.closeSubpath()
             sheet.fill(turned, Paint(colors.onInverse.rgb, colors.onInverse.alpha * 0.25))
-            kit.mark(25, colors.onInverse, colors.accentLine).put(sheet, CGPoint(x: paper.midX - 12.5, y: paper.minY + 38))
+            kit.mark(25 * k, colors.onInverse, colors.accentLine).put(sheet, CGPoint(x: paper.midX - 12.5 * k, y: paper.minY + 38 * k))
             sheet.rule(0, scene.maxY, size.width)
             self?.rows(list, sheet, in: CGRect(x: 0, y: scene.maxY + 1, width: size.width, height: size.height - scene.maxY - 1))
         }

@@ -121,7 +121,7 @@ class DrawnView: NSView {
     override func resignFirstResponder() -> Bool { unring(); return super.resignFirstResponder() }
 
     private func step(_ by: Int) {
-        let all = panels.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
+        let all = panels.filter { !$0.isHidden }.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
         let at = (focus ?? left).flatMap { now in all.firstIndex { $0.panel === now.panel && $0.spot == now.spot } }
         let next = at.map { $0 + by } ?? (by > 0 ? 0 : all.count - 1)
         unring()

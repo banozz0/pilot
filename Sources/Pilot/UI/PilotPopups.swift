@@ -29,7 +29,7 @@ private struct PilotStatusPopup: View {
     private static let info = "Pilot is everything that keeps running when this window is closed. This window has its own number because its memory is freed when you close it. It works hardest just after it opens and when you switch pages. Activity Monitor shows the same numbers with a row for each part. The percentages are of one processor core. Your web apps and anything you run in Terminal drop aren't included."
 
     var body: some View {
-        SettingsPopup(title: "Status", detail: "How much Pilot uses, and if all its parts are running", size: CGSize(width: 560, height: 330)) {
+        SettingsPopup(title: "Status", detail: "How much Pilot uses, and if all its parts are running", size: CGSize(width: 560, height: 354)) {
             KitBlock {
                 BlockRow(first: true) {
                     Text("Pilot's own use")

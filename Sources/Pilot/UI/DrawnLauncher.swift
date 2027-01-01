@@ -110,10 +110,12 @@ final class DrawnLauncherView: DrawnPageView {
 
     func still(_ image: NSImage?) { for desk in desks { desk.still = image } }
 
-    /// What the page reads from elsewhere, once it is on the screen.
+    /// The keyboard, when nothing else has it, so the first arrow works without a click; and what the page reads from
+    /// elsewhere, once it is on the screen.
     override func attend() {
         guard shown, window != nil else { return }
         AfterCommit.observe(repeats: false) { [weak self] in
+            if let self, shown, let window, window.firstResponder === window { takeKeys() }
             LauncherHome.shared.read()
             Task {
                 let options = MenuRootSettings.fallbackOptions(fills: await Task.detached { ScriptCommand.fills(ScriptCommand.find()) }.value)
@@ -532,7 +534,8 @@ final class DrawnLauncherView: DrawnPageView {
     }
 
     override func take(_ event: NSEvent) -> Bool {
-        guard let picked = state.picked else {
+        // A picked row that has gone since is none.
+        guard let picked = state.picked, ids(picked.list).contains(picked.id) else {
             // The first row looks picked, as the launcher opens: an arrow makes it so, and the next one moves it.
             guard [125, 126].contains(event.keyCode), let first = ids(.rows).first else { return false }
             state.pick(first, .rows)

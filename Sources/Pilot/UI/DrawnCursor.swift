@@ -249,7 +249,7 @@ final class DrawnCursorView: DrawnPageView {
             turned.closeSubpath()
             sheet.fill(turned, Paint(0xC9C9D2))
             for i in 0..<4 { sheet.fill(CGRect(x: page.minX + 9 * k, y: page.minY + (27 + 8 * CGFloat(i)) * k, width: (i == 3 ? 20 : 32) * k, height: 2 * k), 1, Paint(0xB4B5C0)) }
-            name.put(sheet, CGPoint(x: at.x + (width - name.size.width) / 2, y: at.y + page.maxY - at.y + 8))
+            name.put(sheet, CGPoint(x: at.x + (width - name.size.width) / 2, y: page.maxY + 8))
         }
     }
 
@@ -463,6 +463,7 @@ final class CursorTryArea: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        owner?.touched()
         dragging = file.contains(convert(event.locationInWindow, from: nil))
         if dragging { NSCursor.closedHand.push() }
     }
