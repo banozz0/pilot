@@ -45,5 +45,79 @@ extension SharedLook {
             try await stands(["Suggestions", "apps", "actions"])
             #expect(top == again)
         }
+
+        @Test("The Launcher page has the keyboard once it shows, so the first arrow moves a row")
+        func takesKeys() async throws {
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()),
+                                         settings: MenuRootSettings(defaults: MenuRootSettingsTests.defaults()), style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: .titled, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = view
+            for _ in 0..<100 where window.firstResponder !== view { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(window.firstResponder === view)
+        }
+
+        @Test("A held arrow picks the launcher's first row and moves nothing; the next press moves it")
+        func heldArrowMovesNothing() throws {
+            let settings = MenuRootSettings(defaults: MenuRootSettingsTests.defaults())
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), settings: settings,
+                                         style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            view.frame = CGRect(x: 0, y: 0, width: 1000, height: 700)
+            view.layoutSubtreeIfNeeded()
+            func down(held: Bool) throws {
+                view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                                 characters: "", charactersIgnoringModifiers: "", isARepeat: held, keyCode: 125)))
+            }
+            let was = settings.root.shownRows().map(\.id)
+            try down(held: true)
+            try down(held: false)
+            for _ in 0..<5 { try down(held: true) }
+            #expect(settings.root.shownRows().map(\.id) == was)
+            try down(held: false)
+            #expect(settings.root.shownRows().map(\.id).prefix(2) == [was[1], was[0]])
+        }
+
+        func cursorPage(_ size: CGSize) throws -> DrawnCursorView {
+            let look = Look(ghostty: LookTests.FakeGhostty(), defaults: MenuRootSettingsTests.defaults())
+            let view = DrawnCursorView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), look: look,
+                                       cursors: .of(look), effects: .of(look), state: CursorPageState(), style: StyleTokens.of(look.style, theme: look.theme))
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layoutSubtreeIfNeeded()
+            return view
+        }
+
+        @Test("The Cursor page's desktop fills a window made taller in one step")
+        func cursorDesktopFills() throws {
+            let view = try cursorPage(CGSize(width: 1650, height: 1100))
+            view.frame.size.height = 1500
+            view.layoutSubtreeIfNeeded()
+            let area = try #require(view.page.subviews.first { $0 is CursorTryArea })
+            #expect(abs(area.frame.maxY - (1500 - 18)) <= 2)
+        }
+
+        @Test("A link to one of the cursor's own settings shows its card, one to an effect shows Effects")
+        func cursorLinks() async throws {
+            let view = try cursorPage(CGSize(width: 780, height: 700))
+            var seen: CGRect { view.scroll.contentView.bounds }
+            let effects = try #require(view.frame(of: .cursorEffects)).minY
+            view.ringed = "look.cursorShape"
+            for _ in 0..<100 where seen.minY == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(seen.minY > 0 && seen.maxY <= effects + 1)
+            let first = seen.minY
+            view.ringed = "look.cursorRing"
+            for _ in 0..<100 where seen.minY == first { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(seen.maxY > effects + 100)
+        }
+
+        @Test("The two Macs stay inside Your setup's card at every width", arguments: [780.0, 960, 1100, 1257, 1650])
+        func macsFit(width: Double) throws {
+            let view = DrawnPilotView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), state: PilotPageState(),
+                                      style: StyleTokens.of(Look.shared.style, theme: Look.shared.theme))
+            view.frame = CGRect(x: 0, y: 0, width: width, height: 900)
+            view.layoutSubtreeIfNeeded()
+            let card = try #require(view.frame(of: .yourSetup)), screen = try #require(view.scroll.documentView?.subviews.first { $0 is DrawnDesk }).frame
+            #expect(screen.minX >= card.minX + 18 && screen.maxX <= card.midX)
+        }
     }
 }

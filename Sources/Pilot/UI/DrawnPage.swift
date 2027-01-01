@@ -121,7 +121,7 @@ class DrawnView: NSView {
     override func resignFirstResponder() -> Bool { unring(); return super.resignFirstResponder() }
 
     private func step(_ by: Int) {
-        let all = panels.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
+        let all = panels.filter { !$0.isHidden }.flatMap { panel in panel.sheet.spots.indices.map { (panel: panel, spot: $0) } }
         let at = (focus ?? left).flatMap { now in all.firstIndex { $0.panel === now.panel && $0.spot == now.spot } }
         let next = at.map { $0 + by } ?? (by > 0 ? 0 : all.count - 1)
         unring()
@@ -242,6 +242,12 @@ class DrawnPageView: DrawnView {
     /// used, so it never moves under a hand.
     private var landed: (place: AppSection, y: CGFloat)?
     override func touched() { landed = nil }
+    /// Any press inside counts, the system's own controls and hosted blocks too.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit != nil, [.leftMouseDown, .rightMouseDown].contains(NSApp.currentEvent?.type) { touched() }
+        return hit
+    }
 
     let scroll = NSScrollView()
     /// What scrolls.
