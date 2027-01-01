@@ -5,8 +5,10 @@ import SwiftUI
 
 /// Home in the panel (pilot-ui-redesign T6, round 2's shots 7c-home and 7c-search): the date and the greeting, Hyper's
 /// state (or what needs you) beside them, one search over every setting, page and bind (⌘F), then the four switches
-/// that matter, the Pilot menu's own (Dropdown.Switch.four), as tiles; Jump back in, the settings changed last with their
-/// values; the workspaces, today's presses and the binds pressed most (home-layout: Home fills a big window). While the search holds words its results take the switches' place, grouped by tab path with each value;
+/// that matter, the Pilot menu's own (Dropdown.Switch.four), as tiles; Your keys, the keyboard coloured by how often each
+/// key ran, with a bind never pressed (Sven, Q887); Jump back in, the settings changed last with their values; the
+/// workspaces, today's presses and the binds pressed most (home-layout: Home fills a big window). While the search holds
+/// words its results take the switches' place, grouped by tab path with each value;
 /// ↑↓ pick one, Return opens it. The switches carry the accent; the rest is neutral.
 struct InstrumentHome: View {
     @Environment(Engine.self) private var engine
@@ -37,31 +39,28 @@ struct InstrumentHome: View {
         VStack(alignment: .leading, spacing: 0) {
             head(hits: hits, typed: typed)
             field(query, hits: hits).padding(.top, 14)
-            ScrollView {
-                if typed {
-                    SearchResultsList(hits: hits) { open($0) }.padding(.top, 12)
-                } else {
-                    // The switches in a row of tiles, then the cards in pairs: Jump back in beside the workspaces, today's
-                    // presses beside the binds pressed most; one column and two tiles a row in a small window (home-layout).
-                    let now = self.now
-                    // Built a piece at a time on a first visit, as every page is (Staged, PageDeck.buildInView): the
-                    // switches, then each card, so no frame waits on all of them. Today is as tall as a full Most pressed,
-                    // so neither resizes the other as it lands.
-                    VStack(spacing: HomeGrid.spacing) { Staged {
-                        HomeSwitches()
-                        HomeCardGrid { Staged {
-                            HomeJumpBack(keys: sources.recent(), schema: sources.schema) { key, place in
+            let now = self.now, recent = sources.recent()
+            // The cards' arrangement follows the room under the search, known as it lays out: no size is read back into state,
+            // so a first visit builds once.
+            GeometryReader { room in
+                ScrollView {
+                    if typed {
+                        SearchResultsList(hits: hits) { open($0) }.padding(.top, 12)
+                    } else {
+                        // Built a piece at a time on a first visit, as every page is (Staged, PageDeck.buildInView): the
+                        // switches, then each card, so no frame waits on all of them.
+                        VStack(spacing: HomeGrid.spacing) { Staged {
+                            HomeSwitches()
+                            HomeCards(mode: .init(room.size), now: now, recent: recent, schema: sources.schema, open: place) { key, place in
                                 if let model { model.go(place); model.ring(key) } else { go(place) }
                             }
-                            HomeWorkspacesCard(open: place)
-                            HomeTodayCard(now: now)
-                            HomeBusiestCard(now: now, open: place)
+                            .equatable()
                         } }
-                    } }
-                    .padding(.top, 14).padding(.bottom, 12)
+                        .padding(.top, 14).padding(.bottom, 12)
+                    }
                 }
+                .scrollIndicators(.never)
             }
-            .scrollIndicators(.never)
         }
         .padding(.horizontal, Self.side).padding(.top, 20)
         // A big window (Sven on build 3160, a tiled window about 1700 by 1290: "a lot of open space"): the grid fills it up
@@ -154,12 +153,59 @@ struct InstrumentHome: View {
     }
 }
 
+/// The cards under the switches, arranged for the window's room (HomeGrid.Mode). Equal while the room keeps its arrangement,
+/// so a window being resized draws no card again.
+private struct HomeCards: View, @MainActor Equatable {
+    @Environment(Engine.self) private var engine
+    let mode: HomeGrid.Mode
+    let now: Date
+    let recent: [String]
+    let schema: () -> SettingsSchema
+    let open: (AppPlace) -> Void
+    let openSetting: (String, AppPlace) -> Void
+
+    static func == (a: HomeCards, b: HomeCards) -> Bool { a.mode == b.mode && a.now == b.now && a.recent == b.recent }
+
+    var body: some View {
+        // The binds are read here and the presses under it: a press reads no bind again. Only the big board draws pictures.
+        HomeCardsShown(cards: self, binds: HomeBinds(engine: engine, pictures: mode == .big))
+    }
+}
+
+private struct HomeCardsShown: View {
+    @Environment(Engine.self) private var engine
+    @Environment(\.pageShown) private var shown
+    let cards: HomeCards
+    let binds: HomeBinds
+    @State private var held = HomeHeld()
+
+    var body: some View {
+        let mode = cards.mode, now = cards.now, open = cards.open, boards = KeyboardCaptions.current
+        let use = HomeKeyUse(binds: binds, counts: held.counts(engine, shown: shown), board: boards.compact,
+                             layerKeys: engine.settings.layerKeys)
+        // Beside the keyboard the bind never pressed is the keyboard card's own.
+        let never = mode == .big || mode == .small ? use.never : nil
+        HomeCardGrid(mode: mode, never: never != nil) { Staged {
+            if mode != .small { HomeKeysCard(use: use, boards: boards, mode: mode) }
+            if let never { HomeNeverCard(never: never, page: never.page(binds), row: mode == .small, open: open) }
+            HomeJumpBack(keys: cards.recent, schema: cards.schema, open: cards.openSetting)
+            HomeWorkspacesCard(open: open)
+            HomeTodayCard(now: now, wide: mode == .big)
+            HomeBusiestCard(now: now, open: open)
+        } }
+    }
+}
+
 /// A Home card (home-layout): its eyebrow, a link to the page it glances at, then its content, on the card surface and
 /// as tall as the grid gives it, its content at the top.
-private struct HomeCard<Content: View>: View {
+struct HomeCard<Content: View>: View {
     @Environment(\.style) private var style
     let title: String
     var trailing: String?
+    /// A quieter word after the eyebrow.
+    var note: String?
+    /// The keyboard's colours, from Rarely to Often, at the right.
+    var heat = false
     /// The page the eyebrow's link opens, its title the link's words.
     var page: AppPage?
     var open: (AppPlace) -> Void = { _ in }
@@ -170,7 +216,9 @@ private struct HomeCard<Content: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 InstrumentEyebrow(text: title, role: \.text2)
                 if let trailing { Text(trailing).styleText(\.small).foregroundStyle(style.color(\.text2)).lineLimit(1) }
+                if let note { Text(note).styleText(\.small).foregroundStyle(style.color(\.quiet)).lineLimit(1) }
                 Spacer(minLength: 8)
+                if heat { HomeHeatScale() }
                 if let page {
                     Button { open(AppPlace(page)) } label: {
                         HStack(spacing: 3) {
@@ -266,10 +314,13 @@ private struct HomeJumpBack: View {
                 Button { open(row.key, row.place) } label: {
                     HStack(spacing: 10) {
                         Text(row.name).styleText(\.row).foregroundStyle(style.color(\.text)).layoutPriority(1)
-                        Text(row.place.page.title).styleText(\.body).foregroundStyle(style.color(\.text3))
+                        // The page and the value stay whole; a long name gives way.
+                        Text(row.place.page.title).styleText(\.body).foregroundStyle(style.color(\.text3)).fixedSize()
                         Spacer(minLength: 12)
+                        let whole = row.value.count <= 20
                         Text(row.value).styleText(\.mono).foregroundStyle(style.color(\.text2)).truncationMode(.middle)
-                            .frame(maxWidth: 220, alignment: .trailing)
+                            .fixedSize(horizontal: whole, vertical: false)
+                            .frame(minWidth: whole ? nil : 120, maxWidth: whole ? nil : 220, alignment: .trailing)
                     }
                     .lineLimit(1)
                     .padding(.horizontal, 16).frame(height: style.points(40))
@@ -376,6 +427,8 @@ private struct HomeTodayCard: View {
     @Environment(\.style) private var style
     @Environment(\.pageShown) private var shown
     let now: Date
+    /// Across the whole grid: the number at the left, the bars beside it.
+    let wide: Bool
     @State private var held = HomeHeld()
 
     var body: some View {
@@ -383,23 +436,28 @@ private struct HomeTodayCard: View {
         let total = today.total(now: now), hours = today.hours(now: now)
         let hour = Calendar.current.component(.hour, from: now)
         HomeCard(title: "Today") {
-            VStack(alignment: .leading, spacing: 6) {
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            layout {
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
                     Text("\(total)").font(style.font(\.display, size: 30)).tracking(-0.6).foregroundStyle(style.color(\.text))
                     Text(total == 0 ? "No binds run yet today." : "binds run since midnight").styleText(\.body).foregroundStyle(style.color(\.text2))
                 }
-                HomeHourBars(hours: hours, now: hour, bar: style.color(\.text3), lit: style.color(\.text2), track: style.color(\.line))
-                    .frame(minHeight: style.points(80), maxHeight: .infinity)
-                    .accessibilityHidden(true)
-                HStack(spacing: 0) {
-                    ForEach(["00", "06", "12", "18"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .leading) }
+                .frame(width: wide ? 240 : nil, alignment: .leading)
+                VStack(spacing: 6) {
+                    // The hour now apart from the rest on glass too, where text3 is text2 (Transparency).
+                    HomeHourBars(hours: hours, now: hour, bar: style.color(\.quiet), lit: style.color(\.text2), track: style.color(\.line))
+                        .frame(minHeight: style.points(80), maxHeight: .infinity)
+                    HStack(spacing: 0) {
+                        ForEach(["00", "06", "12", "18"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                    .styleText(\.small).foregroundStyle(style.color(\.text2))
                 }
-                .styleText(\.small).foregroundStyle(style.color(\.text2)).accessibilityHidden(true)
+                .accessibilityHidden(true)
             }
             .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 14)
         }
-        // A full Most pressed's height: its eyebrow and five rows.
-        .frame(minHeight: style.points(40) * CGFloat(HomeBusiestCard.most + 1))
+        // A full Most pressed's height: its eyebrow and five rows; alone in its row a little less.
+        .frame(minHeight: wide ? style.points(210) : style.points(40) * CGFloat(HomeBusiestCard.most + 1))
     }
 }
 
@@ -409,11 +467,21 @@ private struct HomeTodayCard: View {
 @MainActor
 final class HomeHeld {
     private var presses = TodayPresses()
+    private var all: [String: Int]?
     private var cells: (answering: Bool, cells: [OccupiedWorkspace], focused: String?) = (true, [], nil)
 
     func today(_ engine: Engine, shown: Bool) -> TodayPresses {
         if shown { presses = engine.today }
         return presses
+    }
+
+    /// Every action's presses of all time; nil when they could not be read. They move with today's.
+    func counts(_ engine: Engine, shown: Bool) -> [String: Int]? {
+        if shown {
+            _ = (engine.today, engine.pressLog.countsRead)
+            all = engine.pressLog.counts?.counts
+        }
+        return all
     }
 
     func workspaces(_ engine: Engine, shown: Bool) -> (Bool, [OccupiedWorkspace], String?) {
@@ -500,6 +568,16 @@ enum HomeGrid {
     static let most: CGFloat = 1440
     static let wide: CGFloat = 860
     static let spacing: CGFloat = 12
+
+    /// How the cards stand in the room under the search: `big` the keyboard with every name, `three` and `pairs` a smaller
+    /// one over three columns or two, `small` one column and no keyboard.
+    enum Mode: Equatable {
+        case big, three, pairs, small
+
+        init(_ room: CGSize) {
+            self = room.width < HomeGrid.wide ? .small : room.width < 1100 ? .pairs : room.width >= 1300 && room.height >= 800 ? .big : .three
+        }
+    }
 }
 
 /// The four switches as tiles: four to a row from `HomeGrid.wide`, two below it. A Layout, so the window's width picks the
@@ -536,10 +614,15 @@ struct HomeTileRow: Layout {
     }
 }
 
-/// Home's cards in pairs, a wide one on the left and a narrow one beside it, each pair as tall as its taller card; below
-/// `HomeGrid.wide`, one column in the same order.
+/// Home's cards, each row as tall as its tallest. In the order they are built: the keyboard (not in `small`), the bind never
+/// pressed where it has a card of its own (`never`), Jump back in, the workspaces, today, the binds pressed most.
 struct HomeCardGrid: Layout {
+    let mode: HomeGrid.Mode
+    let never: Bool
     var spacing = HomeGrid.spacing
+
+    private enum Card { case keys, never, jump, workspaces, today, busiest }
+    private var order: [Card] { (mode == .small ? [] : [.keys]) + (never ? [.never] : []) + [.jump, .workspaces, .today, .busiest] }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? HomeGrid.wide
@@ -553,24 +636,48 @@ struct HomeCardGrid: Layout {
     }
 
     private func frames(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
-        var frames: [CGRect] = [], y: CGFloat = 0
-        guard width >= HomeGrid.wide else {
-            for subview in subviews {
-                let height = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-                frames.append(CGRect(x: 0, y: y, width: width, height: height))
-                y += height + spacing
+        // A card not built yet (Staged) has no height and leaves its place empty.
+        let views = Dictionary(uniqueKeysWithValues: zip(order, subviews))
+        var frames: [Card: CGRect] = [:], y: CGFloat = 0
+        func height(_ card: Card, _ width: CGFloat) -> CGFloat { views[card]?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0 }
+        /// One row: its cards and their widths, left to right.
+        func row(_ cards: [(Card, CGFloat)]) {
+            let tall = cards.map { height($0, $1) }.max() ?? 0
+            var x: CGFloat = 0
+            for (card, width) in cards {
+                frames[card] = CGRect(x: x, y: y, width: width, height: tall)
+                x += width + spacing
             }
-            return frames
+            if tall > 0 { y += tall + spacing }
         }
-        let left = ((width - spacing) * 0.6).rounded(.down), right = width - spacing - left
-        for start in stride(from: 0, to: subviews.count, by: 2) {
-            let a = subviews[start].sizeThatFits(ProposedViewSize(width: left, height: nil)).height
-            let b = start + 1 < subviews.count ? subviews[start + 1].sizeThatFits(ProposedViewSize(width: right, height: nil)).height : 0
-            let height = max(a, b)
-            frames.append(CGRect(x: 0, y: y, width: left, height: height))
-            if start + 1 < subviews.count { frames.append(CGRect(x: left + spacing, y: y, width: right, height: height)) }
-            y += height + spacing
+        /// `width` less the gaps, split by `shares`.
+        func split(_ shares: CGFloat...) -> [CGFloat] {
+            let room = width - spacing * CGFloat(shares.count - 1), all = shares.reduce(0, +)
+            let first = shares.dropLast().map { (room * $0 / all).rounded(.down) }
+            return first + [room - first.reduce(0, +)]
         }
-        return frames
+        switch mode {
+        case .big:
+            let w = split(2, 1), top = height(.busiest, w[1]), under = never ? height(.never, w[1]) : 0
+            let tall = max(height(.keys, w[0]), top + (under > 0 ? spacing + under : 0))
+            frames[.keys] = CGRect(x: 0, y: 0, width: w[0], height: tall)
+            frames[.busiest] = CGRect(x: w[0] + spacing, y: 0, width: w[1], height: never ? top : tall)
+            frames[.never] = CGRect(x: w[0] + spacing, y: top + spacing, width: w[1], height: max(0, tall - top - spacing))
+            y = tall + spacing
+            row([(.jump, w[0]), (.workspaces, w[1])])
+            row([(.today, width)])
+        case .three:
+            let w = split(532, 340, 340)
+            row([(.keys, w[0] + spacing + w[1]), (.busiest, w[2])])
+            row([(.today, w[0]), (.jump, w[1]), (.workspaces, w[2])])
+        case .pairs:
+            let w = split(6, 4)
+            row([(.keys, width)])
+            row([(.jump, w[0]), (.workspaces, w[1])])
+            row([(.today, w[0]), (.busiest, w[1])])
+        case .small:
+            for card in order { row([(card, width)]) }
+        }
+        return order.map { frames[$0] ?? .zero }
     }
 }

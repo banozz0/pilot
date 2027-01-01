@@ -17,7 +17,7 @@ struct AppWindowView: View {
     var body: some View {
         // The window's frame is a surface of its own; each page under it is another (PageView).
         WindowLayout(model: model, more: more).styled(.window, look: look)
-            .background { PageKeys(model: model) }
+            .background { PageKeys(model: model); CommandHoldWatch(model: model, more: more) }
             .sheet(isPresented: $model.showsConflicts) {
                 ConflictsPage().frame(width: 620, height: 460)
                     .safeAreaInset(edge: .bottom) {
@@ -341,7 +341,7 @@ struct KeptPages<Content: View>: NSViewRepresentable {
         // What a part's frame (PartFrame) shows beyond its page: its picture is stale once any of it changed while hidden.
         // Not the tab picked: each part marks its own (InstrumentToolbar).
         deck.chrome = { [more] in
-            "\(more.tabs) \(more.open) \(ExtensionPages.shared.entries.map(\.id))"
+            "\(more.tabs) \(more.open) \(more.keysShown) \(ExtensionPages.shared.entries.map(\.id))"
         }
         return deck
     }
