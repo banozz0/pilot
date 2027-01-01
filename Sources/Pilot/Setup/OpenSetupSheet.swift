@@ -38,7 +38,7 @@ struct OpenSetupSheet: View {
                         }
                         if !off.isEmpty {
                             BlockRow {
-                                SetupLine(symbol: "terminal", title: "\(off.count) from your other Mac \(off.count == 1 ? "is" : "are") off", detail: off.map(name).joined(separator: ", ")).lineLimit(2)
+                                SetupLine(symbol: "terminal", title: "\(off.count) from your other Mac \(off.count == 1 ? "is" : "are") off", detail: SetupWords.few(off.map(name))).lineLimit(2)
                                 Spacer()
                                 Button("Turn on…") { picked = .on(off.map(name)) }.buttonStyle(.pilot)
                             }
@@ -66,19 +66,20 @@ struct OpenSetupSheet: View {
     /// The last change, and what of it waits.
     private func last(_ result: [String: JSONValue]) -> some View {
         let after = result["after"]?.fields ?? [:], done = result["end"]?.string == "done"
-        let missing = ["widgets", "extensions"].map { SetupWords.count(list["install"]?.fields[$0]) }.reduce(0, +), stayed = list["stayed"]?.items.compactMap(\.string) ?? []
+        let missing = ["widgets", "extensions"].map { SetupWords.count(list["install"]?.fields[$0]) }.reduce(0, +), stayed = list["stayed"]?.items.compactMap(\.string) ?? [], astray = SetupWords.count(list["astray"]), isWaiting = list["notesWait"] == .bool(true)
         let rows = (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0)
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
             SetupRows(rows: rows)
-            if !stayed.isEmpty {
-                BlockRow(first: rows.isEmpty) {
-                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed), detail: SetupWords.files(stayed))
+            if isWaiting { SetupRow(first: rows.isEmpty, symbol: "note.text", title: "Notes and canvases are not in yet", detail: "Pilot adds them when it starts again") }
+            if stayed.count + astray > 0 {
+                BlockRow(first: rows.isEmpty && !isWaiting) {
+                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed.count + astray), detail: SetupWords.stays(stayed, astray))
                     Spacer()
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot)
+                    if !stayed.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot) }
                 }
             }
             if missing > 0 {
-                BlockRow(first: rows.isEmpty && stayed.isEmpty) {
+                BlockRow(first: rows.isEmpty && !isWaiting && stayed.count + astray == 0) {
                     SetupLine(symbol: "puzzlepiece.extension", title: "\(missing) not installed yet", detail: "Extensions, widgets and web apps")
                     Spacer()
                     Button(busy ? "Trying…" : "Try again") { Task { busy = true; await read(["again"]); busy = false } }.buttonStyle(.pilot).disabled(busy)
@@ -182,7 +183,7 @@ struct SetupPreview: View {
                 if look["saved"] != nil { Text("Saved \(SetupWords.day(look["saved"]))").foregroundStyle(ink.muted) }
             }
             if case .on(let names) = choice {
-                KitBlock(title: "They run commands on this Mac", symbol: "terminal") { SetupRows(rows: names.map { ("", $0, "") }) }
+                KitBlock(title: names.count > LongRows<EmptyView>.most ? "These \(names.count) run commands on this Mac" : "They run commands on this Mac", symbol: "terminal") { SetupNames(names: names) }
             } else {
                 HStack(alignment: .top, spacing: 14) { changes; waits }
             }
@@ -246,11 +247,11 @@ struct SetupPreview: View {
         var rows = SetupWords.waits(after, left: look["left"], off: after["off"]?.items.count ?? 0)
         if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.files(removed)), at: 0) }
         // Said before the press: what Put it back will not undo, and what a web app comes without.
-        let notes = look["counts"]?.fields["notes"]?.fields ?? [:], new = SetupWords.count(notes["added"]) + SetupWords.count(notes["twice"]), webApps = SetupWords.count(look["install"]?.fields["webApps"])
-        if isFile, kinds.contains("notes"), new > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
-        if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", ExtensionsPageView.plural(webApps, "web app"), "Without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
-        let back = look["stayed"]?.items.compactMap(\.string) ?? []
-        if !isFile, !back.isEmpty { rows.append(("note.text", SetupWords.stayed(back), SetupWords.files(back))) }
+        let webApps = SetupWords.count(look["install"]?.fields["webApps"]), names = after["webApps"]?.items.compactMap { $0.fields["name"]?.string } ?? []
+        if isFile, kinds.contains("notes"), SetupWords.count(look["notes"]) > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
+        if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", ExtensionsPageView.plural(webApps, "web app"), "\(SetupWords.few(names)), without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
+        let back = look["stayed"]?.items.compactMap(\.string) ?? [], astray = SetupWords.count(look["astray"])
+        if !isFile, back.count + astray > 0 { rows.append(("note.text", SetupWords.stayed(back.count + astray), SetupWords.stays(back, astray))) }
         let stayed = there.map { SetupWords.count($0.fields["count"]) }.reduce(0, +)
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
         if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
@@ -292,17 +293,27 @@ struct SetupPreview: View {
                 try await SetupChange.use(words) { phase = .keeping($0) } close: {
                     phase = .closing
                     removeCopy()
-                    SetupChange.close()
+                    try SetupChange.close()
                 }
                 // Still here after a minute, what waited is dropped (SetupChange.prepare).
                 try await Task.sleep(for: .seconds(61))
-                phase = .ready(kinds)
-                problem = "Pilot did not close, so nothing was changed."
+                // A file's copy went with the press.
+                phase = isFile ? .looking : .ready(kinds)
+                problem = "Pilot did not close, so nothing was changed.\(isFile ? " Choose the file again." : "")"
             } catch {
                 phase = .ready(kinds)
                 if !(error is CancellationError) { problem = error.localizedDescription }
             }
         }
+    }
+}
+
+/// Everything that is about to be turned on, by name: however many there are, each can be read and the buttons stay in view.
+struct SetupNames: View {
+    let names: [String]
+    private var rows: SetupRows { SetupRows(rows: names.map { ("", $0, "") }) }
+    var body: some View {
+        if names.count > LongRows<EmptyView>.most { ScrollView { LazyVStack(spacing: 0) { rows } }.frame(height: 330) } else { rows }
     }
 }
 
@@ -326,7 +337,12 @@ enum SetupWords {
     static func count(_ value: JSONValue?) -> Int { Int(min(max(value?.number.flatMap { $0.isNaN ? nil : $0 } ?? 0, 0), 1e9)) }
 
     /// What came into the notes stays there after going back.
-    static func stayed(_ files: [String]) -> String { files.count == 1 ? "1 note, canvas or picture stays" : "\(files.count) notes, canvases and pictures stay" }
+    static func stayed(_ count: Int) -> String { count == 1 ? "1 note, canvas or picture stays" : "\(count) notes, canvases and pictures stay" }
+    /// Their names, and how many are no longer where they came in: moved, renamed or thrown away since.
+    static func stays(_ files: [String], _ astray: Int) -> String {
+        let gone = "\(astray) \(astray == 1 ? "is" : "are") no longer where \(astray == 1 ? "it" : "they") came in"
+        return files.isEmpty ? gone : SetupWords.files(files) + (astray > 0 ? "; \(gone)" : "")
+    }
 
     static func day(_ saved: JSONValue?, today: String = "today") -> String {
         guard let seconds = saved?.number else { return "" }
@@ -357,7 +373,11 @@ enum SetupWords {
     }
 
     static func files(_ paths: [String]) -> String { few(paths.map { ($0 as NSString).lastPathComponent }) }
-    static func few(_ names: [String]) -> String { names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "") }
+    static func few(_ names: [String]) -> String {
+        // Three long ones are still a few lines: each loses its middle, so a reason at its end stays.
+        let most = names.count == 1 ? 180 : 70
+        return names.prefix(3).map { $0.count > most ? "\($0.prefix(most * 2 / 3))…\($0.suffix(most / 3))" : $0 }.joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
+    }
 
     /// What a setup leaves for the person to do.
     static func waits(_ after: [String: JSONValue], left: JSONValue?, off: Int) -> [(symbol: String, title: String, detail: String)] {

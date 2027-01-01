@@ -35,7 +35,7 @@ extension SetupStore {
         try FileManager.default.createDirectory(at: setups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let here = try snapshot()
         var contents = SetupContents(pilot: pilot, mac: macName, saved: now(), list: marks.version)
-        contents.kept = .init(covers: marks.covers.filter { $0.hasPrefix("setting:") || $0.hasPrefix("support/") }, before: before, unread: here.unread.sorted())
+        contents.kept = .init(covers: marks.covers.filter { $0.hasPrefix("setting:") || $0.hasPrefix("support/") }, before: before, unread: here.unread.sorted(), came: lastCame)
         var setup = Setup(contents: contents)
         setup.values = here.values
         let stamp = now().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))

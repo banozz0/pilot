@@ -161,11 +161,11 @@ enum YourSetup {
                 return try await gate.allow(.init(what, (words.count > 1 ? words[1] : "all of it") + "; Pilot closes for a moment and comes back"), peer: call.peer) { () throws(ControlError) in
                     let answer = try await SetupChange.prepare(words[0], more)
                     // A page closes Pilot itself, once what it changed last has been sent.
-                    if call.peer?.trusted != true { SetupChange.close() }
+                    if call.peer?.trusted != true { try SetupChange.close() }
                     return answer
                 }
             case ("again", 1):
-                await SetupChange.bring(try await SetupChange.list().fields["result"]?.fields["after"]?.fields ?? [:])
+                await SetupChange.bring(try await SetupChange.list().fields["result"]?.fields["after"]?.fields ?? [:], again: true)
                 return try await SetupChange.list()
             default: throw ControlError(.badValue, usage)
             }

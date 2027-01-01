@@ -41,8 +41,11 @@ struct Answer: Codable {
     var after: SetupAfter?
     var left: [String]?
     var removed: [String]?
-    /// The notes, canvases and pictures that came since the copy that is or was put back, by path: they stay.
-    var stayed: [String]?
+    /// How many of the counts are notes, canvases and pictures: going back leaves them.
+    var notes: Int?
+    /// The notes, canvases and pictures that came since the copy that is or was put back, by path: they stay. `astray`: how many
+    /// more came that are no longer where they came in.
+    var stayed: [String]?, astray: Int?
     var kept: [KeptListing]?
     var off: [SetupOff]?
 }
@@ -76,7 +79,8 @@ func change(_ request: Request, _ store: SetupStore) throws -> Answer {
         let (setup, plan) = try request.back.map { try apply.preview(back: $0, kinds: kinds) } ?? apply.preview(URL(filePath: need(request.file)), kinds: kinds)
         (answer.mac, answer.saved, answer.after, answer.left) = (setup.contents.kept?.before ?? setup.contents.mac, setup.contents.saved, plan.after, plan.left)
         answer.leftThere = setup.contents.left
-        if request.back != nil { answer.stayed = store.stayed(since: setup.contents.saved) }
+        answer.notes = plan.notes
+        if let kept = setup.contents.kept { (answer.stayed, answer.astray) = store.stayed(since: kept.came) }
         answer.counts = Dictionary(uniqueKeysWithValues: plan.counts.map { ($0.key.rawValue, $0.value) })
         answer.removed = plan.changes.filter { $0.after == nil }.compactMap { change in if case .file(let root, let path) = change.place { "\(root.rawValue)/\(path)" } else { nil } }
     case "open": _ = try apply.prepare(URL(filePath: need(request.file)), kinds: kinds, pilot: request.pilot)
@@ -90,7 +94,7 @@ func change(_ request: Request, _ store: SetupStore) throws -> Answer {
         answer.kept = store.keptCopies()
         answer.result = apply.result()
         if let kept = answer.result?.kept, let came = store.came(after: kept) { answer.result?.left += came.left }
-        answer.stayed = answer.result?.since.map(store.stayed)
+        if let since = answer.result?.since { (answer.stayed, answer.astray) = store.stayed(since: since) }
         answer.off = try store.waitingOff()
     default: throw SetupError("pilot-setup knows no \(request.verb)")
     }

@@ -33,7 +33,7 @@ import PilotCore
         #expect(bert.canaryState() == canaries)
         #expect(MadeUpMac.differs(before, bert.state()).count > 60)
         // Every list was read and merged: nothing is left but what never comes in.
-        #expect(result.left == ["An AI server's address: type it here again", "The theme worn is in use on this Mac, so it stays as it is"])
+        #expect(result.left == ["An AI server's address: type it here again", "The theme worn is in use on this Mac, so it stays as it is", "Pinned notes and the look of canvases: this Mac's stay"])
         // Every setting that goes arrived, but those that only ever grow and the ones never written.
         for key in MadeUpMac.settingNames {
             let held = try SetupValue.setting(#require(bert.settings.held[key])).identity
@@ -400,7 +400,7 @@ import PilotCore
         #expect(MadeUpMac.lost(before, new.state()) == ["setting clipboard.expireSecrets", "setting clipboard.keepCount", "setting clipboard.secretMinutes"])
         // What left is in the Trash, and the notes are where they came.
         let gone = FileManager.default.enumerator(atPath: new.trash.path(percentEncoded: false))?.compactMap { $0 as? String } ?? []
-        #expect(gone.contains { $0.hasSuffix("support/snippets.json") } && !gone.contains { $0.contains("notes/") } && new.text("notes/pins.json")?.contains("anna.md") == true)
+        #expect(gone.contains { $0.hasSuffix("support/snippets.json") } && !gone.contains { $0.contains("notes/") } && new.text("notes/pins.json") == nil)
     }
 
     @Test func aLinkInAFolderIsNeverFollowed() throws {

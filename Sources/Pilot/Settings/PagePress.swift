@@ -23,7 +23,11 @@ enum PagePress {
             default:
                 // The asker ends after this app (SettingsRole.ending), so the quit never ends it (endForQuit).
                 if ["quit", "relaunch", "close-for-setup"].contains(control) { SettingsProcess.shared.quitAsker = peer }
-                return try await press(control, Array(words.dropFirst()))
+                do throws(ControlError) { return try await press(control, Array(words.dropFirst())) } catch {
+                    // No quit after all: a later one ends this process with the others.
+                    if SettingsProcess.shared.quitAsker == peer { SettingsProcess.shared.quitAsker = nil }
+                    throw error
+                }
             }
         })
     }
@@ -129,10 +133,11 @@ enum PagePress {
             if isSandboxHost { FileHandle.standardError.write(Data("relaunch: Pilot quits and opens again for \(reason) (sandbox host, not relaunched)\n".utf8)); break }
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { PermissionDragPanel.relaunch(for: reason) }
             CFRunLoopWakeUp(CFRunLoopGetMain())
-        // A setup to take in or put back: Pilot closes for it the same way (SetupChange.close).
+        // A setup to take in or put back: Pilot closes for it the same way, or says now that it does not (SetupChange.letGo).
         case ("close-for-setup", nil):
             if isSandboxHost { FileHandle.standardError.write(Data("close-for-setup: Pilot quits and opens again (sandbox host, not relaunched)\n".utf8)); break }
-            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { SetupChange.close() }
+            try SetupChange.letGo(asker: SettingsProcess.shared.quitAsker)
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { SetupChange.reopen() }
             CFRunLoopWakeUp(CFRunLoopGetMain())
         default: throw ControlError(.badValue, "no page press \(([control] + words).joined(separator: " "))")
         }

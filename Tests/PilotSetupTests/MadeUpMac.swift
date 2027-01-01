@@ -37,7 +37,9 @@ final class MadeUpMac {
     /// A test's settings through macOS, in place of those in memory.
     var through: (any SetupSettings)?
     var support: URL { root.appending(path: "support", directoryHint: .isDirectory) }
-    var notes: URL { root.appending(path: "notes", directoryHint: .isDirectory) }
+    /// Where the person moved the notes folder to.
+    var moved: URL?
+    var notes: URL { moved ?? root.appending(path: "notes", directoryHint: .isDirectory) }
     var canvases: URL { root.appending(path: "canvases", directoryHint: .isDirectory) }
     var trash: URL { root.appending(path: "trash", directoryHint: .isDirectory) }
     var home: String { "/Users/\(name)" }

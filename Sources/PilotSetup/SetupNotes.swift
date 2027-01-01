@@ -3,15 +3,16 @@ import PilotCore
 
 /// The notes, canvases and pictures of another Mac. They may be on another drive or beside another app's files, so Pilot only
 /// ever makes new files there: nothing that is there is written over, moved or removed, neither by opening a setup nor by
-/// putting one back (spec setup-on-every-mac, after review 4).
+/// putting one back (spec setup-on-every-mac, after review 4). Each ends in one of three places: it is new here and on record,
+/// it is here already, or `left` names it.
 struct SetupNotes {
     struct New {
         var root: SetupRoot, path: String, value: SetupValue
 
         var name: String { "\(root.rawValue)/\(path)" }
-        /// This Mac's pins and its look of canvases stay: another Mac's come only where there are none.
-        var isLook: Bool { ["pins.json", ".style.json"].contains(path) }
     }
+    /// This Mac's pins and its look of canvases stay, also where it has none: going back could not undo another Mac's.
+    private static let looks = ["notes/pins.json", "canvases/.style.json"]
 
     private let store: SetupStore
     private(set) var new: [New] = []
@@ -23,26 +24,31 @@ struct SetupNotes {
     /// What of `file` would come, and under which names. Nothing is written.
     init(_ file: Setup, store: SetupStore) throws {
         self.store = store
-        var files: [New] = [], strange = 0
+        var files: [New] = [], strange = 0, looks = false
         for (place, value) in file.values.filter({ $0.key.path.map { $0.root != .support } ?? false }).sorted(by: { $0.key < $1.key }) {
             // The file's own word for a kind is never trusted: this Pilot's marks say what may come, and where.
             guard case .file(let root, let path) = place, case .goes? = store.marks.mark(file: "\(root.rawValue)/\(path)") else { continue }
             guard store.marks.belongs("\(root.rawValue)/\(path)") else { strange += 1; continue }
+            if Self.looks.contains("\(root.rawValue)/\(path)") { looks = true; continue }
             files.append(New(root: root, path: path, value: file.value(place, value, home: store.home).plain))
         }
+        if looks { left.append("Pinned notes and the look of canvases: this Mac's stay") }
         if strange > 0 { left.append(SetupImport.strange(strange)) }
-        for root in [SetupRoot.notes, .canvases] where store.isOut(root) && files.contains(where: { $0.root == root }) {
-            left.append("Your \(root.rawValue) folder is not there, so nothing came into it: open the setup again once it is")
+        for root in [SetupRoot.notes, .canvases] where files.contains(where: { $0.root == root }) {
+            guard let why = store.shut(root) else { continue }
+            left.append("Your \(root.rawValue) folder \(why), so nothing came into it: open the setup again once it \(why == SetupStore.isGone ? "is" : "can")")
             files.removeAll { $0.root == root }
         }
-        var renamed: [SetupRoot: [String: String]] = [.notes: [:], .canvases: [:]], names: [String: String] = [:]
-        for file in files where file.path.contains("/") {
-            let old = (file.path as NSString).lastPathComponent
-            if let name = beside(file), name != old { renamed[file.root]?[old] = name }
+        // By what follows the folder of pictures, as a link names them.
+        var renamed: [SetupRoot: [String: String]] = [.notes: [:], .canvases: [:]]
+        for file in files {
+            guard let slash = file.path.firstIndex(of: "/") else { continue }
+            let old = String(file.path[file.path.index(after: slash)...])
+            if let name = beside(file), name != (old as NSString).lastPathComponent { renamed[file.root]?[old] = ((old as NSString).deletingLastPathComponent as NSString).appendingPathComponent(name) }
         }
         // Read only when a canvas comes.
         let canvases = files.contains { $0.root == .canvases && !$0.path.contains("/") } ? try ids() : [:]
-        for var file in files where !file.path.contains("/") && !file.isLook {
+        for var file in files where !file.path.contains("/") {
             let canvas = file.root == .canvases ? (try? file.value.data()).flatMap { try? SetupJSON.read($0) } : nil
             // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
             if let canvas, !store.marks.fits(canvas, at: .file(file.root, file.path)) {
@@ -56,19 +62,13 @@ struct SetupNotes {
                 if case .file(let hash) = look(file.root, there), hash == file.value.hash { continue }
                 file.value = Self.copied(file.value)
             }
-            if let name = beside(file), name != file.path { names[file.path] = name }
-        }
-        for var file in files where file.isLook {
-            guard case .nothing = look(file.root, file.path), let json = try? SetupJSON.read(file.value.data()), store.marks.fits(json, at: .file(.canvases, file.path)) else { continue }
-            if file.path == "pins.json" { file.value = .bytes(try SetupJSON.file(.array(json.items.compactMap(\.string).map { .string(names[$0] ?? $0) }))) }
-            new.append(file)
+            _ = beside(file)
         }
     }
 
-    private enum There { case nothing, file(String), other }
-    private func look(_ root: SetupRoot, _ path: String) -> There {
+    private func look(_ root: SetupRoot, _ path: String) -> SetupStore.There {
         if let hash = planned[SetupPlace.file(root, path).folded] { return .file(hash) }
-        do { return try store.reachable(root, path) == .nothing ? .nothing : .file(SetupValue.sha(of: store.url(root, path)).hash) } catch { return .other }
+        return store.look(root, path)
     }
 
     /// Plans a file under its own name, or beside another of that name as "name 2"; the name it has in the end. One that is
@@ -82,6 +82,9 @@ struct SetupNotes {
             switch look(file.root, path) {
             case .file(let hash) where hash == value.hash: return name
             case .file, .other: continue
+            case .unknown(let error):
+                left.append("\(file.path): \(SetupStore.why(error, taken: n > 0))")
+                return nil
             case .nothing:
                 new.append(New(root: file.root, path: path, value: value))
                 planned[SetupPlace.file(file.root, path).folded] = value.hash
@@ -89,6 +92,7 @@ struct SetupNotes {
                 return name
             }
         }
+        left.append("\(file.path): every name it could have is taken on this Mac")
         return nil
     }
 
@@ -114,7 +118,19 @@ struct SetupNotes {
     /// A note's or a canvas's pictures under the names they have here.
     private static func relinked(_ value: SetupValue, _ renamed: [String: String], canvas: Bool) throws -> SetupValue {
         let data = try value.data()
-        if canvas { return SetupHome.json(data) { renamed[$0] ?? $0 }.map { value.with($0) } ?? value }
+        if canvas {
+            // A picture's name stands under "picture", alone or as its first part: a text that reads the same is a text.
+            func linked(_ json: SetupJSON.Value, _ isPicture: Bool = false) -> SetupJSON.Value {
+                switch json {
+                case .string(let name): isPicture ? .string(renamed[name] ?? name) : json
+                case .array(let items): .array(items.map { linked($0) })
+                case .object(let fields): .object(Dictionary(uniqueKeysWithValues: fields.map { ($0, linked($1, $0 == "picture" || isPicture && $0 == "_0")) }))
+                default: json
+                }
+            }
+            let held = try SetupJSON.read(data), next = linked(held)
+            return next == held ? value : value.with(try SetupJSON.file(next))
+        }
         guard let text = String(data: data, encoding: .utf8) else { return value }
         let linked = NotesFolder.relinked(text, renamed)
         return linked == text ? value : value.with(Data(linked.utf8))
@@ -123,23 +139,25 @@ struct SetupNotes {
 
 /// What opening a setup added to the notes and canvases (`Setups/Came`), one for each opening. Going back names them by it.
 public struct SetupCame: Codable, Equatable, Sendable {
-    /// The copy of this Mac's setup that was kept before it, and when it went through.
-    public var kept: String, saved: Date
-    /// The two folders as they were then, and each file by its root: "notes/Inbox 2.md". A name is in here before its file is
-    /// made, so a stop never leaves one that nobody names.
-    public var folders: [String: String], files: [String] = []
+    /// The how-manieth it is: what came after what is told by this and never by the clock, which a person may set back.
+    public var number: Int
+    /// The copy of this Mac's setup that was kept before it.
+    public var kept: String
+    /// The two folders as they were then, and each file's hash by its root and name: "notes/Inbox 2.md". A name is in here
+    /// before its file is made, so a stop never leaves one that nobody names.
+    public var folders: [String: String], files: [String: String] = [:]
     public var left: [String] = []
     var isDone = false
 }
 
 extension SetupStore {
     private var came: URL { setups.appending(path: "Came", directoryHint: .isDirectory) }
-    private func file(_ record: SetupCame) -> URL { came.appending(path: "\((record.kept as NSString).deletingPathExtension).json") }
+    private func file(_ record: SetupCame) -> URL { came.appending(path: "\(record.number).json") }
 
     /// Every record there is, the oldest first.
     func records() -> [SetupCame] {
         ((try? Self.names(in: came)) ?? []).compactMap { name in (try? Data(contentsOf: came.appending(path: name))).flatMap { try? JSONDecoder().decode(SetupCame.self, from: $0) } }
-            .sorted { ($0.saved, $0.kept) < ($1.saved, $1.kept) }
+            .sorted { $0.number < $1.number }
     }
 
     func write(_ record: SetupCame) throws {
@@ -151,20 +169,36 @@ extension SetupStore {
     /// The change went through: the other Mac's file waits for Pilot to run again, and its notes come then.
     func leaveNotes(_ waiting: WaitingSetup, before kept: String) throws {
         guard exists(waiting.incoming) else { return }
-        try write(SetupCame(kept: kept, saved: now(), folders: [SetupRoot.notes, .canvases].reduce(into: [:]) { $0[$1.rawValue] = path(of: $1) }))
+        // One record is open at a time, and it is the waiting file's: another's notes were undone with their change.
+        var number = lastCame + 1
+        for var old in records() where !old.isDone {
+            if old.kept == kept { number = old.number; continue }
+            old.isDone = true
+            try write(old)
+        }
+        try write(SetupCame(number: number, kept: kept, folders: [SetupRoot.notes, .canvases].reduce(into: [:]) { $0[$1.rawValue] = path(of: $1) }))
         guard rename(waiting.incoming.path(percentEncoded: false), waiting.notes.path(percentEncoded: false)) == 0 else { throw SetupError("the notes could not be kept for later") }
     }
 
-    /// The files that came since `then` and are still there, as paths: notes and canvases first, then their pictures.
-    public func stayed(since then: Date) -> [String] { records().filter { $0.saved >= then }.flatMap(there) }
+    /// The last opening that brought notes: a kept copy holds it, and what came after that copy has a higher number.
+    var lastCame: Int { records().last?.number ?? 0 }
     public func came(after kept: String) -> SetupCame? { records().last { $0.kept == kept } }
-    func there(_ record: SetupCame) -> [String] {
-        record.files.map { ($0.split(separator: "/").count, $0) }.sorted(by: <).compactMap { _, name in
-            guard let slash = name.firstIndex(of: "/"), let folder = record.folders[String(name[..<slash])] else { return nil }
-            let path = folder + (folder.hasSuffix("/") ? "" : "/") + name[name.index(after: slash)...]
-            var facts = stat()
-            return lstat(path, &facts) == 0 ? path : nil
+
+    /// What came into the notes since a copy was kept, as paths, notes and canvases first and then their pictures; and how many
+    /// more came that are not where they came in, nor in the folder Pilot has now.
+    public func stayed(since number: Int) -> (files: [String], astray: Int) {
+        let all = records().filter { $0.number > number }.flatMap { record in
+            record.files.keys.map { ($0.split(separator: "/").count, $0) }.sorted(by: <).map { _, name -> String? in
+                guard let slash = name.firstIndex(of: "/"), let root = SetupRoot(rawValue: String(name[..<slash])) else { return nil }
+                return [record.folders[root.rawValue], path(of: root)].compactMap(\.self).map { $0 + ($0.hasSuffix("/") ? "" : "/") + name[name.index(after: slash)...] }.first { path in
+                    var facts = stat()
+                    return lstat(path, &facts) == 0
+                }
+            }
         }
+        var seen: Set<String> = []
+        let files = all.compactMap(\.self).filter { seen.insert($0).inserted }
+        return (files, all.count { $0 == nil })
     }
 
     /// Makes one new file, whole or not at all. A name that somebody took meanwhile is left to them.
@@ -223,29 +257,34 @@ extension SetupApply {
     /// in after it is named, and opening the setup again brings it: nothing waits for a drive.
     @discardableResult public func addNotes() throws -> SetupCame? {
         guard waiting.hasNotes else { return nil }
-        defer { if store.records().last?.isDone != false { try? FileManager.default.removeItem(at: waiting.notes) } }
-        guard var record = store.records().last, !record.isDone else { return nil }
+        // None is open: they all came, and only the file was left to clear.
+        guard var record = store.records().last(where: { !$0.isDone }) else { try? FileManager.default.removeItem(at: waiting.notes); return nil }
         do {
             let notes = try SetupNotes(SetupFile.read(waiting.notes), store: store)
-            // What a stop left half made.
-            for name in record.files { _ = store.clearPart("file:\(name)") }
-            record.files = Set(record.files).union(notes.new.filter { !$0.isLook }.map(\.name)).sorted()
+            // What a stop left half made; and a name somebody took since is theirs. In a folder that is out nobody can tell.
+            for name in record.files.keys { _ = store.clearPart("file:\(name)") }
+            record.files = record.files.filter { name, hash in
+                guard let (root, path) = SetupPlace("file:\(name)")?.path else { return false }
+                if case .file(hash) = store.look(root, path) { return true }
+                return store.shut(root) != nil
+            }
+            for new in notes.new { record.files[new.name] = new.value.hash }
             try halt("names")
             try store.write(record)
-            var failed: [String] = [], lost: Set<String> = []
+            var failed: [String] = []
             for new in notes.new {
                 do { try halt("add \(new.name)"); try store.add(new, halt: halt) } catch let error where !(error is SetupHalt) {
-                    lost.insert(new.name)
+                    // Whatever has such a name is not ours to call one that came.
+                    record.files[new.name] = nil
                     failed.append("\((new.path as NSString).lastPathComponent): did not come, \(error.localizedDescription)")
                 }
             }
-            // Whatever has such a name is not ours to call one that came.
-            record.files.removeAll(where: lost.contains)
             record.left = notes.left + failed
         } catch let error where !(error is SetupHalt) { record.left.append("The notes did not come: \(error.localizedDescription)") }
         record.isDone = true
         try halt("came")
         try store.write(record)
+        try? FileManager.default.removeItem(at: waiting.notes)
         return record
     }
 }

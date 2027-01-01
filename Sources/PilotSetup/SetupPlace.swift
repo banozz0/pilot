@@ -62,6 +62,9 @@ public enum SetupPlace: Hashable, Sendable, Comparable, CustomStringConvertible 
     /// A text from a file as one short line to show.
     static func line(_ text: String, _ most: Int = 200) -> String { String(String(String.UnicodeScalarView(text.unicodeScalars.prefix(most * 4).filter { !isOdd($0) })).prefix(most)) }
 
+    /// A line that names something and says why: the middle of a long one goes, so the reason stays.
+    static func said(_ text: String) -> String { text.utf8.count < 400 ? line(text, 400) : "\(line(text, 240))…\(line(String(text.suffix(150)), 150))" }
+
     /// The path as the Mac's disk tells files apart: "Inbox.md" and "inbox.md" are one file.
     var folded: String { Self.fold(description) }
     static func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
@@ -185,6 +188,7 @@ public struct SetupValue: Sendable {
 
 public struct SetupError: LocalizedError, Equatable {
     public let reason: String
-    public init(_ reason: String) { self.reason = reason }
+    /// It may name something a file brought.
+    public init(_ reason: String) { self.reason = SetupPlace.said(reason) }
     public var errorDescription: String? { reason }
 }

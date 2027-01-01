@@ -308,6 +308,32 @@ public final class SetupStore {
         return stat(at, &facts) != 0 && (picked.contains(root) || lstat(at, &facts) == 0)
     }
 
+    static let isGone = "is not there"
+    /// Why nothing can come into a root; nil when it can. One that is not there yet is made.
+    func shut(_ root: SetupRoot) -> String? {
+        if isOut(root) { return Self.isGone }
+        guard exists(roots[root]!) else { return nil }
+        return (try? Self.names(in: roots[root]!)) == nil || access(path(of: root), W_OK | X_OK) != 0 ? "cannot be opened" : nil
+    }
+
+    /// `file` with its hash, `other` for what holds the name without being a file Pilot can read, `unknown` when nobody can
+    /// tell: a name that did not answer is not a name that is taken.
+    enum There { case nothing, file(String), other, unknown(Int32) }
+    /// Why a name does not come, `taken` when it was looked for under another number already.
+    static func why(_ error: Int32, taken: Bool) -> String {
+        if error == ENAMETOOLONG { return taken ? "its name is taken on this Mac, with no room for a number" : "its name is too long" }
+        return "it could not be looked up: \(String(cString: strerror(error)))"
+    }
+    /// What has a name in a folder that was looked at before (isFolder).
+    func look(_ root: SetupRoot, _ path: String) -> There {
+        var facts = stat()
+        guard lstat(url(root, path).path(percentEncoded: false), &facts) == 0 else {
+            return errno == ENOENT ? .nothing : .unknown(errno)
+        }
+        guard facts.st_mode & S_IFMT == S_IFREG, let hash = try? SetupValue.sha(of: url(root, path)).hash else { return .other }
+        return .file(hash)
+    }
+
     /// Whether a name in Pilot's folder is short enough to be written, and to be moved aside when it leaves.
     func fits(_ path: String) -> Bool { SetupPlace.isPlain(path) && path.utf8.count < longest }
 

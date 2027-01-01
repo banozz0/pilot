@@ -68,8 +68,10 @@ extension SetupStore {
         }
         let ids = (settings.value(SetupMarks.offKey) as? [String] ?? []).filter { id in !units.contains { Self.unit($0, runs: id) } }
         func replaces(_ unit: String) -> Bool? { exists(url(.support, unit)) ? true : nil }
-        return units.sorted().map { .init(name: $0, title: title($0), replaces: replaces($0)) } + ids.sorted().map { id in
-            .init(name: id, title: links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string)
+        // What he reads before he turns them on is short lines, whatever they were called on the other Mac.
+        return units.sorted().map { .init(name: $0, title: SetupPlace.line(title($0)), replaces: replaces($0)) } + ids.sorted().map { id in
+            let link = links.first { id == Quicklink.prefix + ($0.fields["id"]?.string ?? "-") }?.fields["name"]?.string
+            return .init(name: id, title: link.map { SetupPlace.line($0) } ?? (SetupPlace.line(id) == id ? nil : SetupPlace.line(id)))
         }
     }
 

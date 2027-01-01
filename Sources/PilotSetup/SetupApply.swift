@@ -18,8 +18,8 @@ public struct SetupResult: Codable, Equatable, Sendable {
     public var title: String
     public var why: String?
     public var kept: String?
-    /// When the copy that was put back was made: what came into the notes since stays.
-    public var since: Date?
+    /// The last opening before the copy that was put back (SetupCame.number): what came into the notes since stays.
+    public var since: Int?
     public var counts: [String: SetupPlan.Counts] = [:]
     public var after = SetupAfter()
     public var left: [String] = []
@@ -87,7 +87,8 @@ public final class SetupApply {
         // They are no part of the change, and come once Pilot runs again.
         if kinds.contains(.notes) {
             let coming = try SetupNotes(setup, store: store)
-            if coming.counts.total > 0 { plan.counts[.notes] = coming.counts }
+            plan.notes = coming.counts.total
+            if plan.notes > 0 { plan.counts[.notes] = (plan.counts[.notes] ?? .init()) + coming.counts }
             plan.left += coming.left
         }
         return (setup, plan)
@@ -167,10 +168,10 @@ public final class SetupApply {
         var kept = try store.kept(waiting.kept)
         let here = try store.snapshot()
         if kept.held != here.values.mapValues(\.identity) { kept = try store.keep(before: kept.setup.contents.kept?.before ?? waiting.title, pilot: waiting.pilot) }
-        var plan: SetupPlan, since: Date?
+        var plan: SetupPlan, since: Int?
         if let back = waiting.back {
             let old = try store.kept(back).setup
-            since = old.contents.saved
+            since = old.contents.kept?.came
             plan = try SetupRestore.make(store: store, here: here, kept: old, kinds: waiting.kinds)
         } else if let file = waiting.file, SetupPlace.isPlain(file), !file.contains("/") {
             plan = try SetupImport.make(store: store, here: here, file: SetupFile.read(store.setups.appending(path: file)), kinds: waiting.kinds, hasApp: hasApp)

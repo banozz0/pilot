@@ -49,6 +49,31 @@ import Testing
         #expect(SetupWords.count(nil) == 0 && SetupWords.count(.string("7")) == 0)
     }
 
+    /// The settings window asked Pilot to close for a setup and it cannot: it says so at once, so the window does not wait for
+    /// a quit, and its process is no asker of one.
+    @Test func aCloseThatIsRefusedIsSaid() async {
+        let verbs = ControlVerbs(), child = ControlPeer(pid: 4242, uid: getuid(), trusted: true)
+        PagePress.registerVerb(verbs)
+        defer { SettingsProcess.shared.quitAsker = nil }
+        // Nothing waits here, so there is nothing to close for.
+        #expect(await !verbs.answer(ControlRequest(verb: "page-press", args: ["close-for-setup"]), peer: child).ok)
+        #expect(SettingsProcess.shared.quitAsker == nil)
+    }
+
+    /// Try again is about what is missing: the Dock and the top bar stay as they were chosen since.
+    @Test func tryAgainSwitchesNothing() {
+        let after: [String: JSONValue] = ["switches": .object(["dock.switch": .bool(true), "topBar.switch": .bool(false)]), "extensions": .array([.object(["id": .string("not-here-at-all")])])]
+        #expect(SetupChange.orders(after, again: false) == [["set", "dock.on", "on"], ["set", "topBar.on", "off"], ["ext", "get", "not-here-at-all"]])
+        #expect(SetupChange.orders(after, again: true) == [["ext", "get", "not-here-at-all"]])
+    }
+
+    /// What is named in one line stays a few lines long, its end included: that is where the reason is.
+    @Test func aFewNamesStayShort() {
+        let long = String(repeating: "n", count: 400) + ": why"
+        #expect(SetupWords.few([long, long, long, long]).count < 260 && SetupWords.few([long]).hasSuffix(": why"))
+        #expect(SetupWords.stays(["/a/One.md"], 2) == "One.md; 2 are no longer where they came in" && SetupWords.stays([], 1) == "1 is no longer where it came in")
+    }
+
     /// What a setup from another Mac may hold is what Settings lets a person pick (Packaging/setup-items.json, `ranges`).
     @Test func theRangesAreTheSettingsOwn() throws {
         let list = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/setup-items.json").standardizedFileURL

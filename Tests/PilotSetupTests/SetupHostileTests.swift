@@ -123,4 +123,30 @@ import PilotCore
         let kept = try bert.store.keep(before: "a test", pilot: "1.2")
         #expect(throws: SetupError.self) { try bert.apply.preview(bert.store.setups.appending(path: kept.name), kinds: Self.all) }
     }
+
+    /// Names a hundred thousand letters long, with line breaks and marks that turn the text around: what the pages show of
+    /// them is one short line each (review 5).
+    @Test func aLongNameIsShownShort() throws {
+        let long = String(repeating: "W\n\u{202E}e", count: 30_000)
+        var later = item("field:support/ExtensionData/x/preferences.json#\(long)", "1"), odd = item("field:support/ExtensionData/y/preferences.json#\(long)", "1")
+        later["form"] = 2
+        odd["kind"] = "of another Pilot"
+        let links = try JSONSerialization.data(withJSONObject: [["id": "66666666-4444-4444-8444-444444444444", "keyword": "k", "name": long, "url": "ssh://example.com/"]])
+        let favourites = #"["scripts.run:\#(String(repeating: "s", count: 50_000)).sh"]"#
+        let from = try file(items: [later, odd, item("field:support/ExtensionData/z/preferences.json#\(long)", "1"), item("file:support/quicklinks.json", String(decoding: links, as: UTF8.self)), item("file:support/favourites.json", favourites)])
+        let plan = try bert.apply.preview(from, kinds: Self.all).plan
+        try bert.apply.ready(from, kinds: Self.all, pilot: "1.2")
+        let end = try #require(bert.apply.run()), off = try bert.store.waitingOff()
+        let shown = plan.left + end.left + off.map { $0.title ?? $0.name }
+        #expect(end.end == .done && plan.left.count >= 2 && end.left.count == plan.left.count && off.count == 2, "\(plan.left.count) \(end.left.count) \(off.count) \(end.why ?? "")")
+        #expect(shown.allSatisfy { $0.count <= 400 && !$0.contains("\n") && !$0.unicodeScalars.contains("\u{202E}") }, "\(shown.map(\.count))")
+    }
+
+    /// A GIF whose name is taken and has no room for a number is named, not dropped without a word.
+    @Test func aGIFWithNoRoomForANumberIsNamed() throws {
+        let name = String(repeating: "g", count: 251) + ".gif"
+        bert.write("support/GIFs/\(name)", "bert's")
+        let from = try file(items: [item("file:support/GIFs/\(name)", "anna's")]), plan = try bert.apply.preview(from, kinds: Self.all).plan
+        #expect(plan.changes.isEmpty && plan.left.contains { $0.contains("gggg") }, "\(plan.left)")
+    }
 }

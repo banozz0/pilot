@@ -16,10 +16,13 @@ public struct SetupPlan {
         /// A note both Macs have with other words: this Mac's stays and the other's gets a name of its own.
         public var twice = 0
         public var total: Int { added + replaced + removed + twice }
+        static func + (a: Counts, b: Counts) -> Counts { .init(added: a.added + b.added, replaced: a.replaced + b.replaced, removed: a.removed + b.removed, twice: a.twice + b.twice) }
     }
 
     public var changes: [Change] = []
     public var counts: [SetupKind: Counts] = [:]
+    /// The notes, canvases and pictures among them, which going back leaves.
+    public var notes = 0
     public var after = SetupAfter()
     /// Left as it is here, each with why.
     public var left: [String] = []
@@ -78,6 +81,7 @@ struct SetupImport {
     static func make(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) throws -> SetupPlan {
         var work = SetupImport(store: store, here: here, file: file, kinds: kinds, hasApp: hasApp)
         try work.run()
+        work.plan.left = Self.shown(work.plan.left)
         return work.plan
     }
 
@@ -115,6 +119,12 @@ struct SetupImport {
         packs(taken)
         hold(taken)
         finish()
+    }
+
+    /// Names a file brought, as lines to show: each short, and never more than a page can hold.
+    static func shown(_ lines: [String]) -> [String] {
+        let most = 1_000
+        return lines.prefix(most).map(SetupPlace.said) + (lines.count > most ? ["\(lines.count - most) more"] : [])
     }
 
     static func strange(_ count: Int) -> String { "\(count) \(count == 1 ? "file: not a kind that belongs where it was" : "files: not a kind that belongs where they were")" }
@@ -349,13 +359,18 @@ struct SetupImport {
         for (n, name) in NotesFolder.names((path as NSString).lastPathComponent).prefix(9_999).enumerated() {
             let spot = SetupPlace.file(.support, "\(folder)/\(name)")
             if let old = at(spot) { if old.plain.identity == value.identity { return } else { continue } }
+            switch store.look(.support, "\(folder)/\(name)") {
+            case .nothing: break
             // A folder or a link may hold the name without being an item.
-            if (try? store.reachable(.support, "\(folder)/\(name)")) != .nothing { continue }
+            case .file, .other: continue
+            case .unknown(let error): plan.left.append("\(path): \(SetupStore.why(error, taken: n > 0))"); return
+            }
             set(spot, value, kind, counted: false)
             guard next[spot] != nil else { return }
             if n == 0 { plan.counts[kind, default: .init()].added += 1 } else { plan.counts[kind, default: .init()].twice += 1 }
             return
         }
+        plan.left.append("\(path): every name it could have is taken on this Mac")
     }
 
     // MARK: Commands

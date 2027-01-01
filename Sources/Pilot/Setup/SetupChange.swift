@@ -21,6 +21,8 @@ enum SetupChange {
     static func list() async throws(ControlError) -> JSONValue {
         var list = try await YourSetup.ask("list").fields
         if unsaid, let made { list["result"] = made }
+        // They did not come at this start: the next one adds them.
+        list["notesWait"] = .bool(waiting.hasNotes)
         list["install"] = await toInstall(list["result"]?.fields["after"]?.fields ?? [:])
         return .object(list)
     }
@@ -47,7 +49,7 @@ enum SetupChange {
     /// Cancelled anywhere before that, also while the copy is being kept, Pilot stays open and nothing changes: a change
     /// Pilot did not close for is dropped (makeWaiting).
     static func use(_ words: [String], press: ([String]) async throws -> JSONValue = { try await YourSetup.press($0) }, pause: Duration = .seconds(1),
-                    say: (String) -> Void, close: () -> Void) async throws {
+                    say: (String) -> Void, close: () throws -> Void) async throws {
         say("Keeping this Mac's setup…")
         while let busy = try await press(["busy"]).fields["busy"]?.string {
             say("Waits for \(busy) to end…")
@@ -57,7 +59,7 @@ enum SetupChange {
         say("Keeping this Mac's setup…")
         _ = try await press(words)
         try Task.checkCancellation()
-        close()
+        try close()
     }
 
     // MARK: At Welcome
@@ -95,11 +97,12 @@ enum SetupChange {
         // A canvas window of the Pilot that closed saves as it ends. Nothing begun yet means nothing to lose by waiting.
         for _ in 0..<50 { guard othersRun() else { break }; usleep(100_000) }
         let blocked = othersRun() && !waiting.isBegun
-        var isSaid = false
+        var isSaid = false, problem: String?
         // The third try goes back to how it was (SetupApply.resume), so it gets the most time.
         for seconds in blocked ? [] : [30.0, 30, 60] {
             let answer = YourSetup.askNow("run", within: seconds)
-            if answer != nil { isSaid = true }
+            problem = answer?.fields["problem"]?.string
+            if answer != nil, problem == nil { isSaid = true }
             if let result = answer?.fields["result"], result != .null { made = result }
             // Done, or another Pilot that started at the same moment made it: nothing waits any more.
             if made != nil || !waiting.isThere { break }
@@ -114,7 +117,7 @@ enum SetupChange {
         if made == nil {
             ylog.error("setup: the change did not get through")
             unsaid = true
-            made = .object(["end": .string(waiting.isBegun ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : waiting.isBegun ? "The change did not finish. Pilot goes on with it when it starts again." : "The change did not finish.")])
+            made = .object(["end": .string(waiting.isBegun ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : waiting.isBegun ? "The change did not finish. Pilot goes on with it when it starts again." : problem ?? "The change did not finish.")])
         }
         let defaults = UserDefaults.pilot()
         defaults.synchronize()
@@ -158,16 +161,19 @@ enum SetupChange {
         do { _ = try await YourSetup.ask("notes") } catch { ylog.error("setup: the notes did not come: \(error.message, privacy: .private)") }
     }
 
+    /// Pilot's own words for what a setup names and this Mac lacks. Its Dock and top bar are switched once: trying a missing
+    /// extension `again` leaves what was chosen since.
+    nonisolated static func orders(_ after: [String: JSONValue], again: Bool) -> [[String]] {
+        let switches = again ? [] : (after["switches"]?.fields ?? [:]).sorted { $0.key < $1.key }.compactMap { name, on in
+            ["dock.switch": "dock.on", "topBar.switch": "topBar.on"][name].map { ["set", $0, on == .bool(true) ? "on" : "off"] }
+        }
+        return switches + [("ext", "extensions"), ("widget", "widgets")].flatMap { verb, list in missing(list, after).map { [verb, "get", $0] } }
+    }
+
     /// What the setup names and this Mac still lacks; what fails stays listed in Open a setup, where it is tried again.
-    static func bring(_ after: [String: JSONValue]) async {
+    static func bring(_ after: [String: JSONValue], again: Bool = false) async {
         guard isReal else { return }
-        for (name, on) in after["switches"]?.fields ?? [:] {
-            guard let setting = ["dock.switch": "dock.on", "topBar.switch": "topBar.on"][name] else { continue }
-            _ = await ControlSocket.own("set", [setting, on == .bool(true) ? "on" : "off"])
-        }
-        for (verb, list) in [("ext", "extensions"), ("widget", "widgets")] {
-            for id in missing(list, after) { _ = await ControlSocket.own(verb, ["get", id]) }
-        }
+        for order in orders(after, again: again) { _ = await ControlSocket.own(order[0], Array(order.dropFirst())) }
         // Every app's own file is read for it: not on the main thread, which runs the key tap.
         for spec in await Task.detached(operation: { webAppsToMake(after) }).value {
             do { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
@@ -207,27 +213,41 @@ enum SetupChange {
 
     /// Closes Pilot for the change that waits, and opens it again: without this the next start drops it. In the settings
     /// process the main app does it, asked once the window has sent what changed.
-    static func close() {
+    static func close() throws(ControlError) {
         if SettingsRole.isOn { return SettingsRole.quit(["close-for-setup"]) }
+        try letGo()
+        reopen()
+    }
+
+    /// Whether Pilot closes for the change, said before it does: the settings window sent what changed first, and something
+    /// may have begun meanwhile. A settings process that asked ends whatever the answer is, so the page says why in a new one.
+    static func letGo(asker: pid_t? = nil) throws(ControlError) {
         do {
-            // The window sent what changed first, and something may have begun meanwhile.
             if let busy = busy() { throw ControlError(.taken, "Closing Pilot would end \(busy). Nothing was changed.") }
             try waiting.letGo()
         } catch {
-            unsaid = true
-            made = .object(["end": .string("unchanged"), "why": .string(error.localizedDescription)])
-            return AppWindowController.shared.open(AppPlace(.openSetup))
+            let why = (error as? ControlError)?.message ?? error.localizedDescription
+            if let asker, !isTestRun {
+                unsaid = true
+                made = .object(["end": .string("unchanged"), "why": .string(why)])
+                Task {
+                    for _ in 0..<100 where SettingsProcess.shared.pid == asker { try? await Task.sleep(for: .milliseconds(50)) }
+                    AppWindowController.shared.open(AppPlace(.openSetup))
+                }
+            }
+            throw ControlError(.taken, why)
         }
-        if isReal { PermissionDragPanel.relaunch(for: "your setup") }
     }
+    static func reopen() { if isReal { PermissionDragPanel.relaunch(for: "your setup") } }
     private static var forgets: Task<Void, Never>?
 
     /// The kept copy written and read back and the change left waiting; then Pilot may close. A Pilot that is still here a
     /// minute later did not close, so nothing waits any more.
     static func prepare(_ verb: String, _ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
         if let busy = busy() { throw ControlError(.taken, "Waits for \(busy) to end") }
-        forgets?.cancel()
         defer {
+            // Of two presses at once the later one's minute counts.
+            forgets?.cancel()
             forgets = Task {
                 guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
                 _ = try? await YourSetup.ask("forget")
