@@ -328,9 +328,13 @@ final class PilotSettings {
     /// A change applies at once, from Settings › General or onboarding.
     static let launchAtLoginDefault = false
     var launchAtLogin: Bool {
-        get { defaults.object(forKey: "launchAtLogin") as? Bool ?? Self.launchAtLoginDefault }
+        // Kept in the defaults alone, so the rows that show it are told by hand.
+        get {
+            access(keyPath: \.launchAtLogin)
+            return defaults.object(forKey: "launchAtLogin") as? Bool ?? Self.launchAtLoginDefault
+        }
         set {
-            defaults.set(newValue, forKey: "launchAtLogin")
+            withMutation(keyPath: \.launchAtLogin) { defaults.set(newValue, forKey: "launchAtLogin") }
             loginItem.apply(newValue)
         }
     }

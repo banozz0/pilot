@@ -85,6 +85,29 @@ struct SettingsPagesTests {
         #expect(asked.withLock { $0 } == (0, 1))
     }
 
+    @Test("An approval given in System Settings shows under Launch at login as Pilot comes back to the front, and a press of the switch asks again")
+    func loginItemReadAgain() async throws {
+        testApp()
+        let said = Mutex(LaunchAtLogin.Status.requiresApproval)
+        let item = LoginItem(service: .init(status: { said.withLock { $0 } }, register: {}, unregister: {}))
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
+        defer { window.close() }
+        let switchAlone = view.fittingSize.height
+        func waits(_ line: Bool) async throws -> Bool {
+            let limit = Date.now + 3
+            while (view.fittingSize.height > switchAlone) != line, Date.now < limit { try await Task.sleep(for: .milliseconds(20)) }
+            return (view.fittingSize.height > switchAlone) == line
+        }
+        #expect(try await waits(true))
+        said.withLock { $0 = .enabled }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(try await waits(false), "approved, and Pilot in front again")
+        said.withLock { $0 = .requiresApproval }
+        settings.launchAtLogin = true
+        #expect(try await waits(true), "a press asks again")
+    }
+
     static func clipboard() -> ClipboardSettingsView {
         ClipboardSettingsView(history: ClipboardHistory(defaults: UserDefaults(suiteName: testSuite())!))
     }

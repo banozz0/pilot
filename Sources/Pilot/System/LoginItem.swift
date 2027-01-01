@@ -7,7 +7,8 @@ import ServiceManagement
 @Observable @MainActor
 final class LoginItem {
     struct Service {
-        var status: () -> LaunchAtLogin.Status
+        /// Asks another process, so a page reads it off the main thread (`read`).
+        var status: @Sendable () -> LaunchAtLogin.Status
         var register: () throws -> Void
         var unregister: () throws -> Void
 
@@ -47,9 +48,7 @@ final class LoginItem {
     /// Pilot page drew, with no answer from the main app yet).
     func read() async -> LaunchAtLogin.Status {
         if let mainStatus { return mainStatus }
-        // Only ever called, and the live one holds nothing.
-        nonisolated(unsafe) let status = service.status
-        return await Task.detached { status() }.value
+        return await Task.detached { [status = service.status] in status() }.value
     }
     /// The last register or unregister failure, shown on Settings › General.
     private(set) var problem: String?

@@ -379,15 +379,23 @@ struct LaunchAtLoginRows: View {
     @Environment(\.ink) private var ink
     @Bindable var settings: PilotSettings
     var item: LoginItem = .shared
-    /// What macOS said as the rows showed and after each press of the switch: never asked while they draw.
+    /// What macOS said as the rows showed, after each press of the switch, and as Pilot or the page came back, where an
+    /// approval given in System Settings shows: never asked while they draw.
     @State private var status: LaunchAtLogin.Status?
+    @State private var returns = 0
 
     var body: some View {
         BlockRow(first: true) {
             Toggle("Launch at login", isOn: $settings.launchAtLogin)
                 .toggleStyle(.pilotSwitchRow(info: "Pilot opens when you log in, so Hyper and your binds work from the start."))
         }
-        .task(id: settings.launchAtLogin) { status = await item.read() }
+        // A new reason to ask ends the ask before it, so an older answer never lands last.
+        .task(id: [returns, settings.launchAtLogin ? 1 : 0]) {
+            let said = await item.read()
+            if !Task.isCancelled { status = said }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
+        .onPageReturn { returns += 1 }
         if let problem = item.problem {
             BlockRow { FinePrint(text: "Launch at login: \(problem)", color: ink.red) }
         } else if (item.mainStatus ?? status) == .requiresApproval {
