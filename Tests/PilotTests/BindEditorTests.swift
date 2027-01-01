@@ -191,6 +191,16 @@ struct BindEditorTests {
         #expect(store.triggers(for: "apps.terminal") == [Self.ret, Key("y")] && store.triggers(for: "apps.files") == [Key("f")])
     }
 
+    @Test("A mouse bind opened from the Keys page keeps its button, one the drawing has no place for too")
+    func mouseButton() {
+        var store = Self.store()
+        let forward = MouseKeys.button(6), media = MouseKeys.media(16)
+        store.setMouse(forward, to: "apps.files")
+        store.setMouse(media, to: "apps.terminal", button: 6)
+        #expect(MouseTrigger(forward, in: store)?.button == 7 && MouseTrigger(media, in: store)?.button == 6)
+        #expect(MouseTrigger(Self.ret, in: store) == nil)
+    }
+
     @Test("Save off writes nothing")
     func offWrites() throws {
         var store = Self.store()

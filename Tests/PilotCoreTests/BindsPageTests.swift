@@ -50,15 +50,6 @@ struct BindsPageTests {
         #expect(ids("apps") == ["apps.terminal"])
     }
 
-    @Test("The clash names the key, the action holding it, and what Replace does; none on a free key or the action's own")
-    func clash() {
-        let store = BindStore(defaults: Self.defaults)
-        #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("t", .shift), for: "windows.minimise")
-                == "Hyper+Shift+T already runs Float or tile window. If you press Replace, Float or tile window has no key any more.")
-        #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("x", .shift), for: "windows.minimise") == nil)
-        #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("t", .shift), for: "windows.toggleFloat") == nil)
-    }
-
     @Test("Reset's refusal names the key and the action holding it")
     func refusal() {
         #expect(BindsPage.refusal(.triggerTaken(Key("t", .shift), by: "windows.toggleFloat"), actions: Self.actions)
@@ -92,22 +83,16 @@ struct BindsPageTests {
     func clashWhileMoving() {
         var store = BindStore(defaults: Self.defaults)
         let textEdit = "apps.open:com.apple.TextEdit"
-        #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("w"), for: textEdit, from: "windows.close") == nil)
-        #expect(BindsPage.clash(store: store, actions: Self.actions, key: Key("return"), for: textEdit, from: "windows.close")
-                == "Hyper+Return already runs Terminal. If you press Replace, Terminal has no key any more.")
         #expect(store.replace(textEdit, with: Key("return"), from: "windows.close") == "apps.terminal")
         #expect(store.action(for: Key("return")) == textEdit)
         #expect(store.trigger(for: "windows.close") == nil)
         #expect(store.trigger(for: "apps.terminal") == nil)
     }
 
-    @Test("Binding an action that holds a key names the key that goes free, and the log line says it moved off it")
+    @Test("Binding an action that holds a key frees it, and the log line says it moved off it")
     func moving() throws {
         let ghostty = "apps.open:com.mitchellh.ghostty"
         var store = BindStore(defaults: [ghostty: Key("return")])
-        #expect(BindsPage.moving(store: store, action: ghostty, to: Key("t")) == Key("return"))
-        #expect(BindsPage.moving(store: store, action: ghostty, to: Key("return")) == nil)
-        #expect(BindsPage.moving(store: store, action: "windows.minimise", to: Key("t")) == nil)
         try store.set(ghostty, to: Key("t"))
         #expect(store.trigger(for: ghostty) == Key("t"))
         #expect(store.action(for: Key("return")) == nil)

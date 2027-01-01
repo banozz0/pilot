@@ -193,8 +193,10 @@ final class DrawnBindsView: DrawnPageView {
     private func writing(_ change: () throws -> Void) {
         do { try change(); state.refusal = nil } catch { state.refusal = (error as? BindStore.BindError).map { BindsPage.refusal($0, actions: engine.bindActions) } }
     }
-    /// The key of `action` on key `code` under the tab shown, one of its several (W16).
-    private func trigger(_ code: Int64, of action: String) -> Key? { engine.binds.store.triggers(for: action).first { $0.keyCode == code && state.tab.tab.holds($0) } }
+    /// The key of `action` on key `code` under `layer`, the tab shown unsaid: one of its several (W16).
+    private func trigger(_ code: Int64, of action: String, on layer: BindsKeyboard.Layer? = nil) -> Key? {
+        engine.binds.store.triggers(for: action).first { $0.keyCode == code && (layer ?? state.tab).tab.holds($0) }
+    }
     /// One key off `action`; its others stay.
     private func clear(_ key: Key, of action: String) { engine.binds.remove(key, of: action); state.refusal = nil }
 
@@ -521,8 +523,7 @@ final class DrawnBindsView: DrawnPageView {
 
     /// Picks `key` of `action` under its own tab; one no tab shows, or a second plain combo on one key, opens its editor.
     private func show(_ key: Key, of action: String) {
-        guard let tab = BindsKeyboard.Layer.allCases.first(where: { $0.tab.holds(key) }),
-              engine.binds.store.triggers(for: action).first(where: { $0.keyCode == key.keyCode && tab.tab.holds($0) }) == key
+        guard let tab = BindsKeyboard.Layer.allCases.first(where: { $0.tab.holds(key) }), trigger(key.keyCode, of: action, on: tab) == key
         else { return state.editing = .init(action: action, on: key) }
         state.tab = tab
         pick(key.keyCode)

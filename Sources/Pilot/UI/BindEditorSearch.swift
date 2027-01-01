@@ -237,7 +237,7 @@ struct BindPlan: Equatable {
     /// Whether Add key and Move here are offered: for an action with one key. One with more gets another.
     var offersMove: Bool { has.count == 1 && !already && keys != nil }
 
-    /// `holder` holds `key` today; `freed` is the key the picked action gives up (BindsPage.moving).
+    /// `holder` holds `key` today; `freed` is the key the picked action gives up for it.
     init(key: Key?, name: String?, opens: Bool, holder: String?, freed: Key?) {
         keys = key?.label
         self.name = name; self.opens = opens; self.holder = holder; self.freed = freed?.label
@@ -257,7 +257,7 @@ struct BindPlan: Equatable {
         (self.has, holderID) = (has, holder)
         holderKeeps = key.flatMap { key in holder.flatMap { store.triggers(for: $0, without: key, from: old, on: oldKey).first?.label } }
         // Another key of the edited action's own: saving would only take the edited one away, which Unbind says it does.
-        own = key.map { key in target == old && old.map { store.triggers(for: $0).contains(key) && key != oldKey ?? store.trigger(for: $0) } ?? false } ?? false
+        if let key, let old, target == old { own = key != (oldKey ?? store.trigger(for: old)) && store.triggers(for: old).contains(key) }
         already = own || key.map(has.contains) ?? false
         // On it already: nothing to save, unless the edited bind gives its key up.
         if already, own || old == nil { enabled = false }
@@ -301,7 +301,7 @@ extension BindStore: BindWriting {
     mutating func setBind(_ action: String, to key: Key, from old: String?, on oldKey: Key?) throws(BindStore.BindError) { try set(action, to: key, from: old, on: oldKey) }
     mutating func replaceBind(_ action: String, with key: Key, from old: String?, on oldKey: Key?) { replace(action, with: key, from: old, on: oldKey) }
     mutating func addBind(_ action: String, _ key: Key, from old: String?, on oldKey: Key?, replacing: Bool) throws(BindStore.BindError) {
-        if replacing { addReplacing(action, key, from: old, on: oldKey) } else { try add(action, key, from: old, on: oldKey) }
+        try add(action, key, from: old, on: oldKey, replacing: replacing)
     }
 }
 
@@ -374,7 +374,7 @@ extension BindEditor {
         if plan.own { return plan.sentence }
         if !key.hyper { return "A plain combo, without Hyper. Pilot uses it in every app, so the apps don't get it." }
         let store = engine.binds.store
-        if let action, store.triggers(for: action).contains(key), store.isChanged(action) {
+        if let action, store.action(for: key) == action, store.isByHand(key) {
             return "Bound by you · " + (store.defaultTrigger(for: action).map { "\(store.preset.name)'s default is \($0.label)." } ?? "no default.")
         }
         let layer = BindsPage.Sublayer(modifiers: key.modifiers)?.title ?? key.label.components(separatedBy: "+").dropLast().joined(separator: "+")

@@ -37,9 +37,8 @@ extension MouseTrigger {
     init?(_ key: Key, in store: BindStore) {
         guard MouseKeys.isMouse(key.keyCode), let bind = store.mouseBinds.first(where: { $0.trigger == key })?.bind else { return nil }
         let plain = MouseKeys.plain(key)
-        let button = bind.button ?? MouseKeys.number(plain)
         self.init(sends: Key(keyCode: plain.keyCode, modifiers: plain.modifiers, hyper: false), device: bind.device,
-                  button: button.flatMap { n in MouseDrawing.chips.contains { $0.button == n } ? n : nil },
+                  button: MouseKeys.number(plain) ?? bind.button,
                   hyper: key.hyper, startsHeld: MouseKeys.isHold(key.keyCode))
     }
 }
