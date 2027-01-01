@@ -505,7 +505,8 @@ final class ThemeCoordinator {
     }
     /// The apps installed now (ThemeInstalls), with Zed's config folder and Obsidian's listed vaults. The list is data only, never
     /// written; anything unreadable means no vaults. `within` keeps a fixture's detection inside its own folder: its home's
-    /// Applications and the bin in `within`, never the Mac's.
+    /// Applications and the bin in `within`, never the Mac's. Pilot's own terminal reads Ghostty's settings, so with its pack
+    /// there Ghostty counts without the app.
     nonisolated static func detectApps(home: String, within: String? = nil) -> DetectedApps {
         let installs = within == nil
             ? ThemeInstalls(applications: ["/Applications", home + "/Applications", "/Applications/Setapp"],
@@ -513,8 +514,10 @@ final class ThemeCoordinator {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { !$0.path.contains("/.Trash/") && folder($0.path) } ?? false
             }
             : ThemeInstalls(applications: [home + "/Applications"], commands: [within! + "/bin"])
-        let zed = home + "/.config/zed"
-        var found = DetectedApps(apps: ThemeApps.detect(home: home, installs: installs), ghostty: installs.has(ThemeInstalls.ghostty, elsewhere: folder(home + "/.config/ghostty")),
+        let zed = home + "/.config/zed", ghostty = folder(home + "/.config/ghostty")
+        let terminal = within == nil ? TerminalPack.folder : URL(filePath: home + "/Library/Application Support/Pilot/Terminal")
+        var found = DetectedApps(apps: ThemeApps.detect(home: home, installs: installs),
+                                 ghostty: installs.has(ThemeInstalls.ghostty, elsewhere: ghostty) || ghostty && TerminalPack.isInUse(in: terminal),
                                  obsidian: installs.has(ThemeInstalls.obsidian, elsewhere: folder(home + "/Library/Application Support/obsidian")))
         if folder(zed), installs.has(ThemeInstalls.zed, elsewhere: true) { found.zed = ThemeBinding(root: zed, config: "settings.json", generated: "themes/pilot-theme.json") }
         guard found.obsidian, let bytes = (try? ThemeFiles.read(root: home + "/Library/Application Support/obsidian", path: "obsidian.json"))?.bytes, bytes.count < 4_000_000,
