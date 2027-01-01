@@ -156,6 +156,30 @@ struct ExtensionsPageViewTests {
         #expect(page != empty, "the empty folder drew the full page")
     }
 
+    @Test("The page built next has the folder's rows before it reads again, unless a password is saved in it")
+    func remembered() async throws {
+        let dir = Self.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let keychain = ExtensionsModuleTests.FakeKeychain()
+        let settings = try await Self.fixture(in: dir, keychain: keychain)
+        func next() -> ExtensionsSettings { ExtensionsSettings(folder: dir.appending(path: "exts"), catalogue: settings.catalogue) }
+        #expect(!next().loaded && next().rows.isEmpty, "a password outlived its page")
+        let github = try #require(settings.rows.first { $0.id == "github" })
+        settings.set(nil, for: try #require(github.fields.first { $0.id == "pin" }), of: github)
+        #expect(next().loaded && next().rows == settings.rows && next().broken == settings.broken)
+    }
+
+    @Test("The list stands at its place before the folder is read")
+    func listStaysPut() throws {
+        let dir = Self.folder()
+        let unread = ExtensionsSettings(folder: dir, label: { _ in nil })
+        let size = CGSize(width: 1000, height: 300), x = Int(ExtensionsPageView.listWidth)
+        let page = try pixels(ExtensionsPageView(onScreen: false, settings: unread), size)
+        // The last row of pixels: the line beside the list, and the empty column after it.
+        let row = page.suffix(page.count / Int(size.height)), at = { (x: Int) in Array(row.dropFirst(x * 4).prefix(4)) }
+        #expect(at(x) != at(x + 40), "no line beside the list")
+    }
+
     @Test("A card puts its preferences beside its commands only when wide enough for both halves")
     func halves() {
         // The page column beside the sidebar in the default 1000 pt window is about 750 wide: stacked. In a 1440 one,

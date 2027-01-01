@@ -486,30 +486,33 @@ private struct HomeTodayCard: View {
 /// again, it reads afresh.
 @MainActor
 final class HomeHeld {
-    private var presses = TodayPresses()
-    private var all: [String: Int]?
-    private var cells: (answering: Bool, cells: [OccupiedWorkspace], focused: String?) = (true, [], nil)
+    // Each nil until read once: a page built hidden reads them then, so its first frame has them.
+    private var presses: TodayPresses?
+    private var all: [String: Int]??
+    private var cells: (answering: Bool, cells: [OccupiedWorkspace], focused: String?)?
 
     func today(_ engine: Engine, shown: Bool) -> TodayPresses {
-        if shown { presses = engine.today }
-        return presses
+        if let presses, !shown { return presses }
+        let now = engine.today
+        presses = now
+        return now
     }
 
     /// Every action's presses of all time; nil when they could not be read. They move with today's.
     func counts(_ engine: Engine, shown: Bool) -> [String: Int]? {
-        if shown {
-            _ = (engine.today, engine.pressLog.countsRead)
-            all = engine.pressLog.counts?.counts
-        }
-        return all
+        if let all, !shown { return all }
+        _ = (engine.today, engine.pressLog.countsRead)
+        let now = engine.pressLog.counts?.counts
+        all = .some(now)
+        return now
     }
 
     func workspaces(_ engine: Engine, shown: Bool) -> (Bool, [OccupiedWorkspace], String?) {
-        if shown {
-            let tiler = engine.observers.tiler
-            cells = (tiler.isAnswering, tiler.isAnswering ? tiler.homeCells : [], tiler.focused)
-        }
-        return cells
+        if let cells, !shown { return cells }
+        let tiler = engine.observers.tiler
+        let now = (tiler.isAnswering, tiler.isAnswering ? tiler.homeCells : [], tiler.focused)
+        cells = now
+        return now
     }
 }
 
