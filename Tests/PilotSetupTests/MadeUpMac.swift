@@ -104,21 +104,34 @@ final class MadeUpMac {
         if Self.marks.keepsMore[key] != nil { return key == "clipboard.expireSecrets" ? false as Any : 700 }
         if Self.marks.isUnion(key) { return ["\(name)-only", "both"] }
         switch key {
-        case "ai.fallback": return true
-        case "look.windowBorderWidth": return 2.5
         case "capture.settings": return Data(#"{"capturesFolder":"\#(home)/Pictures/Shots","format":"\#(name)"}"#.utf8)
         case "files.imageTextFolders": return ["\(home)/Scans"]
         case "ai.baseURL.one": return "http://\(name).example/v1"
-        case "capture.backdropPresets": return Data(#"[{"name":"\#(name)","fill":{"image":{"_0":"\#(home)/Pictures/back.jpg"}}}]"#.utf8)
+        case "apps.pick.one", "editor.pick": return "com.example.\(name)"
+        case "capture.backdropPresets": return try! JSONEncoder().encode([BackdropPreset(id: UUID(uuidString: looks)!, name: name, backdrop: Backdrop(fill: .image("\(home)/Pictures/back.jpg")))])
+        case "capture.videoPresets": return try! JSONEncoder().encode([VideoPreset(id: UUID(uuidString: looks)!, name: name, backdrop: nil)])
+        case "workspaces.layouts": return Data(#"{"\#(name == "anna" ? 1 : 2)":{"auto":true}}"#.utf8)
         case "pilotBlock":
             return Data(#"""
             {"rules":[{"appId":"both","workspace":"\#(name)"},{"appId":"\#(name)","workspace":"1"}],"floatAppIds":["both","\#(name)"],"floatApps":[],"floatTitles":["\#(name)"],
              "gaps":{"inner":\#(name == "anna" ? 7 : 3),"outer":4},"gapsOn":true,"glide":\#(name == "anna"),"topBar":[{"monitor":"\#(name) screen","height":33}],"dock":[{"monitor":"\#(name) screen","height":44}]}
             """#.utf8)
         case "menu.fallbacks": return ["apps.web:https://example.com/{query}", "scripts.run:\(name).sh"]
-        default: return "\(key) of \(name)"
+        default: break
+        }
+        switch Self.marks.shapes(of: key).first {
+        case .switch: return name == "anna"
+        case .whole: return name == "anna" ? 7 : 3
+        case .number: return name == "anna" ? 0.75 : 0.25
+        case .texts: return ["\(key) of \(name)"]
+        case .numbers: return name == "anna" ? [1.5, 2, 3, 4] : [5.5, 6, 7, 8]
+        case .json: return Data(#"{"by":"\#(name)"}"#.utf8)
+        case .text, nil: return "\(key) of \(name)"
         }
     }
+
+    /// The id of its saved looks.
+    var looks: String { name == "anna" ? "AAAAAAAA-1111-4111-8111-111111111111" : "BBBBBBBB-2222-4222-8222-222222222222" }
 
     static var settingNames: [String] { marks.settings.values.flatMap(\.self).map { $0.replacingOccurrences(of: "*", with: "one") }.sorted() }
 

@@ -106,11 +106,31 @@ public final class SetupStore {
         public var left: [SetupLeftOut] = []
         /// Picked folders that are not there: nothing is known of what is in them.
         public var missing: Set<SetupRoot> = []
+        /// What is here and was not read, by place: nothing is written there or removed, by no change.
+        var unread: Set<String> = []
 
         subscript(_ place: SetupPlace) -> SetupValue? { values[place] }
+        /// Each place as the disk spells it, by the spelling it tells files apart by.
+        var spelled: [String: SetupPlace] { Dictionary(values.keys.map { ($0.folded, $0) }) { a, _ in a } }
 
         mutating func leave(_ name: String, _ why: SetupLeft, _ place: String? = nil) {
             left.append(.init(name: String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.value >= 32 && $0.value != 127 })), why: why.rawValue, place: place))
+            if let place { unread.insert(SetupPlace.fold(place)) }
+        }
+
+        func isUnread(_ place: SetupPlace) -> Bool { Self.isUnread(place, in: unread) }
+
+        /// Whether `place`, the file it is a field of or a folder it is in is one of `unread`.
+        static func isUnread(_ place: SetupPlace, in unread: Set<String>) -> Bool {
+            guard !unread.isEmpty else { return false }
+            if unread.contains(place.folded) { return true }
+            guard let (root, path) = place.path else { return false }
+            var at = Substring(SetupPlace.file(root, path).folded)
+            while !unread.contains(String(at)) {
+                guard let slash = at.lastIndex(of: "/") else { return false }
+                at = at[..<slash]
+            }
+            return true
         }
     }
 
@@ -173,9 +193,11 @@ public final class SetupStore {
                 }
                 do {
                     if marks.holdsFields(place) {
-                        let (found, left) = try fields(root, path)
+                        let (found, other) = try fields(root, path)
                         for (name, value) in found { snapshot.values[.field(root, path, name)] = value }
-                        if let left { snapshot.leave(path, left, "file:\(place)") }
+                        guard let other else { snapshot.leave(path, .noOwner, "file:\(place)"); return }
+                        snapshot.unread.formUnion(other.unknown.union(other.passwords).map { SetupPlace.field(root, path, $0).folded })
+                        if !other.unknown.isEmpty { snapshot.left.append(.init(name: path, why: SetupLeft.undeclared.rawValue, place: "file:\(place)")) }
                     } else {
                         snapshot.values[.file(root, path)] = try .file(url)
                     }
@@ -193,12 +215,14 @@ public final class SetupStore {
         for name in names { try visit([name]) }
     }
 
-    /// A settings file's fields but those its manifest calls a password or does not know, and why some of the rest stay.
-    private func fields(_ root: SetupRoot, _ path: String) throws -> ([(String, SetupValue)], SetupLeft?) {
+    /// A settings file's fields but those its manifest calls a password or does not know, and the names of those; nil for
+    /// these when nobody is here to say.
+    private func fields(_ root: SetupRoot, _ path: String) throws -> ([(String, SetupValue)], (unknown: Set<String>, passwords: Set<String>)?) {
         let held = try SetupJSON.read(Data(contentsOf: url(root, path))).fields
-        guard let declared = manifest(for: path) else { return ([], held.isEmpty ? nil : .noOwner) }
-        let odd = held.keys.contains { !declared.plain.contains($0) && !declared.passwords.contains($0) }
-        return (try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) }, odd ? .undeclared : nil)
+        guard let declared = manifest(for: path) else { return ([], held.isEmpty ? ([], []) : nil) }
+        let other = Set(held.keys).subtracting(declared.plain)
+        return (try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) },
+                (other.subtracting(declared.passwords), other.intersection(declared.passwords)))
     }
 
     struct Manifest { var plain: Set<String> = [], passwords: Set<String> = [], title = "" }

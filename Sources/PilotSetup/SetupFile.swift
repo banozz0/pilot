@@ -63,6 +63,8 @@ public struct SetupContents: Codable, Sendable {
         public var covers: [String], roots: [String: String]
         /// What it was made before: "Mac mini's setup".
         public var before: String
+        /// What was there and is not in this copy, by place: a way back leaves it alone.
+        var unread: [String] = []
     }
 
     /// How much was there and did not go. A file that was sent cannot be called back, so it holds no name and no path: those

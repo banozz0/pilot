@@ -78,6 +78,60 @@ enum SetupMerge {
         return data
     }
 
+    /// What a setting kept as JSON must read as, or Pilot would show none of it: this Mac's own looks are in the same list.
+    static let settings: [String: @Sendable (Data) throws -> Void] = [
+        "capture.backdropPresets": { _ = try JSONDecoder().decode([BackdropPreset].self, from: $0) },
+        "capture.videoPresets": { _ = try JSONDecoder().decode([VideoPreset].self, from: $0) },
+        "capture.settings": { _ = try JSONDecoder().decode(CaptureSettings.self, from: $0) },
+        "workspaces.layouts": { _ = try JSONDecoder().decode([String: WorkspaceLayout].self, from: $0) },
+        dock: { _ = try JSONDecoder().decode(DockSettings.self, from: $0) },
+    ]
+
+    /// The looks both Macs saved, told apart by id.
+    static func saved(_ here: Data?, _ file: Data) throws -> Data {
+        try SetupJSON.line(rows(here.flatMap { try? SetupJSON.read($0) }.flatMap { $0.isList ? $0 : nil }, SetupJSON.read(file), by: "id").0)
+    }
+
+    static let dock = "dock.settings"
+
+    /// The file's Dock with the docks only this Mac has, without the icons that start a program from anywhere but where apps
+    /// are, and how many those were: an icon whose app is not here opens by its place.
+    static func dock(_ here: Data?, _ file: Data, home: String) throws -> (Data, dropped: Int) {
+        guard case .object(var merged) = try SetupJSON.read(file) else { throw SetupError("is not what Pilot saves") }
+        var dropped = 0
+        func plain(_ pins: Value?) -> Value? {
+            pins.map { .array($0.items.filter { pin in
+                guard let url = pin.fields["url"]?.string.flatMap(URL.init(string:)) else { return true }
+                let path = url.path(percentEncoded: false), isApp = ["/Applications/", "/System/", home + "/Applications/"].contains(where: path.hasPrefix)
+                if url.isFileURL, (url.host() ?? "").isEmpty, isApp, !path.split(separator: "/").contains("..") { return true }
+                dropped += 1
+                return false
+            }) }
+        }
+        merged["kept"] = plain(merged["kept"])
+        let sets = merged["sets"]?.items.map { set -> Value in
+            var fields = set.fields
+            fields["pins"] = plain(fields["pins"])
+            return .object(fields)
+        }
+        let mine = here.flatMap { try? SetupJSON.read($0) }?.fields["sets"]
+        if sets != nil || mine != nil { merged["sets"] = try rows(mine, .array(sets ?? []), by: "id").0 }
+        return (try SetupJSON.line(Value.object(merged)), dropped)
+    }
+
+    static let widgets = "widgets.json"
+
+    /// The file's placements where this Mac has put them: one that is here keeps its screen, its spot, its size and its workspace.
+    static func placed(_ file: Value, over here: Value?) -> Value {
+        let mine = Dictionary((here?.items ?? []).compactMap { row in row.fields["id"]?.string.map { ($0.lowercased(), row.fields) } }) { a, _ in a }
+        return .array(file.items.map { row in
+            guard let old = row.fields["id"]?.string.flatMap({ mine[$0.lowercased()] }) else { return row }
+            var fields = row.fields
+            for name in ["screen", "screenIdentity", "x", "y", "width", "height", "sized", "workspace", "home"] { fields[name] = old[name] }
+            return .object(fields)
+        })
+    }
+
     static func withoutScreens(_ data: Data) throws -> Data {
         let rows = try SetupJSON.read(data).items.map { row -> Value in
             var fields = row.fields
@@ -94,7 +148,9 @@ enum SetupMerge {
     private static func rows(_ here: Value?, _ file: Value, by key: String) throws -> (Value, Counts) {
         guard case .array(let coming) = file else { throw SetupError("is not a list") }
         guard here == nil || here?.isList == true else { throw SetupError("does not read on this Mac") }
-        var rows = here?.items ?? [], counts = Counts()
+        var rows = here?.items ?? [], counts = Counts(), seen: Set<String> = []
+        // What was judged must be what is written: of two with one id nobody knows which is meant.
+        if key == "id", coming.contains(where: { !seen.insert($0.fields[key]?.string?.lowercased() ?? "").inserted }) { throw SetupError("names one thing twice") }
         for row in coming {
             guard let id = row.fields[key]?.string else { throw SetupError("has an item without a name") }
             if let i = rows.firstIndex(where: { $0.fields[key]?.string?.lowercased() == id.lowercased() }) {

@@ -39,7 +39,7 @@ import PilotCore
             let held = try SetupValue.setting(#require(bert.settings.held[key])).identity
             if MadeUpMac.marks.asks(key) { #expect(before["setting \(key)"] == held, "\(key)") }
             else if MadeUpMac.marks.isUnion(key) { #expect(bert.settings.held[key] as? [String] == ["bert-only", "both", "anna-only"], "\(key)") }
-            else if !["capture.settings", "capture.backdropPresets", "files.imageTextFolders", "pilotBlock"].contains(key) { #expect(try held == SetupValue.setting(anna.settings.held[key]!).identity, "\(key)") }
+            else if !["capture.settings", "capture.backdropPresets", "capture.videoPresets", "files.imageTextFolders", "pilotBlock"].contains(key) { #expect(try held == SetupValue.setting(anna.settings.held[key]!).identity, "\(key)") }
         }
         #expect(bert.settings.held["files.imageTextFolders"] as? [String] == ["/Users/bert/Scans"])
         #expect(result.after.switches == ["dock.switch": true, "topBar.switch": true])
@@ -234,11 +234,12 @@ import PilotCore
     /// Through macOS's own preferences, one value of each type a property list has: a yes stays a yes, not a 1.
     @Test func everyTypeOfSettingGoesBackAsItWas() throws {
         let to = MadeUpMac("bert", filled: false), from = MadeUpMac("anna", filled: false), domain = to.root.appending(path: "defaults").path(percentEncoded: false)
-        let real = PreferencesSettings(domain: domain), names = ["launcher.look", "notes.look", "windows.swipeWorkspaces", "ai.answerStyle", "ai.provider", "layerKey.chosen", "look.windowBorderWidth"]
+        let real = PreferencesSettings(domain: domain), names = ["launcher.look", "notes.look", "windows.swipeWorkspaces", "speech.rate", "workspaces.layouts", "layerKey.chosen", "look.windowBorderWidth"]
         #expect(names.allSatisfy { if case .goes? = MadeUpMac.marks.mark(setting: $0) { true } else { false } })
         let values: [Any] = [true, 1, 1.0, Date(timeIntervalSince1970: 1_700_000_000.25), Data([0, 1, 255]), ["a", 0, false] as [Any], ["n": ["on": true, "count": 1, "part": 0.5] as [String: Any]]]
         for (name, value) in zip(names, values) { real.set(value, name) }
-        for (name, value) in zip(names, values.reversed()) { from.settings.held[name] = value }
+        let coming: [Any] = ["a", "b", false, 0.75, Data(#"{"1":{"auto":true}}"#.utf8), true, 3]
+        for (name, value) in zip(names, coming) { from.settings.held[name] = value }
         try real.flush()
         func all() throws -> Data {
             let held = CFPreferencesCopyMultiple(nil, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as! [String: Any]
@@ -251,7 +252,7 @@ import PilotCore
         try from.save(to: url)
         _ = try to.apply.prepare(url, kinds: Self.all, pilot: "1.2")
         let result = try #require(to.apply.run())
-        #expect(result.end == .done && real.value("launcher.look") is [String: Any] && real.value("look.windowBorderWidth") as? Bool == true)
+        #expect(result.end == .done && real.value("launcher.look") as? String == "a" && real.value("look.windowBorderWidth") as? Int == 3)
         #expect(try back(to, to: result.kept).end == .done)
         #expect(try all() == before)
     }

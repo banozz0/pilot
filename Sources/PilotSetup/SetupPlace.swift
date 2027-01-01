@@ -49,7 +49,8 @@ public enum SetupPlace: Hashable, Sendable, Comparable, CustomStringConvertible 
     }
 
     /// The path as the Mac's disk tells files apart: "Inbox.md" and "inbox.md" are one file.
-    var folded: String { description.precomposedStringWithCanonicalMapping.lowercased() }
+    var folded: String { Self.fold(description) }
+    static func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
 
     var path: (root: SetupRoot, path: String)? {
         switch self {

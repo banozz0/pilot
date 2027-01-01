@@ -53,7 +53,7 @@ import Testing
     @Test func aChangedListHasANewVersion() throws {
         let text = try String(contentsOf: MadeUpMac.repo.appending(path: "Packaging/setup-items.json"), encoding: .utf8)
         let list = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(#""version""#) }.joined(separator: "\n")
-        #expect(marks.version == 1 && SetupValue.sha(Data(list.utf8)) == "89e1e403e276df491c4c24c0b8c9bfeeb9ca8bc5f3eb9312f577a23400920f81",
+        #expect(marks.version == 2 && SetupValue.sha(Data(list.utf8)) == "be8146b969c074a7e1f416b5c68e4dd98f3ac7b4eaeae511075e866e02568228",
                 "setup-items.json changed: raise its version by one, then put both new values here")
     }
 
@@ -61,6 +61,13 @@ import Testing
         #expect(marks.mark(file: "support/binds.json.before-restore-2026") == .stays("Pilot's own workings on this Mac"))
         for name in ["a-b-c", "xaybzc", "abc"] { #expect(SetupMarks.names("*a*b*c", name)) }
         for name in ["a-c", "acb", "b-a-c"] { #expect(!SetupMarks.names("*a*b*c", name)) }
+    }
+
+    /// What Pilot reads each setting as: a value of another kind is one it does not read, so none is taken in.
+    @Test func everySettingHasAShape() {
+        let going = marks.settings.values.flatMap(\.self)
+        #expect(going.filter { marks.shapes(of: $0).isEmpty }.sorted() == [], "no shape in Packaging/setup-items.json: what does Pilot read it as?")
+        #expect(marks.shapes.values.flatMap(\.self).filter { !going.contains($0) } == [])
     }
 
     @Test func aNameHasOneMark() {

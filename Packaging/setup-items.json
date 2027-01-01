@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "settings": {
     "settings": [
       "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
@@ -39,6 +39,49 @@
       "hiddenApps", "apps.hidden", "notifications.dockBellOn", "notifications.bellPlaces"
     ]
   },
+  "shapes": {
+    "switch": [
+      "switch.on", "launcher.on", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages", "sound.oneVolume",
+      "displays.brightnessKeys", "update.selfUpdatingCasks", "tiling.on", "tiling.focusFollowsMouse", "windows.swipeWorkspaces",
+      "clipboard.recording", "clipboard.saveImages", "clipboard.sortReversed", "clipboard.expireSecrets", "speech.media", "speech.keepsLastUsed",
+      "dictation.copy", "dictation.pauseMedia", "dictation.cleanUp", "dictation.fixByVoice", "dictation.askAI", "menu.browserBookmarks",
+      "menu.browserHistory", "files.showHidden", "files.imageText", "finder.cut", "passwords.symbols", "dmgInstall.on", "notifications.enabled",
+      "notifications.hideMacBanners", "layerKey.chosen", "quickTapEscape", "hyper.passwordFields", "overlay.enabled", "notes.pinned", "notes.tiled",
+      "notes.window", "look.glass", "look.windowBorder", "look.defocusShake", "look.cursorDrawn", "look.cursorRing", "look.cursorRipple",
+      "look.cursorSpotlight", "widgets.snapToGrid", "bar.itemColours", "notifications.dockBellOn"
+    ],
+    "whole": [
+      "workspaces.count", "capture.historyCap", "clipboard.keepCount", "clipboard.keepDays", "clipboard.secretMinutes", "passwords.length",
+      "passwords.clearAfter", "notifications.popupSeconds", "notes.reopenMinutes", "look.transparency", "look.windowBorderWidth",
+      "look.defocusStrength", "look.defocusDim", "look.defocusShakeSwings"
+    ],
+    "number": [
+      "speech.rate", "overlay.delay", "look.defocusShakeWithin"
+    ],
+    "texts": [
+      "tools.hidden", "abilities.added", "workspaces.kept", "clipboard.ignoredApps", "menu.rootOrder", "menu.rootHidden", "menu.rootExtras",
+      "menu.fallbacks", "files.excluded", "files.imageTextFolders", "keepAwake.times", "layerKeys", "binds.keySwaps", "overlayPicks", "canvas.pinned",
+      "look.hiddenThemes", "theme.favourites", "folders.starred", "hiddenApps", "apps.hidden", "selection.pillSkip", "zoom.skip", "stepBack.apps"
+    ],
+    "json": [
+      "pilotBlock", "workspaces.layouts", "capture.settings", "capture.backdropPresets", "capture.videoPresets", "menu.rootPlaces", "bar.items",
+      "pill.layout", "dock.settings", "notifications.bellPlaces"
+    ],
+    "text": [
+      "speech.media", "launcher.look", "capture.videoPresetEveryRecording", "clipboard.returnAction", "clipboard.sort", "ai.provider", "ai.chatReset",
+      "ai.answerStyle", "ai.fallback", "ai.model.*", "ai.effort.*", "ai.baseURL.*", "translate.home", "translate.other", "speech.voice",
+      "dictation.model", "dictation.whileSpeaking", "dictation.otherSound", "dictation.showIn", "dictation.popup", "dictation.waveColour",
+      "dictation.barSide", "menu.giphyKind", "folders.repos", "folders.gifs", "giphy.rating", "editor.pick", "apps.pick.*", "shelf.pictures",
+      "dmgInstall.when", "webApps.windowTop", "notifications.showIn", "notifications.layer", "layerKey", "dictation.tapKey", "dictation.tapMode",
+      "overlayMode", "windows.dragModifier", "zoom.modifier", "notes.look", "notes.solidColour", "look.glassBlur", "look.windowBorderColour",
+      "look.appsShowAs", "look.cursorShape", "look.cursorSize", "look.cursorColours", "look.cursorFill", "look.cursorOutline", "look.cursorTrail",
+      "look.cursorEffectColour", "bar.pagePlacement", "bar.background", "bar.colour"
+    ],
+    "numbers": ["notes.frameMargins"]
+  },
+  "picks": ["apps.pick.*", "editor.pick"],
+  "savedById": ["capture.backdropPresets", "capture.videoPresets"],
+  "unset": { "clipboard.ignoredApps": ["com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess"] },
   "after": { "dock.switch": "bar", "topBar.switch": "bar" },
   "union": ["canvas.pinned", "theme.favourites", "folders.starred", "clipboard.ignoredApps", "selection.pillSkip", "zoom.skip", "stepBack.apps", "files.excluded"],
   "keepsMore": {
@@ -89,6 +132,14 @@
     "extensions": ["support/Extensions/**", "support/ExtensionData/*/preferences.json"]
   },
   "fields": ["support/ExtensionData/*/preferences.json", "support/WidgetData/*/settings.json"],
+  "signIns": ["ai-usage/claudeSignIn", "ai-usage/codexHomes"],
+  "types": {
+    "notes/attachments/": ["png", "jpg", "jpeg", "heic", "heif", "webp", "gif", "tif", "tiff", "bmp", "svg", "pdf", "txt", "csv", "mp3", "m4a", "wav", "mp4", "mov"],
+    "canvases/pictures/": ["png", "jpg", "jpeg", "heic", "heif", "webp", "gif", "tif", "tiff", "bmp"],
+    "support/GIFs/": ["gif", "png", "jpg", "jpeg", "webp", "mp4"],
+    "support/Your folder designs/": ["png", "svg", "heic", "heif", "jpg", "jpeg", "icns", "json"],
+    "support/ThemeSystem/packs/": ["json", "md", "txt", "png", "jpg", "jpeg", "heic", "heif", "webp", "gif", "svg"]
+  },
   "keptOnly": ["support/Setups/Off/**"],
   "fileStays": {
     "It names this Mac's screens, windows or places": ["display-connections.json", "window-homes.json", "window-slots.json", ".aerospace.toml", "folder-designs", "Cursors", "WidgetData/*/trust.json", "WidgetData/github-me.json"],

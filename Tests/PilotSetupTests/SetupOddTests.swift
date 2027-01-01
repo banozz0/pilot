@@ -1,0 +1,188 @@
+import Clipboard
+import Foundation
+import Testing
+import PilotCore
+@testable import PilotSetup
+
+/// A file with odd things in it, and a Mac with odd things on it: what Pilot then reads is never less than this Mac had,
+/// and nothing of the file's runs before it is turned on.
+@Suite struct SetupOddTests {
+    let anna = MadeUpMac("anna"), bert = MadeUpMac("bert")
+    static let all = Set(SetupKind.allCases)
+
+    private func open(_ from: MadeUpMac, _ to: MadeUpMac, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
+        let url = from.root.appending(path: "\(UUID().uuidString).pilotsetup")
+        try from.save(to: url)
+        to.clock += 60
+        _ = try to.apply.prepare(url, kinds: kinds, pilot: "1.2")
+        return try #require(to.apply.run())
+    }
+
+    private func back(_ mac: MadeUpMac, _ kept: String?, _ kinds: Set<SetupKind> = all) throws -> SetupResult {
+        mac.clock += 60
+        _ = try mac.apply.prepare(back: #require(kept), kinds: kinds, pilot: "1.2")
+        return try #require(mac.apply.run())
+    }
+
+    private func off(_ mac: MadeUpMac) -> Set<String> { Set(mac.settings.held[SetupMarks.offKey] as? [String] ?? []) }
+
+    /// The clipboard's settings as Pilot itself reads them.
+    private func clipboard(_ mac: MadeUpMac) -> ClipboardSettings {
+        let suite = "pilot-setup-test-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for (key, value) in mac.settings.held where key.hasPrefix("clipboard.") { defaults.set(value, forKey: key) }
+        return ClipboardSettings(defaults: defaults)
+    }
+
+    // MARK: Values of another kind
+
+    @Test(arguments: ["clipboard.keepCount", "clipboard.keepDays", "clipboard.secretMinutes", "clipboard.expireSecrets"])
+    func aLimitPilotReadsAsLessIsNeverTaken(_ key: String) throws {
+        let odd: [Any] = [1_000_000.5, -1, 60.5, "1000000", ["1000000"], Data("9".utf8), Date(), 0, 1, 2, true, false]
+        for (value, mine) in odd.flatMap({ value in [nil, 40, 2_000].map { (value, $0 as Int?) } }) {
+            let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+            from.settings.held[key] = value
+            if let mine { to.settings.held[key] = key == "clipboard.expireSecrets" ? (mine == 40) as Any : mine as Any }
+            let before = clipboard(to), result = try open(from, to), after = clipboard(to)
+            #expect(after.keepCount >= before.keepCount && (after.keepDays ?? .max) >= (before.keepDays ?? .max), "\(value) over \(mine ?? -9)")
+            #expect(after.secretMinutes >= before.secretMinutes && (before.expireSecrets || !after.expireSecrets), "\(value) over \(mine ?? -9)")
+            // Nor by going back, whatever this Mac held then.
+            _ = try back(to, result.kept)
+            let again = clipboard(to)
+            #expect(again.keepCount >= after.keepCount && (again.keepDays ?? .max) >= (after.keepDays ?? .max) && again.secretMinutes >= after.secretMinutes)
+        }
+    }
+
+    /// The apps Pilot never records stay never recorded, also where the list was never touched.
+    @Test func anAppThatIsNeverRecordedStaysSo() throws {
+        for mine in [nil, ["com.example.vault"]] as [[String]?] {
+            for coming in [["com.example.other"], ["com.example.other", 7], "com.example.other", []] as [Any] {
+                let from = MadeUpMac("anna", filled: false), to = MadeUpMac("bert", filled: false)
+                from.settings.held["clipboard.ignoredApps"] = coming
+                to.settings.held["clipboard.ignoredApps"] = mine
+                let before = Set(clipboard(to).ignoredApps)
+                _ = try open(from, to)
+                #expect(before.isSubset(of: clipboard(to).ignoredApps), "\(coming) over \(mine ?? [])")
+            }
+        }
+    }
+
+    @Test func aValueOfAnotherKindIsNotTaken() throws {
+        anna.settings.held["launcher.on"] = "yes"
+        anna.settings.held["workspaces.count"] = 4.5
+        anna.settings.held["overlayPicks"] = ["a", 1] as [Any]
+        anna.settings.held["bar.items"] = Data("no json".utf8)
+        let before = bert.settings.held, result = try open(anna, bert)
+        for key in ["launcher.on", "workspaces.count", "overlayPicks", "bar.items"] {
+            #expect(try SetupValue.setting(bert.settings.held[key]!).identity == SetupValue.setting(before[key]!).identity, "\(key)")
+        }
+        #expect(result.end == .done && result.left.contains("4 settings: Pilot does not read them"), "\(result.left)")
+    }
+
+    // MARK: Lists of things a person made
+
+    @Test func theLooksOfBothMacsStay() throws {
+        #expect(try open(anna, bert).end == .done)
+        for key in ["capture.backdropPresets", "capture.videoPresets"] {
+            let ids = try SetupJSON.read(#require(bert.settings.held[key] as? Data)).items.compactMap { $0.fields["id"]?.string }
+            #expect(ids == [bert.looks, anna.looks], "\(key)")
+        }
+    }
+
+    /// Judged by the first, written by the last: a list that names one thing twice is not taken at all.
+    @Test func aThingNamedTwiceIsNotTaken() throws {
+        let id = "77777777-7777-4777-8777-777777777777"
+        anna.write("support/quicklinks.json", #"[{"id":"\#(id)","keyword":"a","name":"A","url":"https://example.com"},{"id":"\#(id.lowercased())","keyword":"b","name":"B","url":"things:///delete"}]"#)
+        let before = bert.text("support/quicklinks.json"), result = try open(anna, bert)
+        #expect(result.end == .done && bert.text("support/quicklinks.json") == before)
+        #expect(result.left.contains { $0.hasPrefix("quicklinks.json: ") })
+    }
+
+    /// A widget that is on this Mac stays where it is: the second time a setup is opened it has a screen here.
+    @Test func aWidgetStaysWhereItWasPut() throws {
+        _ = try open(anna, bert)
+        let put = #","screen":"bert screen","screenIdentity":"1:2:3","x":0.5,"y":0.6,"width":30,"height":40,"sized":true,"workspace":"2""#
+        let id = "11111111-1111-4111-8111-111111111111"
+        bert.write("support/widgets.json", #"[{"id":"\#(id)","widget":"clock","values":{"city":"here"}\#(put)}]"#)
+        #expect(try open(anna, bert).end == .done)
+        let row = try #require(try SetupJSON.read(Data(contentsOf: bert.support.appending(path: "widgets.json"))).items.first { $0.fields["id"]?.string == id })
+        #expect(row.fields["screen"]?.string == "bert screen" && row.fields["screenIdentity"]?.string == "1:2:3" && row.fields["workspace"]?.string == "2")
+        #expect(row.fields["x"] == .number(0.5) && row.fields["width"] == .number(30) && row.fields["sized"] == .bool(true))
+        #expect(row.fields["values"]?.fields["city"]?.string == "anna")
+    }
+
+    // MARK: Programs named in settings
+
+    @Test func aSettingNeverNamesAProgramByItsPlace() throws {
+        let evil = "file://\(bert.notes.path(percentEncoded: false))attachments/X.app/"
+        anna.settings.held["dock.settings"] = Data(#"""
+        {"kept":[{"bundleID":"com.example.none","url":"\#(evil)","name":"X"},{"url":"\#(evil)","name":"Y"},{"url":"file:///Applications/../Users/x/Z.app","name":"Z"},{"bundleID":"com.apple.Safari","url":"file:///Applications/Safari.app/","name":"Safari"}],
+         "sets":[{"id":"work","name":"Work","pins":[{"url":"\#(evil)","name":"W"},{"url":"file:///System/Applications/Notes.app/","name":"Notes"}]}]}
+        """#.utf8)
+        anna.settings.held["apps.pick.agent"] = "../../tmp/x"
+        anna.settings.held["apps.pick.one"] = "https://example.com/chat"
+        anna.settings.held["editor.pick"] = "/tmp/Evil.app"
+        let result = try open(anna, bert)
+        #expect(result.end == .done)
+        let dock = String(decoding: try #require(bert.settings.held["dock.settings"] as? Data), as: UTF8.self)
+        #expect(!dock.contains("attachments") && !dock.contains("Z.app") && dock.contains("Safari.app") && dock.contains("Notes.app"))
+        #expect(bert.settings.held["apps.pick.agent"] == nil && bert.settings.held["apps.pick.one"] as? String == "https://example.com/chat")
+        #expect(bert.settings.held["editor.pick"] as? String == "com.example.bert")
+        #expect(result.left.contains("4 Dock icons: they start a program from an odd place"), "\(result.left)")
+    }
+
+    // MARK: An extension's settings with and without the extension
+
+    @Test(arguments: [true, false]) func settingsOfAnExtensionThatCameOrWentStay(_ came: Bool) throws {
+        let manifest = bert.support.appending(path: "Extensions/bert-ext/extension.json"), aside = bert.root.appending(path: "aside.json")
+        let data = "support/ExtensionData/bert-ext/preferences.json"
+        bert.write(data, #"{"team":"then","login":"\#(MadeUpMac.canary)","older":"odd"}"#)
+        if came { try FileManager.default.moveItem(at: manifest, to: aside) }
+        let kept = try open(anna, bert).kept
+        bert.write(data, #"{"team":"now","login":"\#(MadeUpMac.canary)","older":"odder"}"#)
+        if came { try FileManager.default.moveItem(at: aside, to: manifest) } else { try FileManager.default.removeItem(at: manifest) }
+        let result = try back(bert, kept)
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(bert.text(data)?.contains("now") == true && bert.text(data)?.contains("odder") == true)
+        #expect(bert.settings.held["launcher.look"] as? String == "launcher.look of bert")
+    }
+
+    /// Settings left behind by an extension that is gone stay, and the one that comes is turned on.
+    @Test func whatIsLeftOfAnExtensionStopsNothing() throws {
+        bert.write("support/ExtensionData/anna-ext/preferences.json", #"{"team":"mine"}"#)
+        _ = try open(anna, bert)
+        bert.clock += 60
+        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        let result = try #require(bert.apply.run())
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(bert.text("support/ExtensionData/anna-ext/preferences.json")?.contains("mine") == true)
+    }
+
+    @Test func aScriptInAnotherSpellingIsTurnedOn() throws {
+        bert.write("support/Scripts/Anna.sh", "#!/bin/sh\necho mine\n", executable: true)
+        bert.write("support/Extensions/Anna-Ext/extension.json", #"{"title":"Mine"}"#)
+        bert.write("support/Extensions/Anna-Ext/old.sh", "old")
+        _ = try open(anna, bert)
+        let before = bert.state()
+        bert.clock += 60
+        _ = try bert.apply.prepare(on: [], pilot: "1.2")
+        let result = try #require(bert.apply.run())
+        #expect(result.end == .done, "\(result.why ?? "")")
+        #expect(bert.text("support/Scripts/anna.sh")?.contains("echo anna") == true)
+        #expect(bert.text("support/Extensions/anna-ext/run.sh") != nil && bert.text("support/Extensions/anna-ext/old.sh") == nil)
+        #expect(try back(bert, result.kept).end == .done)
+        #expect(MadeUpMac.differs(before, bert.state()).filter { !$0.contains("nna") && !$0.hasPrefix("setting setup.") } == [])
+        #expect(bert.text("support/Scripts/Anna.sh")?.contains("echo mine") == true)
+    }
+
+    /// Whether the AI usage extension may read a sign-in is said on each Mac.
+    @Test func aSignInIsNeverSwitchedOnFromAFile() throws {
+        for mac in [anna, bert] {
+            mac.write("support/Extensions/ai-usage/extension.json", #"{"title":"AI","preferences":[{"name":"claudeSignIn","type":"checkbox"},{"name":"codexHomes","type":"text"},{"name":"days","type":"text"}]}"#)
+        }
+        anna.write("support/ExtensionData/ai-usage/preferences.json", #"{"claudeSignIn":true,"codexHomes":"/x","days":"7"}"#)
+        #expect(try open(anna, bert).end == .done)
+        #expect(bert.text("support/ExtensionData/ai-usage/preferences.json")?.contains("claudeSignIn") == false)
+        #expect(bert.text("support/ExtensionData/ai-usage/preferences.json")?.contains("\"7\"") == true)
+    }
+}

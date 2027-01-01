@@ -10,6 +10,9 @@ public enum SetupKind: String, CaseIterable, Codable, Sendable {
 /// file it keeps has a mark there (SetupMarksTests fails for one without). Something with no mark is never saved, never
 /// taken and never touched by a way back.
 public struct SetupMarks: Codable, Sendable {
+    /// What Pilot reads a setting as. A value of another kind is one it does not read, and then it uses its own standard.
+    public enum Shape: String, CaseIterable, Codable, Sendable { case `switch`, whole, number, texts, numbers, json, text }
+
     /// A setting whose write may delete what Pilot holds (clipboard rows, captures): taken only when it keeps more.
     public struct KeepsMore: Codable, Sendable {
         /// What an unset setting reads as.
@@ -20,7 +23,7 @@ public struct SetupMarks: Codable, Sendable {
         var lower: Bool?
 
         /// Whether `next` keeps at least as much as `now`; nil is unset.
-        func keeps(_ next: Double?, over now: Double?) -> Bool {
+        fileprivate func keeps(_ next: Double?, over now: Double?) -> Bool {
             func kept(_ value: Double?) -> Double {
                 let value = value ?? standard
                 if zeroIsAll == true, value <= 0 { return .infinity }
@@ -43,6 +46,14 @@ public struct SetupMarks: Codable, Sendable {
 
     public var version: Int
     var settings: [String: [String]]
+    /// By shape: the settings Pilot reads as it.
+    var shapes: [String: [String]]
+    /// The settings that pick an app, a page or an AI's own command.
+    var picks: [String]
+    /// Lists of things a person made and saved, each with an id.
+    var savedById: Set<String>
+    /// What Pilot reads in place of a list nobody touched.
+    var unset: [String: [String]]
     var after: [String: SetupKind]
     var union: Set<String>
     var keepsMore: [String: KeepsMore]
@@ -50,6 +61,10 @@ public struct SetupMarks: Codable, Sendable {
     var stays: [String: [String]]
     var files: [String: [String]]
     var fields: [String]
+    /// An extension's settings that let it read a sign-in: typed or ticked on each Mac.
+    var signIns: [String]
+    /// The endings a folder's files may have when they come from another Mac.
+    var types: [String: [String]]
     var keptOnly: [String]
     var fileStays: [String: [String]]
     public var pilots: Pilots
@@ -101,6 +116,50 @@ public struct SetupMarks: Codable, Sendable {
     func holdsFields(_ path: String) -> Bool {
         let parts = path.split(separator: "/").map(String.init)
         return fields.contains { Self.matches($0, parts) }
+    }
+
+    func shapes(of key: String) -> [Shape] { Shape.allCases.filter { shapes[$0.rawValue]?.contains { Self.names($0, key) } == true } }
+
+    /// Whether Pilot reads `value` for `key`, by the casts its own readers make.
+    func reads(_ value: Any, as key: String) -> Bool {
+        let number = value as? NSNumber, isBool = number.map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+        return shapes(of: key).contains { shape in
+            switch shape {
+            case .switch: number != nil && value as? Bool != nil
+            case .whole: number != nil && !isBool && value as? Int != nil
+            case .number: number != nil && !isBool
+            case .texts: value is [String]
+            case .numbers: value is [Double]
+            case .json: (value as? Data).flatMap { try? SetupJSON.read($0) } != nil
+            case .text: value is String
+            }
+        }
+    }
+
+    /// Whether a limit's `next` keeps at least as much as `now`. A value Pilot does not read says nothing, so it never does.
+    func keepsEnough(_ next: SetupValue?, over now: SetupValue?, _ key: String) -> Bool {
+        guard let rule = keepsMore[key] else { return true }
+        var held: [Double?] = []
+        for value in [next, now] {
+            guard let value else { held.append(nil); continue }
+            guard let read = try? value.setting(), reads(read, as: key), let number = read as? NSNumber else { return false }
+            held.append(number.doubleValue)
+        }
+        return rule.keeps(held[0], over: held[1])
+    }
+
+    /// Whether `value` picks what `key` is for by its name: an app's bundle id, a web page, one of the AI commands Pilot knows.
+    /// A path would start whatever lies there.
+    func picksByName(_ value: String, _ key: String) -> Bool {
+        guard picks.contains(where: { Self.names($0, key) }) else { return true }
+        if key == "apps.pick.agent" { return AppRole.agent.alternatives.contains(value) }
+        return value.wholeMatch(of: /[A-Za-z0-9\-]+(\.[A-Za-z0-9_\-]+)+/) != nil || ["http", "https"].contains(URL(string: value)?.scheme?.lowercased() ?? "") && URL(string: value)?.host() != nil
+    }
+
+    /// An extension's setting that lets it read a sign-in, by its settings file's path and its name.
+    func isSignIn(_ path: String, _ name: String) -> Bool {
+        let parts = path.split(separator: "/")
+        return parts.count == 3 && parts[0] == "ExtensionData" && signIns.contains("\(parts[1])/\(name)")
     }
 
     func isUnion(_ key: String) -> Bool { union.contains(key) }

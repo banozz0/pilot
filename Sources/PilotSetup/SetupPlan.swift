@@ -54,12 +54,14 @@ struct SetupImport {
     private var gate: Set<String> = []
     /// This Mac's commands that are on, and the quicklinks that are on or only open a web page: none of them arrives off.
     private var on: Set<String> = [], links: Set<UUID> = []
+    /// The file's settings of a kind Pilot does not read.
+    private var unreadSettings = 0
     /// A quicklink's name by its action, for the preview.
     private var linkNames: [String: String] = [:]
 
     init(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) {
         self.store = store; self.here = here; self.file = file; self.kinds = kinds; self.hasApp = hasApp
-        places = Dictionary(here.values.keys.map { ($0.folded, $0) }) { a, _ in a }
+        places = here.spelled
     }
 
     /// Themes and folder designs the person made come even with Theme off: nothing wears them until they are picked.
@@ -85,13 +87,15 @@ struct SetupImport {
         plan.left += here.missing.sorted { $0.rawValue < $1.rawValue }.map { "Your \($0.rawValue) folder is not there, so nothing was put in it" }
         plan.left += file.newer.map { "\($0): needs a newer Pilot" }
         on = commandsHere()
-        links = linksOn(taken)
+        if let item = taken.first(where: { $0.place == Self.quicklinksFile }) { take(SetupMerge.lists["quicklinks.json"]!, "quicklinks.json", item.value, item.kind) }
+        links = linksOn()
         for item in taken { if case .setting(let key) = item.place { try setting(key, item.value, item.kind) } }
         try fields(taken)
         for item in taken {
             guard case .file(let root, let path) = item.place else { continue }
             guard root == .support else { continue }
-            if let list = SetupMerge.lists[path] { take(list, path, item.value, item.kind) }
+            if item.place == Self.quicklinksFile { continue }
+            else if let list = SetupMerge.lists[path] { take(list, path, item.value, item.kind) }
             else if path.hasPrefix("Scripts/") || SetupStore.code(path) != nil { continue }
             else if path.hasPrefix("ThemeSystem/packs/") { continue }
             else if path.hasPrefix("GIFs/") { addBeside(item.place, item.value, item.kind) }
@@ -100,7 +104,7 @@ struct SetupImport {
         try code(taken)
         packs(taken)
         try notes(taken)
-        for item in taken { scan(item.place, item.value) }
+        hold(taken)
         finish()
     }
 
@@ -138,6 +142,7 @@ struct SetupImport {
     private mutating func set(_ place: SetupPlace, _ value: SetupValue, _ kind: SetupKind?, counted: Bool = true) {
         let spelled = places[place.folded] ?? place, old = here[spelled]
         guard old?.identity != value.identity else { return }
+        guard !here.isUnread(spelled) else { plan.left.append("\(SetupFile.name(spelled)): this Mac's own could not be read, so it stays"); return }
         if let (root, path) = spelled.path {
             do { try store.reachable(root, path) } catch { plan.left.append("\(path): \(error.localizedDescription)"); return }
         }
@@ -148,6 +153,7 @@ struct SetupImport {
     }
 
     private mutating func finish() {
+        if unreadSettings > 0 { plan.left.append("\(unreadSettings) \(unreadSettings == 1 ? "setting" : "settings"): Pilot does not read \(unreadSettings == 1 ? "it" : "them")") }
         if !gate.isEmpty {
             if let value = try? SetupValue.setting(offHere.union(gate).sorted()) { set(.setting(SetupMarks.offKey), value, nil) }
         }
@@ -197,10 +203,9 @@ struct SetupImport {
         }
         guard old?.identity != value.identity else { return }
         if store.marks.asks(key) { plan.left.append("An AI server's address: type it here again"); return }
-        if let rule = store.marks.keepsMore[key], !rule.keeps((try? value.setting() as? NSNumber)?.doubleValue, over: (try? old?.setting() as? NSNumber)?.doubleValue) {
-            plan.left.append("\(Self.limit(key)): this Mac keeps more")
-            return
-        }
+        guard let coming = try? value.setting(), store.marks.reads(coming, as: key) else { unreadSettings += 1; return }
+        if let pick = coming as? String, !store.marks.picksByName(pick, key) { plan.left.append("An app picked by its place: pick it here again"); return }
+        guard store.marks.keepsEnough(value, over: old, key) else { plan.left.append("\(Self.limit(key)): this Mac keeps more"); return }
         if key == SetupMerge.tiling {
             do {
                 guard let coming = try value.setting() as? Data else { throw SetupError("does not read in this Pilot") }
@@ -208,13 +213,24 @@ struct SetupImport {
             } catch { plan.left.append("Tiling: \(error.localizedDescription)") }
             return
         }
-        if store.marks.isUnion(key), let old, let mine = try? old.setting() as? [Any], let coming = try? value.setting() as? [Any] {
-            var all = mine
-            for item in coming where !all.contains(where: { ($0 as AnyObject).isEqual(item) }) { all.append(item) }
-            set(place, try .setting(all), kind)
+        if store.marks.isUnion(key), let coming = coming as? [String] {
+            let held = (try? old?.setting()) as? [String], mine = held ?? store.marks.unset[key] ?? [], new = coming.filter { !mine.contains($0) }
+            if !new.isEmpty || held == nil && store.marks.unset[key] == nil { set(place, try .setting(mine + new), kind) }
             return
         }
-        set(place, value, kind)
+        guard let data = coming as? Data else { set(place, value, kind); return }
+        do {
+            var next = data
+            let mine = (try? old?.setting()) as? Data
+            if store.marks.savedById.contains(key) { next = try SetupMerge.saved(mine, data) }
+            if key == SetupMerge.dock {
+                let dock = try SetupMerge.dock(mine, data, home: store.home)
+                next = dock.0
+                if dock.dropped > 0 { plan.left.append("\(dock.dropped) Dock \(dock.dropped == 1 ? "icon: it starts" : "icons: they start") a program from an odd place") }
+            }
+            try SetupMerge.settings[key]?(next)
+            set(place, try .setting(next), kind)
+        } catch { unreadSettings += 1 }
     }
 
     /// An extension's or a widget's settings. One that is not on this Mac yet keeps them in Setups/Off until it is.
@@ -223,7 +239,7 @@ struct SetupImport {
         for item in taken {
             guard case .field(let root, let path, let name) = item.place, root == .support, let value = try? SetupJSON.read(item.value.data()) else { continue }
             let id = path.split(separator: "/")[1]
-            guard valid(String(id)) else { continue }
+            guard valid(String(id)), !store.marks.isSignIn(path, name) else { continue }
             guard let manifest = store.manifest(for: path) else { waiting[path, default: ([:], item.kind)].fields[name] = value; continue }
             guard manifest.plain.contains(name) else { continue }
             set(item.place, item.value, item.kind)
@@ -243,7 +259,7 @@ struct SetupImport {
             if path == "binds.json" {
                 coming = SetupMerge.commandsOff(coming, arrivesOff)
             }
-            if path == "widgets.json" { coming = try SetupJSON.read(SetupMerge.withoutScreens(SetupJSON.file(coming))) }
+            if path == SetupMerge.widgets { coming = SetupMerge.placed(try SetupJSON.read(SetupMerge.withoutScreens(SetupJSON.file(coming))), over: mine) }
             let (merged, counts) = try list.merge(mine, coming)
             guard merged != mine else { return }
             let data = try SetupJSON.file(merged)
@@ -426,14 +442,14 @@ struct SetupImport {
         }) { a, _ in a }
     }
 
-    /// The quicklinks that open at once: this Mac's own that are on, and the file's that lead to a web page.
-    private func linksOn(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) -> Set<UUID> {
-        let place = SetupPlace.file(.support, "quicklinks.json"), mine = Self.quicklinks(here[place]), off = offHere
-        var on = Set(mine.keys.filter { !ArrivedOff.holds(Quicklink.prefix + $0.uuidString, in: off) })
-        for (id, link) in Self.quicklinks(taken.first { $0.place == place }?.value) where mine[id]?.url != link.url {
-            if Self.webOnly(link.url) { on.insert(id) } else { on.remove(id) }
-        }
-        return on
+    private static let quicklinksFile = SetupPlace.file(.support, "quicklinks.json")
+
+    /// The quicklinks that open at once, of those this Mac will have: its own that are on, and the file's that lead to a web page.
+    private func linksOn() -> Set<UUID> {
+        let mine = Self.quicklinks(here[Self.quicklinksFile]), off = offHere
+        return Set(Self.quicklinks(at(Self.quicklinksFile)).filter { id, link in
+            mine[id]?.url == link.url ? !ArrivedOff.holds(Quicklink.prefix + id.uuidString, in: off) : Self.webOnly(link.url)
+        }.keys)
     }
 
     /// The commands this Mac has already: they stay as they are.
@@ -455,23 +471,29 @@ struct SetupImport {
     }
 
     /// Whatever the file brings that runs something is off by its id too, so a ring, the Dock or a menu row that names it
-    /// does nothing until it is turned on. A quicklink to anything but a web page is the same.
-    private mutating func scan(_ place: SetupPlace, _ value: SetupValue) {
-        var found: Set<String> = []
-        switch place {
-        case .setting: found = Self.commands(value, setting: true)
-        case .file(.support, "binds.json"):
-            guard let data = try? value.data(), let json = try? SetupJSON.read(data) else { return }
-            found = Set(SetupMerge.actions(json).all.map { Quicklink.parse($0) == nil ? $0 : ArrivedOff.plain($0) })
-        case .file(.support, "quicklinks.json"):
-            for (id, link) in Self.quicklinks(value) {
-                found.insert(Quicklink.prefix + id.uuidString)
-                linkNames[Quicklink.prefix + id.uuidString] = link.name
-            }
-        case .file(.support, let path) where SetupMerge.lists[path] != nil: found = Self.commands(value, setting: false)
-        default: return
+    /// does nothing until it is turned on. A quicklink to anything but a web page is the same. Judged by what this Mac will
+    /// hold, never by what the file said: what was merged in between is what runs.
+    private mutating func hold(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) {
+        let brought = taken.reduce(into: Set<String>()) { $0.formUnion(Self.names($1.place, $1.value)) }
+        let mine = here.values.reduce(into: Set<String>()) { $0.formUnion(Self.names($1.key, $1.value)) }
+        for item in taken {
+            guard let value = at(item.place) else { continue }
+            gate.formUnion(Self.names(item.place, value).filter { arrivesOff($0) && (brought.contains($0) || !mine.contains($0)) })
         }
-        gate.formUnion(found.filter(arrivesOff))
+        for (id, link) in Self.quicklinks(at(Self.quicklinksFile)) { linkNames[Quicklink.prefix + id.uuidString] = link.name }
+    }
+
+    /// The commands a setting or a list names, by id.
+    private static func names(_ place: SetupPlace, _ value: SetupValue) -> Set<String> {
+        switch place {
+        case .setting: return commands(value, setting: true)
+        case .file(.support, "binds.json"):
+            guard let data = try? value.data(), let json = try? SetupJSON.read(data) else { return [] }
+            return Set(SetupMerge.actions(json).all.map { Quicklink.parse($0) == nil ? $0 : ArrivedOff.plain($0) })
+        case quicklinksFile: return Set(quicklinks(value).keys.map { Quicklink.prefix + $0.uuidString })
+        case .file(.support, let path) where SetupMerge.lists[path] != nil: return commands(value, setting: false)
+        default: return []
+        }
     }
 }
 
@@ -500,15 +522,19 @@ enum SetupTurnOn {
             }
             // The whole of it in place of what is here: two versions of one extension are never mixed.
             if !unit.hasPrefix("Scripts/") {
-                for case .file(.support, let path) in here.values.keys where path.hasPrefix(unit + "/") { next[.file(.support, path)] = .some(nil) }
+                let folder = SetupPlace.file(.support, unit + "/").folded
+                for case .file(let root, let path) in here.values.keys where SetupPlace.file(root, path).folded.hasPrefix(folder) { next[.file(root, path)] = .some(nil) }
             }
             for file in files {
                 try store.reachable(.support, file.path)
-                next[.file(.support, file.path)] = file.value
+                let place = SetupPlace.file(.support, file.path), spelled = here.spelled[place.folded] ?? place
+                guard !here.isUnread(spelled) else { throw SetupError("\(file.path) is here already and could not be read") }
+                next[spelled] = file.value
                 next[.file(.support, SetupStore.offFolder + file.path)] = .some(nil)
             }
             let id = String(unit.split(separator: "/")[1]), data = unit.hasPrefix("Extensions/") ? "ExtensionData/\(id)/preferences.json" : "WidgetData/\(id)/settings.json"
-            if let held = waiting[data], let file = files.first(where: { $0.path == unit + (unit.hasPrefix("Extensions/") ? "/extension.json" : "/widget.json") }),
+            // Settings left here by one that was removed are this Mac's own: what waits is added once it runs (settle).
+            if let held = waiting[data], !here.isUnread(.file(.support, data)), let file = files.first(where: { $0.path == unit + (unit.hasPrefix("Extensions/") ? "/extension.json" : "/widget.json") }),
                let manifest = SetupStore.manifest(in: try file.value.data()) {
                 for (name, value) in try SetupJSON.read(held.data()).fields where manifest.plain.contains(name) && here[.field(.support, data, name)] == nil {
                     next[.field(.support, data, name)] = .bytes(try SetupJSON.line(value))
@@ -549,7 +575,8 @@ enum SetupRestore {
             } else { continue }
             moved.insert(root)
         }
-        let now = Dictionary(here.values.keys.map { ($0.folded, $0) }) { a, _ in a }
+        let now = here.spelled, unread = Set(facts.unread)
+        var strange: Set<String> = []
         let then = Dictionary(kept.values.map { ($0.key.folded, $0) }) { a, _ in a }
         var worn: [String: Bool] = [:]
         for folded in Set(now.keys).union(then.keys).sorted() {
@@ -558,6 +585,11 @@ enum SetupRestore {
             let old = here[place], new = then[folded]?.value
             guard old?.identity != new?.identity else { continue }
             guard SetupMarks.covered(place, by: facts.covers) else { continue }
+            // Only half of it is known: what it was then, or what it is now.
+            if here.isUnread(place) || SetupStore.Snapshot.isUnread(place, in: unread) {
+                if strange.insert(SetupFile.name(place)).inserted { plan.left.append("\(SetupFile.name(place)): not all of it could be read, so it stays as it is") }
+                continue
+            }
             if let root = place.path?.root, moved.contains(root) { continue }
             let kind: SetupKind?
             switch place {
@@ -572,7 +604,7 @@ enum SetupRestore {
                 case .keptOnly: kind = nil
                 default: continue
                 }
-                if let rule = store.marks.keepsMore[key], !rule.keeps((try? new?.setting() as? NSNumber)?.doubleValue, over: (try? old?.setting() as? NSNumber)?.doubleValue) {
+                if !store.marks.keepsEnough(new, over: old, key) {
                     plan.left.append("\(SetupImport.limit(key)): a lower limit would delete what Pilot holds, so it stays")
                     continue
                 }
