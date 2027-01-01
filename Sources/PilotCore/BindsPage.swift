@@ -197,16 +197,17 @@ public enum BindsPage {
         return "\(key.label) already runs \(name). Replace leaves \(name) with no key."
     }
 
-    /// The key `action` gives up when it is bound to `key`: one action holds one key (BindStore.assign), so binding one
-    /// that already has a key frees that key, which the editor's Move here names. Nil when it has none or is on `key`.
+    /// The first key `action` gives up when it moves to `key`, which the editor's Move here names; any key beside it stays
+    /// (BindStore.set). Nil when it has none or is on `key`.
     public static func moving(store: BindStore, action: String, to key: Key) -> Key? {
         store.trigger(for: action).flatMap { $0 == key ? nil : $0 }
     }
 
-    /// The log line for a bind written to binds.json, token redacted: the action on its key, the action Replace left with
-    /// no key, the bind the editor took it from (`old`), and the key the move freed (`moving`).
-    public static func bindLog(_ action: String, on key: Key?, left other: String? = nil, from old: String? = nil, freed: Key? = nil) -> String {
-        let left = other.map { ", \($0) left with no key" } ?? ""
+    /// The log line for a bind written to binds.json, token redacted: the action on its key, `also` its others, the action
+    /// Replace took it from and the first key that one has still, the bind the editor took it from (`old`), and the key the
+    /// move freed (`moving`).
+    public static func bindLog(_ action: String, on key: Key?, also: [Key] = [], left other: String? = nil, still: Key? = nil, from old: String? = nil, freed: Key? = nil) -> String {
+        let left = (also.isEmpty ? "" : ", also on \(also.map(\.label).joined(separator: ", "))") + (other.map { ", \($0) left with \(still?.label ?? "no key")" } ?? "")
         let moved = old.map { $0 == action ? "" : ", moved from \($0)" } ?? ""
         let off = freed.map { ", moved off \($0.label)" } ?? ""
         return LinkToken.redact("\(action) on \(key?.label ?? "no key")\(left)\(moved)\(off)")
