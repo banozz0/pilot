@@ -50,9 +50,9 @@ struct BindsKeyboardPageTests {
     @Test("B is picked first when it is bound, else the first bound key on the board")
     func firstPick() {
         let b = KeyNames.code(for: "B")!, w = KeyNames.code(for: "W")!, esc = KeyNames.code(for: "Esc")!
-        #expect(BindsKeyboardPage.firstPick([b: ["apps.browser"], w: ["windows.close"]]) == b)
-        #expect(BindsKeyboardPage.firstPick([w: ["windows.close"], esc: ["system.menu"]]) == esc)
-        #expect(BindsKeyboardPage.firstPick([:]) == b)
+        #expect(InstrumentBindsPage.firstPick([b: ["apps.browser"], w: ["windows.close"]]) == b)
+        #expect(InstrumentBindsPage.firstPick([w: ["windows.close"], esc: ["system.menu"]]) == esc)
+        #expect(InstrumentBindsPage.firstPick([:]) == b)
     }
 
     @Test("Binds has no page tabs (Abilities moved to Menu in C3): Plain combos is the keyboard's last tab, and its old link opens Binds on it")
@@ -80,13 +80,9 @@ struct BindsKeyboardPageTests {
 
     @Test("A plain combo that shadows macOS says so on the Plain tab; a Hyper bind never does")
     func plainWarning() {
-        var store = BindStore(defaults: [:])
-        try! store.set("system.missionControl", to: Key("up", .ctrl, hyper: false))
-        try! store.set("clipboard.history", to: Key("v", .leftAlt, hyper: false))
-        try! store.set("windows.close", to: Key("w"))
-        #expect(BindsKeyboardPage.warning(for: "system.missionControl", store: store, layerKeys: [.capsLock])?.contains("Mission Control") == true)
-        #expect(BindsKeyboardPage.warning(for: "clipboard.history", store: store, layerKeys: [.capsLock]) != nil)
-        #expect(BindsKeyboardPage.warning(for: "windows.close", store: store, layerKeys: [.capsLock]) == nil)
+        #expect(InstrumentBindsPage.warning(for: Key("up", .ctrl, hyper: false), layerKeys: [.capsLock])?.contains("Mission Control") == true)
+        #expect(InstrumentBindsPage.warning(for: Key("v", .leftAlt, hyper: false), layerKeys: [.capsLock]) != nil)
+        #expect(InstrumentBindsPage.warning(for: Key("w"), layerKeys: [.capsLock]) == nil)
     }
 
     /// Home's names on the main block, the longest Pilot draws among them, and names on the function row, the nav keys

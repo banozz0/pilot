@@ -89,7 +89,7 @@ struct PartFrame<Content: View>: View {
         // Built a piece a turn while the part is built ahead (Staged): the bar, the list, the toolbar, the page. In view all
         // in its first frame, so a first visit's first frame names the page (page-instant).
         VStack(spacing: 0) { Staged(inView: false) {
-            if DrawnBinds.isOn, InstrumentFrame.pageOwnsBar(page, section: section) {
+            if InstrumentFrame.pageOwnsBar(page, section: section) {
                 DrawnTabs(model: model, more: more, open: page.area).frame(height: PanelTabBar.height)
             } else {
                 PanelTabBar(model: model, more: more, open: page.area)

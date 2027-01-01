@@ -2,87 +2,6 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Binds' keyboard in Instrument (mockup A's binds.html, card agent-bo-95423181, ADR 0008): the Mac's 75 % board, hairline
-/// keys with the legend in mono at the top left. A bound key is raised, with its one line glyph at the top right (none
-/// where another key would show the same, HomeBinds.pictures) and its short name at its foot; an app's key shows the
-/// app's own icon, centred and unlabelled. The layer key is filled in the signal colour, the tab's held modifiers wear its
-/// soft fill, the picked key is ringed in it, and a key outside the module picked under the board is dimmed. On Binds a
-/// bound key is filled in its module's colour (`tinted`, Q252). Every name is whole: the board splits in two halves, one
-/// over the other, where the 75 % board cannot hold them.
-struct InstrumentBindsBoard: View {
-    @Environment(\.style) private var style
-    let boards: KeyboardCaptions.Boards
-    let binds: HomeBinds
-    let layerKeys: [LayerKey]
-    let layer: BindsKeyboard.Layer
-    let picked: Int64?
-    /// What each key says (the page works it out once a pass).
-    let marks: InstrumentBoardFit.Marks
-    /// The module the board shows lit; nil for all six.
-    let module: Int?
-    let pick: (Int64) -> Void
-    /// A double-click on a key: its bind, or a new bind on it (`BindsKeyboardPage.Acts.open`); nothing on Home.
-    var open: (Int64) -> Void = { _ in }
-    /// The 75 % board kept whole, its names shrunk, where it would split (Home's board beside the column).
-    var whole = false
-    /// Each bound key filled in its module's colour (StyleColors.groups), as Binds draws it; Home keeps them plain.
-    var tinted = false
-    /// The board's width, from the last one measured (InstrumentBindsPage.width's reason).
-    @State private var width: CGFloat = Self.lastWidth
-    private static var lastWidth: CGFloat = 0
-
-    var body: some View {
-        let measure = InstrumentBoardFit.measure(style.type.keyName)
-        let fit = InstrumentBoardFit.best(marks, boards: boards, width: width, measure: measure, whole: whole)
-        let spacing = InstrumentBoardFit.Spacing(width: width)
-        let unit = InstrumentBoardFit.unit(fit.board, width: width)
-        // A dozen keys a turn while the page is built ahead (Staged); in view all at once, so the board never fills in.
-        ZStack(alignment: .topLeading) { Staged(by: 12, inView: false) {
-            ForEach(Array(fit.board.spots.enumerated()), id: \.offset) { _, spot in
-                let frame = InstrumentBoardFit.frame(spot, unit: unit, gap: spacing.gap)
-                // A name never breaks inside a word: drawn small enough that its longest word fits its key (simplify-pages T14).
-                let room = InstrumentBoardFit.room(spot, frame: frame, unit: unit, spacing: spacing)
-                let name = BindsKeyboard.isLayerKey(spot, layerKeys: layerKeys, layer: layer) ? "Hyper" : marks.shows(spot).name
-                let words = name.map { InstrumentBoardFit.wordScale($0, room: room, measure: measure) } ?? 1
-                key(spot, marks: marks, unit: unit, spacing: spacing, scale: fit.scale, words: words)
-                    .frame(width: max(0, frame.width), height: frame.height)
-                    .offset(x: frame.minX, y: frame.minY)
-                    .zIndex(spot.code != nil && spot.code == picked ? 1 : 0)
-            }
-        } }
-        .frame(maxWidth: .infinity, minHeight: InstrumentBoardFit.height(fit.board, gap: spacing.gap),
-               maxHeight: InstrumentBoardFit.height(fit.board, gap: spacing.gap), alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0; Self.lastWidth = $0 }
-    }
-
-    private func key(_ spot: BindsKeyboard.Spot, marks: InstrumentBoardFit.Marks, unit: CGFloat, spacing: InstrumentBoardFit.Spacing,
-                     scale: CGFloat, words: CGFloat?) -> some View {
-        let action = spot.code.flatMap { binds.bound[$0]?.first }
-        let info = action.flatMap { binds.infos[$0] }
-        let kind = InstrumentBoardKey.Kind.of(spot, bound: info != nil, layer: layer, layerKeys: layerKeys), hyper = kind == .hyper
-        let shows = marks.shows(spot)
-        let cap = InstrumentBoardKey(
-            legend: BindsKeyboard.printed(spot), name: words == nil ? nil : hyper ? "Hyper" : shows.name, glyph: hyper ? nil : shows.glyph, centred: shows.centred, kind: kind,
-            picked: spot.code != nil && spot.code == picked,
-            group: tinted && kind == .bound ? action.map(binds.module) : nil,
-            dimmed: module != nil && kind == .bound && action.map(binds.module) != module,
-            least: scale, words: words ?? 1, function: spot.onFunctionRow, spacing: spacing,
-            notch: spot.isoReturn ? KeyShape.Notch(step: unit * 0.25, upper: InstrumentBoardFit.key) : nil)
-        return Group {
-            if let code = spot.code, kind.picks(spot) {
-                Button { pick(code) } label: { cap }
-                    .buttonStyle(.plain)
-                    .opensOnDoubleClick { open(code) }
-                    .help(info?.label ?? "")
-                    .accessibilityLabel(info.map { "\(spot.legend): \($0.label)" } ?? "\(spot.legend): free")
-                    .accessibilityAddTraits(code == picked ? .isSelected : [])
-            } else {
-                cap.accessibilityLabel(hyper ? "Hyper: \(layerKeys.label)" : spot.legend)
-            }
-        }
-    }
-}
-
 /// Where Instrument's board puts its keys (the mockup's 52 pt keys, 30 pt function row and 5 pt gaps, tighter on a
 /// narrow board) and whether its names fit: the 75 % board while every name fits its key whole, on two lines at most (one
 /// on the function row), at the key name's size or with a name too long for its key a little smaller (`gentle`); else the
@@ -227,10 +146,8 @@ struct InstrumentBoardFit {
     static func height(_ board: BindsKeyboard.Board, gap: CGFloat) -> CGFloat { CGFloat(board.halves) * half(gap) + CGFloat(board.halves - 1) * between }
 }
 
-/// One Instrument key: a hairline cap, raised while bound; its legend top left, its glyph top right, its name at its foot
-/// (an app's icon centred instead), filled in its module's colour with that colour's ink where `group` is set; the picked
-/// key ringed in the signal colour with its soft halo.
-struct InstrumentBoardKey: View {
+/// One Instrument key: what it is on the tab shown, and with that its fill, ring and ink.
+@MainActor enum InstrumentBoardKey {
     enum Kind: Equatable {
         case free, modifier, held, hyper, bound
 
@@ -272,110 +189,9 @@ struct InstrumentBoardKey: View {
             }
         }
     }
-    @Environment(\.style) private var style
-    let legend: String
-    let name: String?
-    let glyph: BoardKey.Glyph?
-    var centred = false
-    let kind: Kind
-    let picked: Bool
-    /// The bound key's module, whose colour fills it (StyleColors.groups); nil draws it plain.
-    var group: Int?
-    var dimmed = false
-    var least: CGFloat = 1
-    /// The name's size, of the role's, at which its longest word fits the key (InstrumentBoardFit.wordScale).
-    var words: CGFloat = 1
-    var function = false
-    var spacing = InstrumentBoardFit.Spacing(width: 600)
-    var notch: KeyShape.Notch?
-    @State private var hovered = false
-
-    var body: some View {
-        let shape = KeyShape(radius: style.radii.key, notch: notch)
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background {
-                ZStack {
-                    if kind == .bound {
-                        // --key-shadow: the key's edge under it.
-                        ForEach(Array(style.depth.boardKey.shadows.enumerated()), id: \.offset) { _, s in
-                            shape.fill(Color(s.color)).offset(y: s.y)
-                        }
-                    }
-                    shape.fill(fill)
-                    if hovered && !picked && kind != .hyper { shape.fill(style.color(\.line)) }
-                }
-            }
-            .overlay { if let ring { shape.strokeBorder(ring) } }
-            .overlay {
-                if picked {
-                    shape.strokeBorder(style.color(\.accent), lineWidth: 1.5)
-                    KeyShape(radius: style.radii.key + 3, notch: notch.map { .init(step: $0.step, upper: $0.upper + 3) })
-                        .stroke(style.color(\.accentSoft), lineWidth: 3).padding(-1.5)
-                }
-            }
-            .opacity(dimmed ? 0.38 : 1)
-            .contentShape(shape)
-            .onHover { hovered = $0 }
-    }
-
-    @ViewBuilder private var content: some View {
-        if function {
-            // The glyph or the name only where it fits beside the legend: on the whole board's narrow
-            // keys it would run into the next key (simplify-pages T14).
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    legendText
-                    Spacer(minLength: 2)
-                    if let glyph { picture(glyph, side: InstrumentBoardKey.small) } else if let name { nameText(lines: 1) }
-                }
-                HStack(spacing: 0) { legendText; Spacer(minLength: 0) }
-            }
-            .padding(.horizontal, 7)
-            .frame(maxHeight: .infinity)
-        } else if centred, let glyph {
-            ZStack(alignment: .topLeading) {
-                legendText.padding(.top, 6).padding(.leading, spacing.leading)
-                picture(glyph, side: InstrumentBoardKey.large).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.top, 8)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 3) {
-                    legendText
-                    Spacer(minLength: 0)
-                    if let glyph { picture(glyph, side: InstrumentBoardKey.small).padding(.top, -1) }
-                }
-                Spacer(minLength: 0)
-                if let name { nameText(lines: 2).padding(.leading, notch?.step ?? 0) }
-            }
-            .padding(.top, 6).padding(.bottom, 6)
-            .padding(.leading, spacing.leading).padding(.trailing, spacing.trailing)
-        }
-    }
 
     /// An app icon's side at the top right, and centred on a key it has alone.
     static let small: CGFloat = 17, large: CGFloat = 26
-
-    private var legendText: some View {
-        InstrumentLegend(text: legend).foregroundStyle(style.color(ink(kind == .bound ? \.text2 : \.text3))).lineLimit(1).fixedSize()
-    }
-
-    private func nameText(lines: Int) -> some View {
-        Text(name ?? "").font(style.font(\.keyName, size: style.type.keyName.size * words / style.scale)).styleText(\.keyName)
-            .foregroundStyle(style.color(ink(\.text)))
-            .lineLimit(lines).minimumScaleFactor(least).fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private func picture(_ glyph: BoardKey.Glyph, side: CGFloat) -> some View {
-        switch glyph {
-        case .image(let image): Image(nsImage: image).resizable().interpolation(.high).frame(width: side, height: side).accessibilityHidden(true)
-        case .symbol(let symbol): Image(systemName: symbol).font(style.font(\.icon)).foregroundStyle(style.color(ink(\.text2))).accessibilityHidden(true)
-        }
-    }
-
-    private func ink(_ role: KeyPath<StyleColors, Paint>) -> KeyPath<StyleColors, Paint> { kind.ink(role, group: group) }
-    private var fill: Color { Color(kind.fill(style.colors, group: group)) }
-    private var ring: Color? { kind.ring(style).map(Color.init) }
 }
 
 /// A key's legend in the key face; a sign the mono face lacks (⌦, the arrows) as its line icon at the face's size.
