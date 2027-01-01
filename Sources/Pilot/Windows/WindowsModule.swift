@@ -131,6 +131,8 @@ enum WindowsModule {
         add(&registry, "defocus", "Defocus on or off", Defocus.defaultKey) { DefocusController.shared.toggle() }
     }
 
+    /// Never inlined: a copy in each of its calls made the program larger.
+    @inline(never)
     private static func add(_ registry: inout ActionRegistry, _ id: String, _ label: String, _ key: Key?,
                             repeats: Bool = false, run: @escaping @Sendable @MainActor () -> Void) {
         do { try registry.register(Action(id: "windows.\(id)", label: label, module: .windows, defaultKey: key, tier: .v1, repeats: repeats, run: run)) }

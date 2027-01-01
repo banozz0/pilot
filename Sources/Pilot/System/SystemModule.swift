@@ -194,6 +194,8 @@ enum SystemModule {
         return devices.first { $0.uid == key } ?? AudioDeviceID(key).flatMap { id in devices.first { $0.id == id } }
     }
 
+    /// Never inlined: a copy in each of its calls made the program larger.
+    @inline(never)
     private static func add(_ registry: inout ActionRegistry, _ id: String, _ label: String, _ key: Key?, _ module: Module,
                             tier: Tier = .v1, repeats: Bool = false, keywords: String? = nil, run: @escaping @Sendable @MainActor () -> Void) {
         do {
