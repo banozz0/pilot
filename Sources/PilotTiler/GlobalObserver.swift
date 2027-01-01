@@ -27,7 +27,7 @@ enum GlobalObserver {
     }
 
     /// Pilot (Show desktop): the next app macOS brings forward by itself is no pick (AppFront).
-    @MainActor private static func tellLeft(_ pid: pid_t?, quits: Bool) { if Workspace.anyPutAway || appFront.pick != nil, let pid { appFront.left(pid, quits: quits) } }
+    @MainActor private static func tellLeft(_ pid: pid_t?, quits: Bool) { if Workspace.anyPutAway || !appFront.lastPicks.isEmpty, let pid { appFront.left(pid, quits: quits) } }
 
     /// App `pid` quit or is hidden, as macOS says it now: its own notification may come after the next app's.
     private static func hasLeft(_ pid: pid_t) -> Bool {

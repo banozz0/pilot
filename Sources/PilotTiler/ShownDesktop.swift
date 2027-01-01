@@ -26,9 +26,9 @@ struct AppFront {
     private var opened: pid_t? = nil
     /// The window macOS last had in focus.
     private var window: UInt32? = nil
-    /// The last window away that was picked, what was in front before it and when that changed: macOS may tell only after it
-    /// that the app or window before went.
-    private(set) var pick: (window: UInt32, before: Before, at: ContinuousClock.Instant)? = nil
+    /// The windows away picked lately, each with its app, what was in front before it and when that changed: macOS may tell
+    /// only after it that the app or window before went.
+    private(set) var lastPicks: [(window: UInt32, app: pid_t, before: Before, at: ContinuousClock.Instant)] = []
 
     enum Before { case app(pid_t), window(UInt32) }
 
@@ -56,6 +56,7 @@ struct AppFront {
         let left = frontLeft || front.map(gone.contains) == true
         let his = pid == opened || keys.map { $0.switchesApps && $0.count != keysUsed } == true
         cameForward = (pid, his || pid != handed && !left, his ? nil : front, now)
+        if his || pid == handed { lastPicks.removeAll { $0.app == pid } } // he came back to it: it stays
         (front, handed, opened, keysUsed) = (pid, nil, nil, keys?.count)
     }
 
@@ -81,7 +82,7 @@ struct AppFront {
     mutating func opens(_ pid: pid_t) {
         guard pid == front else { opened = pid; return }
         if cameForward?.pid == pid { cameForward?.before = nil }
-        if case .app = pick?.before { pick = nil }
+        lastPicks.removeAll { $0.app == pid }
     }
 
     /// Whether macOS's focus on window `id` of app `pid` is a pick. The same window told again is none, and an app whose
@@ -96,26 +97,29 @@ struct AppFront {
             guard came.picked, away else { return false }
             guard let before = came.before else { return true }
             guard !quitCaused(came.at, before) else { return false }
-            pick = (id, .app(before), came.at)
+            lastPicks.append((id, pid, .app(before), came.at))
             return true
         }
         guard away, let last, last != id, isThere(last) else { return false }
-        pick = (id, .window(last), now)
+        lastPicks.append((id, pid, .window(last), now))
         return true
     }
 
-    /// Whether the pick of window `id`, still in focus, was macOS's own after all: the app before it is told to have quit
-    /// only now, or the window before it is found closed or minimised only now, as its animation ended. That one within a
-    /// second: one that goes later was not the cause.
-    mutating func takesBack(_ id: UInt32, now: ContinuousClock.Instant, isThere: (UInt32) -> Bool) -> Bool {
-        guard let last = pick else { return false }
-        guard last.window == id else { pick = nil; return false }
-        let left = switch last.before {
-            case .app(let pid): quitCaused(last.at, pid)
-            case .window(let before): now - last.at < .seconds(1) && !isThere(before)
+    /// The windows picked that were macOS's own move after all: the app before is told to have quit only now, whatever he
+    /// went on to since (review 4), or the window before is found closed or minimised only now, as its animation ended,
+    /// while the picked one still has the focus. That one within a second: one that goes later was not the cause.
+    mutating func takesBack(focused: UInt32?, now: ContinuousClock.Instant, isThere: (UInt32) -> Bool) -> [UInt32] {
+        var back: [UInt32] = []
+        lastPicks = lastPicks.filter { pick in
+            let left = switch pick.before {
+                case .app(let pid): quitCaused(pick.at, pid)
+                case .window(let before): pick.window == focused && now - pick.at < .seconds(1) && !isThere(before)
+            }
+            if left { back.append(pick.window) }
+            if case .window = pick.before, let focused, focused != pick.window { return false }
+            return !left && now - pick.at <= Self.quitToldWithin
         }
-        if left || now - last.at > Self.quitToldWithin { pick = nil }
-        return left
+        return back
     }
 }
 
@@ -204,7 +208,7 @@ func showPutAway(_ window: Window) {
 /// tiler's focus changed.
 @MainActor
 func settlePutAway(_ native: Window?, now: ContinuousClock.Instant = .now) throws -> Bool {
-    guard Workspace.anyPutAway || appFront.pick != nil else { return false }
+    guard Workspace.anyPutAway || !appFront.lastPicks.isEmpty else { return false }
     for workspace in Workspace.all {
         guard let away = workspace.putAway else { continue }
         let laidOut = Set(workspace.laidOutWindows.map(\.windowId))
@@ -214,15 +218,17 @@ func settlePutAway(_ native: Window?, now: ContinuousClock.Instant = .now) throw
         guard let parent = Window.get(byId: id)?.parent else { return false }
         return !(parent is MacosMinimizedWindowsContainer || parent is MacosHiddenAppsWindowsContainer)
     }
-    guard let native, isThere(native.windowId), !(native.parent is MacosPopupWindowsContainer) else { return false }
-    let id = native.windowId
-    if appFront.takesBack(id, now: now, isThere: isThere), let workspace = native.nodeWorkspace {
-        let desktop = workspace.showsDesktop
+    var moved = false
+    for id in appFront.takesBack(focused: native?.windowId, now: now, isThere: isThere) {
+        guard let window = Window.get(byId: id), let workspace = window.nodeWorkspace, workspace.laidOutWindows.contains(window) else { continue }
+        let desktop = workspace.showsDesktop, focused = focus.windowOrNil == window
         workspace.setPutAway((workspace.putAway ?? []).union([id]), was: desktop)
         tilerLog.notice("show desktop: window \(id, privacy: .public) away again, what was before it had gone")
-        return workspace === focus.workspace && workspace.focusWorkspace()
+        if focused, workspace.focusWorkspace() { moved = true }
     }
-    guard appFront.picks(id, of: native.app.pid, away: native.isPutAway, now: now, isThere: isThere) else { return false }
+    guard let native, isThere(native.windowId), !(native.parent is MacosPopupWindowsContainer) else { return moved }
+    let id = native.windowId
+    guard appFront.picks(id, of: native.app.pid, away: native.isPutAway, now: now, isThere: isThere) else { return moved }
     showPutAway(native)
     tilerLog.notice("show desktop: window \(id, privacy: .public) picked")
     return try native.focusWindow()
@@ -264,7 +270,7 @@ public func showAllPutAway(on workspace: String) {
 /// never come.
 @MainActor
 public func showPutAway(opening app: @autoclosure () -> URL?) {
-    guard Workspace.anyPutAway || appFront.pick != nil, let path = app()?.standardizedFileURL.path else { return }
+    guard Workspace.anyPutAway || !appFront.lastPicks.isEmpty, let path = app()?.standardizedFileURL.path else { return }
     func isApp(_ app: any AbstractApp) -> Bool { (app as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
     guard let pid = Workspace.all.lazy.flatMap(\.laidOutWindows).first(where: { isApp($0.app) })?.app.pid else { return }
     appFront.opens(pid)
@@ -290,7 +296,7 @@ func showPutAway(of isApp: (any AbstractApp) -> Bool) {
 /// the desktop); another's may have come forward before the Dock answers.
 @MainActor
 func showPutAwayOnDockClick(at point: CGPoint) async {
-    guard Workspace.anyPutAway || appFront.pick != nil, !ownWindowAt(point),
+    guard Workspace.anyPutAway || !appFront.lastPicks.isEmpty, !ownWindowAt(point),
           let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return }
     // Off the main thread: a hung Dock waits out the AX timeout there, not in the key tap.
     guard let clicked = await Task.detached(operation: { dockAppPath(at: point, dock: dock) }).value else { return }

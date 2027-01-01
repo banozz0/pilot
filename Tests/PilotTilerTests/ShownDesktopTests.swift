@@ -175,6 +175,26 @@ extension TilerTreeTests {
             #expect(shown(held) == [])
         }
 
+        /// Cmd+Q on a slow app, macOS shows the next, and he goes on to a third before the quit is told (review 4): the one
+        /// between goes away, unless he went back to it.
+        @Test(arguments: [650, 2_500], [true, false]) func theOneMacOSShowedGoesThoughHeMovedOn(_ quitsIn: Int, _ comesBack: Bool) async throws {
+            let held = try await putAway(), now = ContinuousClock.now, gone = now + .milliseconds(quitsIn)
+            try opens(3)
+            appFront.activated(c.pid, now: now)
+            try macOS(4, now: now)
+            appFront.activated(a.pid, keys: HandKeys(count: 7, switchesApps: true), now: now + .milliseconds(300))
+            try macOS(1, now: now + .milliseconds(300))
+            #expect(shown(held) == [1, 3, 4])
+            if comesBack {
+                appFront.activated(c.pid, keys: HandKeys(count: 8, switchesApps: true), now: now + .milliseconds(500))
+                try macOS(4, now: now + .milliseconds(500))
+            }
+            appFront.left(b.pid, quits: true, now: gone)
+            try macOS(comesBack ? 4 : 1, closing: 3, now: gone)
+            #expect(shown(held) == (comesBack ? [1, 4] : [1]))
+            #expect(focus.windowOrNil?.windowId == (comesBack ? 4 : 1), "the focus stays where he went")
+        }
+
         /// A Dock click, its app known before it came forward, before its window is told or only after.
         @Test(arguments: 0...2) func anAppClickedOnTheDockStays(_ known: Int) async throws {
             let held = try await putAway(), now = ContinuousClock.now

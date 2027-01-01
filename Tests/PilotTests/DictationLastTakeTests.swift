@@ -502,5 +502,19 @@ struct DictationLastTakeTests {
         #expect(tap.switchesApps && tap.handKeys() == nil)
         try press(KeyCode.c, .maskCommand)
         #expect(!tap.switchesApps)
+        // It switches as Command comes up, and a password field on or off after it does not make it a new one (review 4).
+        func command(_ flags: CGEventFlags) throws {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(KeyCode.leftCommand), keyDown: true))
+            (event.type, event.flags) = (.flagsChanged, flags)
+            _ = tap.handle(type: .flagsChanged, event: event)
+        }
+        try command(.maskCommand)
+        try press(KeyCode.tab, .maskCommand)
+        #expect(!tap.switchedApps, "still held")
+        try command([])
+        #expect(tap.switchedApps)
+        tap.setSecureInput(true)
+        tap.setSecureInput(false)
+        #expect(!tap.switchedApps)
     }
 }
