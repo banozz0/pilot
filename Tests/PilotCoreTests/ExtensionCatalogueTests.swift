@@ -684,7 +684,7 @@ struct ExtensionCatalogueTests {
         #expect(try installer.remove("ports") == "Ports")
         #expect(bin.moved.withLock { $0 } == ["p"] && Extension.find(in: exts).extensions.isEmpty)
         #expect(throws: ExtensionCatalogue.Problem.notInstalled("ports")) { try installer.remove("ports") }
-        #expect(ExtensionCatalogue.removedLine("Ports") == "Ports moved to the Trash. Pilot keeps its settings.")
+        #expect(ExtensionCatalogue.removedLine("Ports") == "Ports moved to the Bin. Pilot keeps its settings.")
     }
 
     // MARK: The page's place

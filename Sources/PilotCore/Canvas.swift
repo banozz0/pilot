@@ -139,7 +139,7 @@ public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
 /// The canvases folder (spec canvas T1): every `.pilotcanvas` file in it, with `pictures/` for pictures pasted on a canvas
 /// and `.previews/` for the launcher's small pictures. Documents › Pilot Canvases (coordinator pick for Q2, overnight
 /// 2026-12-19), and in a test run or under PILOT_STORE a folder in the run's own Pilot folder, so no agent run reads or
-/// writes Sven's canvases. Nothing here ever deletes: Move to Trash is the caller's, through the Trash.
+/// writes Sven's canvases. Nothing here ever deletes: Move to Bin is the caller's, through the Trash.
 public struct CanvasStore: Sendable {
     public struct Problem: LocalizedError, Equatable {
         public let reason: String

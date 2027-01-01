@@ -89,7 +89,7 @@ struct ReportsPageRenders {
             let rep = try #require(snapshot(host, scale: 3))
             if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-clean-ticks.png")) }
             let read = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
-            for line in ["What Clean would remove", "App caches", "Logs", "Developer tools", "Move ticked to Trash", "Clean all"] {
+            for line in ["What Clean would remove", "App caches", "Logs", "Developer tools", "Move ticked to Bin", "Clean all"] {
                 #expect(read.contains(line), "\(line) missing, read: \(read)")
             }
         }

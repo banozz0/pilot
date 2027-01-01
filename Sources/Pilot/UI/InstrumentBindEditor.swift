@@ -212,7 +212,7 @@ extension BindEditor {
 
     private var searchPrompt: String {
         if finder.scope == .menu { return "Which app's menu?" }
-        return "What should \(triggerName ?? "it") do? Pick an app, an action, a URL or a command"
+        return "What should \(triggerName ?? "it") do? An app, action, URL or command"
     }
 
     private func chipRow(_ chips: [BindFinder.Chip]) -> some View {

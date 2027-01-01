@@ -148,7 +148,7 @@ final class WidgetFolderModel {
         folder = FolderListing.folder(setting.folder, home: home)
         places = [("Home", "house", ""), ("Downloads", "arrow.down.circle", "/Downloads"), ("Documents", "doc", "/Documents"),
                   ("Music", "music.note", "/Music"), ("Pictures", "photo", "/Pictures"), ("Videos", "film", "/Movies"),
-                  ("Trash", "trash", "/.Trash")].map { Place(title: $0.0, symbol: $0.1, url: URL(filePath: home + $0.2, directoryHint: .isDirectory)) }
+                  ("Bin", "trash", "/.Trash")].map { Place(title: $0.0, symbol: $0.1, url: URL(filePath: home + $0.2, directoryHint: .isDirectory)) }
         favourites = setting.favourites.map { path in
             let url = FolderListing.folder(path, home: home)
             return Place(title: url.lastPathComponent.isEmpty ? path : url.lastPathComponent, symbol: "folder", url: url)

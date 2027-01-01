@@ -9,7 +9,7 @@ public enum NotesWelcome {
     public static let text = """
     # Welcome to Notes
 
-    Every note is a plain Markdown file on your Mac. Pilot wrote this one once; move it to the Trash when you are done.
+    Every note is a plain Markdown file on your Mac. Pilot wrote this one once; move it to the Bin when you are done.
 
     ## How it works
 

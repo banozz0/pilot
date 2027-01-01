@@ -191,13 +191,13 @@ public struct CleanOutcome: Equatable, Sendable {
     /// "Moved 2 items, 1.2 MB, to the Trash. 1 could not be moved".
     public var summary: String {
         let n = moved.count
-        let lead = "Moved \(n) item\(n == 1 ? "" : "s"), \(RemoveList.size(bytes)), to the Trash"
+        let lead = "Moved \(n) item\(n == 1 ? "" : "s"), \(RemoveList.size(bytes)), to the Bin"
         return failed.isEmpty ? lead : "\(lead). \(failed.count) could not be moved"
     }
 
     /// What Reports keeps as the run's output: each row moved or not and why, then the summary.
     public func text(home: String) -> String {
-        let moved = moved.map { "Moved to the Trash: \(AppConfigs.tilde($0.path, home: home)) (\($0.size))" }
+        let moved = moved.map { "Moved to the Bin: \(AppConfigs.tilde($0.path, home: home)) (\($0.size))" }
         let failed = failed.map { "Not moved: \(AppConfigs.tilde($0.row.path, home: home)): \($0.why)" }
         return (moved + failed + ["", summary]).joined(separator: "\n")
     }
@@ -265,7 +265,7 @@ public enum CleanMenu {
         }
         var rows = ticked.count == list.rows.count ? [clean("Clean")] : [
             row("Clean ticked \(RemoveList.size(CleanList.bytes(ticked)))", .ticked,
-                "\(ticked.count) of \(list.rows.count) paths to the Trash", .glyph("checkmark.square", .good)),
+                "\(ticked.count) of \(list.rows.count) paths to the Bin", .glyph("checkmark.square", .good)),
             clean("Clean all")]
         var sections: [String] = []
         for name in preview.items.map(\.section) + list.parts.map(\.name) where !sections.contains(name) { sections.append(name) }

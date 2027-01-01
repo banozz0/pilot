@@ -83,24 +83,24 @@ enum CanvasLauncher {
         pins.set(id, !pins.has(id))
     }
 
-    /// Moves a canvas's file to the Trash at once (its window closed first, after a save), as Finder's Move to Trash does;
+    /// Moves a canvas's file to the Trash at once (its window closed first, after a save), as Finder's Move to Bin does;
     /// the Trash's Put Back undoes it.
     static func trash(_ id: String) async {
         let store = CanvasStore()
         guard let entry = try? store.find(id) else { return }
         // Its window saves and goes first; one that did not save keeps the file where it is.
-        guard await CanvasProcess.shared.close(id) else { return HUD.tip("\(entry.title) could not be saved, so it was not moved to the Trash") }
+        guard await CanvasProcess.shared.close(id) else { return HUD.tip("\(entry.title) could not be saved, so it was not moved to the Bin") }
         let pinned = CanvasPins.shared.has(id)
         do {
             let went = try await FileOps.systemTrash(entry.url)
             // Its preview stays for Put Back; its pin goes, as `find` found no copy holding its id.
             CanvasPins.shared.set(id, false)
-            // Undo, as the notes' Move to Trash has (Sven, 2026-12-13): the file back where it was, its pin with it.
-            HUD.tip("Moved “\(entry.title)” to the Trash", seconds: 6, action: .init(title: "Undo") {
+            // Undo, as the notes' Move to Bin has (Sven, 2026-12-13): the file back where it was, its pin with it.
+            HUD.tip("Moved “\(entry.title)” to the Bin", seconds: 6, action: .init(title: "Undo") {
                 guard !FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)),
-                      (try? FileManager.default.moveItem(at: went, to: entry.url)) != nil else { return HUD.tip("\(entry.title) could not be put back. You can still find it in the Trash") }
+                      (try? FileManager.default.moveItem(at: went, to: entry.url)) != nil else { return HUD.tip("\(entry.title) could not be put back. You can still find it in the Bin") }
                 if pinned { CanvasPins.shared.set(id, true) }
             })
-        } catch { HUD.tip("The canvas could not be moved to the Trash: \(error.localizedDescription)") }
+        } catch { HUD.tip("The canvas could not be moved to the Bin: \(error.localizedDescription)") }
     }
 }

@@ -15,8 +15,8 @@ extension ControlVerbs {
                                  switch word {
                                  case "list": "pilot dmg [list]: the images DMG install asked about and no one has answered yet, each with why; an image no longer there drops off"
                                  case "plan": "pilot dmg plan <file.dmg>: reads the image on Pilot's own hidden, read-only mount (ejected before it answers) and says install, ask (<reason>) or skip (<why>); writes nothing"
-                                 case "install": "pilot dmg install <file.dmg>: when its plan is install, asks Allow, then copies the app into Applications with the image's quarantine (Gatekeeper still checks its first launch), sends any copy it replaces and then the image to the Trash; any other plan is answered and writes nothing"
-                                 case "undo": "pilot dmg undo: asks Allow, then sends the last installed app to the Trash and brings back the copy it replaced"
+                                 case "install": "pilot dmg install <file.dmg>: when its plan is install, asks Allow, then copies the app into Applications with the image's quarantine (Gatekeeper still checks its first launch), sends any copy it replaces and then the image to the Bin; any other plan is answered and writes nothing"
+                                 case "undo": "pilot dmg undo: asks Allow, then sends the last installed app to the Bin and brings back the copy it replaced"
                                  default: nil
                                  }
                              }) { call throws(ControlError) in
@@ -61,8 +61,8 @@ extension ControlVerbs {
         guard reading.decision == .install, let app = reading.app else { return answer(reading, installed: nil) }
         let target = DMGInstall.applications.appending(path: "\(app.name).app").path(percentEncoded: false)
         var lines = ["\(app.name) \(app.version ?? "")".trimmingCharacters(in: .whitespaces) + " from \(file.lastPathComponent) into \(target)"]
-        if let old = app.installed { lines.append("The installed \(app.name) \(old.version ?? "") goes to the Trash") }
-        lines.append("\(file.lastPathComponent) is ejected and goes to the Trash")
+        if let old = app.installed { lines.append("The installed \(app.name) \(old.version ?? "") goes to the Bin") }
+        lines.append("\(file.lastPathComponent) is ejected and goes to the Bin")
         return try await gate.allow(ControlGate.Ask("Install \(app.name)", lines: lines), peer: peer) { () throws(ControlError) in
             let (read, done) = try await refused("\(file.lastPathComponent) not installed") { try await DMGInstall.install(file, expected: app) }
             return answer(read, installed: done)
@@ -72,8 +72,8 @@ extension ControlVerbs {
     /// The last install taken back after Allow.
     private static func dmgUndo(gate: ControlGate, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         guard let last = DMGInstall.last else { throw ControlError(.notReady, "no DMG install to undo") }
-        var lines = ["\(last.app) goes to the Trash"]
-        if let replaced = last.replaced { lines.append("The copy it replaced comes back from the Trash to \(replaced.from)") }
+        var lines = ["\(last.app) goes to the Bin"]
+        if let replaced = last.replaced { lines.append("The copy it replaced comes back from the Bin to \(replaced.from)") }
         return try await gate.allow(ControlGate.Ask("Undo installing \(last.name)", lines: lines), peer: peer) { () throws(ControlError) in
             let (done, trashed) = try await refused("not undone") { try await DMGInstall.undo() }
             return .object(["undone": .string(done.name), "trashed": moved(trashed), "restored": done.replaced.map(moved) ?? .null])

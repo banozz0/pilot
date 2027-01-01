@@ -180,7 +180,7 @@ final class CanvasProcess {
         source.resume()
     }
 
-    /// A child's own events: ⌘N and ⌘B in its window open the launcher's New canvas and Canvases; its Move to Trash goes
+    /// A child's own events: ⌘N and ⌘B in its window open the launcher's New canvas and Canvases; its Move to Bin goes
     /// through the main app, after its window has closed.
     static func handle(_ event: [String: Any]) {
         switch event["event"] as? String {

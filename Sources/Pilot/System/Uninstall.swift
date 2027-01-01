@@ -68,7 +68,7 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
     var group: Group { kind.group }
     /// Ticked when the panel opens: what comes back by itself, the downloads and the file index.
     var tickedFirst: Bool { group == .downloads || kind == .fileIndex }
-    /// The rest loses something that does not come back by itself, so Move to Trash asks once.
+    /// The rest loses something that does not come back by itself, so Move to Bin asks once.
     var asks: Bool { !tickedFirst }
     var relaunches: Bool { kind.relaunches }
 
@@ -242,7 +242,7 @@ final class UninstallModel {
         phase = .ready
     }
 
-    /// Move to Trash: once more to confirm when the ticks hold your data or Pilot itself.
+    /// Move to Bin: once more to confirm when the ticks hold your data or Pilot itself.
     func moveToTrash(close: @escaping () -> Void) async {
         let chosen = chosen
         guard !chosen.isEmpty, phase == .ready || phase == .confirming else { return }

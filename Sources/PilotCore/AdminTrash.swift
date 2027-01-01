@@ -70,19 +70,19 @@ public enum AdminTrash {
     @concurrent public static func move(_ url: URL, into trash: URL? = nil, run: Run = osascript, now: Date = .now) async throws -> URL {
         let name = url.lastPathComponent
         guard let folder = trash ?? FileOps.volumeTrash(url.deletingLastPathComponent()) else {
-            throw Problem("\(name) could not go to the Trash, because its disk has no Trash")
+            throw Problem("\(name) could not go to the Bin, because its disk has no Bin")
         }
         guard let before = FileOps.identity(of: url) else { throw Problem("\(name) is not there any more") }
         let target = free(name, in: folder, now: now), targetPath = target.path(percentEncoded: false)
         do {
-            _ = try await run(scriptArguments + [url.path(percentEncoded: false), targetPath, "Pilot wants to move \(name) to the Trash."])
+            _ = try await run(scriptArguments + [url.path(percentEncoded: false), targetPath, "Pilot wants to move \(name) to the Bin."])
         } catch let failure as ChildProcess.Failure where failure.message.contains("(-128)") {
             throw Cancelled(name: name)
         } catch let failure as ChildProcess.Failure {
-            throw Problem("\(name) could not go to the Trash: \(failure.message)")
+            throw Problem("\(name) could not go to the Bin: \(failure.message)")
         }
         guard FileOps.identity(of: url) == nil, FileOps.identity(of: target) == before else {
-            throw Problem("\(name) did not reach the Trash at \(targetPath)")
+            throw Problem("\(name) did not reach the Bin at \(targetPath)")
         }
         return target
     }

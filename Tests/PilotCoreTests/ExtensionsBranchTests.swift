@@ -140,6 +140,6 @@ struct ExtensionsBranchTests {
         #expect(index.entry("plain")?.examples == [])
         #expect(ExtensionCatalogue.search(index.entries, "invoice").map(\.id) == ["obsidian"])
         #expect(ExtensionCatalogue.uninstallQuestion("Obsidian search") == "Uninstall Obsidian search?")
-        #expect(ExtensionCatalogue.uninstallNote.contains("Trash") && ExtensionCatalogue.uninstallNote.contains("keeps its settings and data"))
+        #expect(ExtensionCatalogue.uninstallNote.contains("Bin") && ExtensionCatalogue.uninstallNote.contains("keeps its settings and data"))
     }
 }

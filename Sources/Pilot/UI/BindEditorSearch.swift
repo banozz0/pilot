@@ -375,7 +375,7 @@ extension BindEditor {
         if !key.hyper { return "A plain combo, without Hyper. Pilot uses it in every app, so the apps don't get it." }
         let store = engine.binds.store
         if let action, store.action(for: key) == action, store.isByHand(key) {
-            return "Bound by you · " + (store.defaultTrigger(for: action).map { "\(store.preset.name)'s default is \($0.label)." } ?? "no default.")
+            return "Bound by you · " + (store.defaultTrigger(for: action).map { "The default in \(store.preset.name) is \($0.label)." } ?? "no default.")
         }
         let layer = BindsPage.Sublayer(modifiers: key.modifiers)?.title ?? key.label.components(separatedBy: "+").dropLast().joined(separator: "+")
         let state = "\(plan.holderID == nil && !plan.already ? "Free" : "Taken") on \(layer)."

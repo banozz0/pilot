@@ -92,7 +92,7 @@ enum FileActionsMenu {
     /// An extra row's id: this prefix and its place among them.
     private static let extraPrefix = "files.extra:"
 
-    /// The picker's rows, one per action, each with its glyph; Move to Trash in red.
+    /// The picker's rows, one per action, each with its glyph; Move to Bin in red.
     static func rows(_ actions: [FileAction]) -> [MenuEntry] {
         actions.map { MenuEntry(title: $0.title, target: .action(prefix + $0.rawValue), icon: .glyph($0.symbol, $0 == .trash ? .problem : .accent)) }
     }

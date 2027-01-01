@@ -178,7 +178,7 @@ public enum BindsPage {
             var bound = Array(repeating: [Row](), count: BindsKeyboard.modules.count), free: [Row] = []
             for a in actions {
                 let keys = store.triggers(for: a.id), names = keys.map(\.label) + store.mouseKeys(for: a.id).map(\.label)
-                guard test([a.label, a.module] + names) else { continue }
+                guard test([BinWord.searched(a.label), a.module] + names) else { continue }
                 let row = Row(id: a.id, key: names.first, also: Array(names.dropFirst()), label: a.label, module: a.module, custom: store.isChanged(a.id),
                               warning: keys.lazy.compactMap(PlainComboShadow.warning).first)
                 if names.isEmpty { free.append(row) } else { bound[BindsKeyboard.module(a.module)].append(row) }

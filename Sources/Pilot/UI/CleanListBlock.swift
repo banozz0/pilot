@@ -23,7 +23,7 @@ struct CleanListBlock: View {
     var body: some View {
         let ticked = list.rows.filter { !unticked.contains($0.id) }
         KitBlock(title: "What Clean would remove", symbol: "sparkles",
-                 note: "This is Mole's list, part by part. Only the rows you tick go to the Trash. The rest stays.") {
+                 note: "This is Mole's list, part by part. Only the rows you tick go to the Bin. The rest stays.") {
             Text(RemoveList.size(CleanList.bytes(ticked))).font(ink.ui(12, .semibold).monospacedDigit()).foregroundStyle(ink.text)
         } content: {
             VStack(spacing: 0) {
@@ -78,7 +78,7 @@ struct CleanListBlock: View {
                     Text("\(AppConfigs.tilde(failure.row.path, home: home)): \(failure.why)").font(ink.ui(11.5)).foregroundStyle(ink.red).lineLimit(2)
                 }
                 HStack {
-                    Text("They stay in the Trash until you empty it.").font(ink.ui(11.5)).foregroundStyle(ink.muted)
+                    Text("They stay in the Bin until you empty it.").font(ink.ui(11.5)).foregroundStyle(ink.muted)
                     Spacer()
                     Button("Done") { phase = .ready }.buttonStyle(.pilot)
                 }
@@ -87,11 +87,11 @@ struct CleanListBlock: View {
         } else {
             HStack(spacing: 8) {
                 let n = ticked.count
-                Text(phase == .confirming ? "This moves the \(n) you ticked to the Trash. Sure?" : "\(n) of \(list.rows.count) ticked")
+                Text(phase == .confirming ? "This moves the \(n) you ticked to the Bin. Sure?" : "\(n) of \(list.rows.count) ticked")
                     .font(ink.ui(12)).foregroundStyle(phase == .confirming ? ink.text : ink.muted)
                 Spacer()
                 if phase == .confirming { Button("Cancel") { phase = .ready }.buttonStyle(.pilot) }
-                Button(phase == .confirming ? "Yes, Move to Trash" : "Move ticked to Trash") {
+                Button(phase == .confirming ? "Yes, Move to Bin" : "Move ticked to Bin") {
                     guard phase == .confirming else { return phase = .confirming }
                     phase = .working
                     let ids = Set(ticked.map(\.id))

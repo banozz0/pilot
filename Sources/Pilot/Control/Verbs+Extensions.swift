@@ -92,8 +92,8 @@ final class ExtensionTools {
 
     /// What an install does to the copies in, before where it comes from.
     static func trashes(_ copies: Int) -> String {
-        copies == 1 ? "The installed copy goes to the Trash, its data and settings stay."
-            : "The \(copies) installed copies go to the Trash, their data and settings stay."
+        copies == 1 ? "The installed copy goes to the Bin, its data and settings stay."
+            : "The \(copies) installed copies go to the Bin, their data and settings stay."
     }
 
     /// The install's question: the folder it was read from, every file it copies (the files commands run and every executable first, then
@@ -112,7 +112,7 @@ final class ExtensionTools {
             let old = try ExtensionCheck.replaced(ext.id, in: extensions)
             replaces = old.isEmpty ? "replaces nothing: no extension \(ext.id) is installed" : "replaces " + old.map { folder in
                 ((try? Extension(folder: folder)).map(Self.named) ?? ext.id) + " at " + folder.path
-            }.joined(separator: " and ") + ", which go\(old.count == 1 ? "es" : "") to the Trash; its data and settings stay"
+            }.joined(separator: " and ") + ", which go\(old.count == 1 ? "es" : "") to the Bin; its data and settings stay"
             // A folder says what it likes about itself, so a copy in is only ever replaced, never "updated"; the one copy's
             // version is named, two or more are only counted.
             let was = old.count == 1 ? (try? Extension(folder: old[0]))?.version : nil
@@ -141,11 +141,11 @@ final class ExtensionTools {
     func removeAsk(_ id: String) -> ControlGate.Ask {
         guard let ext = installed(id) else { return .remove(.extension, "\(id), not installed") }
         return ControlGate.Ask.remove(.extension, lines: [
-            "\(Self.named(ext)) at \(ext.folder.path) goes to the Trash",
+            "\(Self.named(ext)) at \(ext.folder.path) goes to the Bin",
             "commands that go with it: \(Self.commands(ext))",
             "its data and settings stay in \(data.appending(path: id).path)",
         ]).summed("Remove extension \(Self.titled(ext.id, ext.version))?",
-                        ["It goes to the Trash with its \(ext.commands.count) command\(ext.commands.count == 1 ? "" : "s"); its data and settings stay"])
+                        ["It goes to the Bin with its \(ext.commands.count) command\(ext.commands.count == 1 ? "" : "s"); its data and settings stay"])
     }
 
     /// The question reading `folder` asks before the check reads it, nil inside `readable`. The folder is compared with
@@ -191,7 +191,7 @@ extension ControlVerbs {
         ("new", "ext new <id> [--mode <mode>] [--title <title>] [--dir <folder>]", "Makes an extension folder from a template, outside Pilot's Extensions folder."),
         ("test", "ext test [<folder>] [--check]", "Checks a folder as an extension, then runs each command once after Allow (none for a folder Pilot's AI made); --check only checks. A folder outside the temporary folders and ~/Downloads is read only after Allow."),
         ("install", "ext install <folder>", "Copies a checked folder into Pilot's Extensions folder after Allow; one Pilot's AI made (not the catalogue's) installs with none."),
-        ("remove", "ext remove <id>", "Moves an installed extension to the Trash after Allow; its data and settings stay."),
+        ("remove", "ext remove <id>", "Moves an installed extension to the Bin after Allow; its data and settings stay."),
         ("show", "ext show <id>", "An installed extension's card: version, description, examples, what it says it touches, commands, the preferences it still needs."),
         ("broken", "ext broken", "The folders in Extensions whose extension.json does not read, each with why; a folder without one is not an extension and is left out."),
         ("open", "ext open <id> [--card]", "Opens its own page in Pilot's window, or its card on the Extensions page."),

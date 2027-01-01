@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The canvas window's actions (spec canvas T7, as SuperCmd's ⌘K list, ideas only): one list, shown at ⌘K over the footer
 /// in the launcher's ⌘K look (its key chips, rules and raised row, from InstrumentKit) and in the menu bar's Canvas menu,
 /// where their keys work: Copy as image ⇧⌘C, Export image… ⇧⌘E, New canvas ⌘N, Canvases ⌘B, Rename ⌘R, Style…, Show in
-/// Finder, Move to Trash ⌘⌫ (in the list only: in the title's field ⌘⌫ deletes the line, never the canvas).
+/// Finder, Move to Bin ⌘⌫ (in the list only: in the title's field ⌘⌫ deletes the line, never the canvas).
 @MainActor
 enum CanvasActions {
     struct Item {
@@ -28,7 +28,7 @@ enum CanvasActions {
         Item(title: "Rename", symbol: "pencil", key: "⌘R", menuKey: ("r", [.command]), group: 1, action: .rename),
         Item(title: "Style…", symbol: "paintpalette", key: nil, menuKey: nil, group: 1, action: .styles),
         Item(title: "Show in Finder", symbol: "folder", key: nil, menuKey: nil, group: 2, action: .showInFinder),
-        Item(title: "Move to Trash", symbol: "trash", key: "⌘⌫", menuKey: nil, group: 2, danger: true, action: .trash),
+        Item(title: "Move to Bin", symbol: "trash", key: "⌘⌫", menuKey: nil, group: 2, danger: true, action: .trash),
     ]
 
     /// The menu bar's Canvas menu.
@@ -115,7 +115,7 @@ struct CanvasActionsPanel: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shown = FuzzyRanker.rank(CanvasActions.items, query: query, title: \.title)
+        let shown = FuzzyRanker.rank(CanvasActions.items, query: query) { BinWord.searched($0.title) }
         VStack(alignment: .leading, spacing: 0) {
             Text("Canvas").styleText(\.caption).foregroundStyle(style.color(\.text3))
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
@@ -144,7 +144,7 @@ struct CanvasActionsPanel: View {
                     .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                     .onKeyPress(.downArrow) { index = min(index + 1, max(shown.count - 1, 0)); return .handled }
                     .onKeyPress(.escape) { act(.dismiss); return .handled }
-                    // ⌘⌫ in the list is Move to Trash, as the list shows it; plain ⌫ edits the filter.
+                    // ⌘⌫ in the list is Move to Bin, as the list shows it; plain ⌫ edits the filter.
                     .onKeyPress(keys: [.delete]) { press in
                         guard press.modifiers == .command, let trash = CanvasActions.items.first(where: { $0.danger }) else { return .ignored }
                         run(trash)

@@ -121,7 +121,7 @@ extension ExtensionTools {
             let newer = ExtensionTools.checked(had.version).flatMap(ExtensionCatalogue.Version.init).flatMap { old in
                 ExtensionCatalogue.Version(entry.version).map { $0 > old } } ?? false
             return (newer ? "updates \(had.version ?? "") at \(had.folder.path) to" : "replaces \(had.version ?? "the copy") at \(had.folder.path) with")
-                + " \(entry.version), which goes to the Trash; its data and settings stay"
+                + " \(entry.version), which goes to the Bin; its data and settings stay"
         } ?? "replaces nothing: no extension \(entry.id) is installed"
         // Named by id, as every summary is (ExtensionTools.titled): the catalogue checked the id and the version, and an
         // update or a downgrade is said only when the copy in has a version that reads; any other copy is replaced.

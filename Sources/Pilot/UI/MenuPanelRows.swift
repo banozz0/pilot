@@ -358,7 +358,7 @@ extension RowAction {
         }
     }
 
-    /// Force quit, Uninstall and Move to Trash, set in red.
+    /// Force quit, Uninstall and Move to Bin, set in red.
     var danger: Bool { [.forceQuit, .uninstall, .trash].contains(self) }
 
     func symbol(on row: MenuEntry) -> String {

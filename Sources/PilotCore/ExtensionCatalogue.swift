@@ -485,11 +485,11 @@ public enum ExtensionCatalogue {
     }
 
     /// The HUD after a remove.
-    public static func removedLine(_ title: String) -> String { "\(title) moved to the Trash. Pilot keeps its settings." }
+    public static func removedLine(_ title: String) -> String { "\(title) moved to the Bin. Pilot keeps its settings." }
 
     /// Uninstall's confirm (story 158): its question and what it says happens.
     public static func uninstallQuestion(_ title: String) -> String { "Uninstall \(title)?" }
-    public static let uninstallNote = "Its folder goes to the Trash. Pilot keeps its settings and data, so you can install it again later and go on where you left off."
+    public static let uninstallNote = "Its folder goes to the Bin. Pilot keeps its settings and data, so you can install it again later and go on where you left off."
 
     /// The entries whose title, id, description, an example or a command's title holds `query`, else, when none, those a
     /// typo of it finds (FuzzyRanker.Filter); all for a blank one.

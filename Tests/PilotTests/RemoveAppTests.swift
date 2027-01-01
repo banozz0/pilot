@@ -22,7 +22,7 @@ struct RemoveAppTests {
                              confirm: { title, command, yes in record.asked.append((title, command)); record.yes = yes },
                              trash: { record.trashed.append($0); return $0 })
         #expect(record.asked.map(\.title) == ["Remove Notion"])
-        #expect(record.asked.map(\.command) == ["Move Notion.app to the Trash"])
+        #expect(record.asked.map(\.command) == ["Move Notion.app to the Bin"])
         #expect(record.trashed.isEmpty, "nothing moves before the yes")
         record.yes?()
         #expect(record.trashed == [URL(filePath: "/Applications/Notion.app")])
@@ -37,7 +37,7 @@ struct RemoveAppTests {
         InstallModule.remove(app, confirm: { title, command, yes in record.asked.append((title, command)); record.yes = yes },
                              trash: { record.trashed.append($0); return $0 }, then: { refreshed += 1 })
         #expect(record.asked.map(\.title) == ["Remove X"])
-        #expect(record.asked.map(\.command) == ["Move X.app to the Trash"])
+        #expect(record.asked.map(\.command) == ["Move X.app to the Bin"])
         #expect(record.trashed.isEmpty && refreshed == 0, "nothing moves before the yes")
         record.yes?()
         #expect(record.trashed == [app.location])
@@ -110,7 +110,7 @@ struct RemoveAppTests {
                          askForce: { _ in Issue.record("a copy that quits is never force quit"); return false },
                          leftovers: { offered.append($0.bundleID) })
         #expect(record.asked.map(\.title) == ["Quit and remove Fixture"])
-        #expect(record.asked.map(\.command) == ["Quit Fixture, then move Fixture.app to the Trash"])
+        #expect(record.asked.map(\.command) == ["Quit Fixture, then move Fixture.app to the Bin"])
         record.yes?()
         for _ in 0..<100 where record.trashed.isEmpty || offered.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         #expect(copy.isTerminated && !copy.forced)

@@ -131,7 +131,7 @@ final class ImageViewerModel {
     /// The pictures opened together, by name, when more than one was: Left and Right step through only these. Nil: the
     /// folder's pictures.
     @ObservationIgnored private var chosen: [URL]?
-    /// The picture the last Move to Trash took and its place among `chosen`, where an undo puts it back.
+    /// The picture the last Move to Bin took and its place among `chosen`, where an undo puts it back.
     @ObservationIgnored private var trashed: (url: URL, at: Int?)?
     /// The picture shown, upright: the screen-size read (`base`), a sharper read while a zoom needs one, or an animation's
     /// frame; nil while it is read or unreadable.
@@ -386,7 +386,7 @@ final class ImageViewerModel {
         Task { if await !ImageViewer.markUp(url) { say("Pilot cannot read \(url.lastPathComponent)") } }
     }
 
-    /// Move to Trash, through FileOps' shared journal, so ⌘Z here and `pilot files undo` put it back alike; the next picture
+    /// Move to Bin, through FileOps' shared journal, so ⌘Z here and `pilot files undo` put it back alike; the next picture
     /// shows, and the window closes after the folder's last.
     func trash() {
         let url = file, ops = ops
@@ -403,7 +403,7 @@ final class ImageViewerModel {
             guard !files.isEmpty else { return close() }
             index = min(index, files.count - 1)
             load()
-            say("Moved \(url.lastPathComponent) to the Trash", undo: true)
+            say("Moved \(url.lastPathComponent) to the Bin", undo: true)
         }
     }
 

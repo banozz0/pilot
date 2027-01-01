@@ -183,7 +183,7 @@ struct NotesEmptyNote: View {
             Text("This note is empty.").font(Font(markdown.body)).foregroundStyle(Color(markdown.muted))
             Button("Delete") { model.trash(model.current) }
                 .buttonStyle(PilotButtonStyle(destructive: true)).controlSize(.small).focusable(false)
-                .help("Moves the note to the Trash in quick notes. Press Undo right after to bring it back.")
+                .help("Moves the note to the Bin in quick notes. Press Undo right after to bring it back.")
             NotesCaps(key: "⌘⌫")
         }
         .padding(.top, markdown.line + 12)

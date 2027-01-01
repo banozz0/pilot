@@ -202,8 +202,8 @@ struct RingsPage: View {
                     .textFieldStyle(.plain).font(ink.ui(14.5, .semibold)).foregroundStyle(ink.text)
                     .disabled(ring.menu)   // the Pilot ring follows the menu, its name too
                 Spacer(minLength: 8)
-                Text(current.path.isEmpty ? "Click a wedge to change it. Click a group again to open it" : "Click the hub to go back up")
-                    .font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
+                Text(current.path.isEmpty ? "Click a wedge to change it" : "Click the hub to go back up")
+                    .font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1).fixedSize(horizontal: !narrow, vertical: false)
                 if !ring.menu { more(ring) }
             }
             .padding(.horizontal, 14).frame(height: 46)
@@ -226,33 +226,46 @@ struct RingsPage: View {
     }
 
     /// The level's eight wedges under the ring (pages-fill, Sven 2026-11-25), two columns of four, each its place, glyph,
-    /// name and key, the picked one lit; a click picks it as a click on its wedge does. One column where it is narrow.
+    /// name and key, the picked one lit; a click picks it as a click on its wedge does. One column where it is narrow. Every
+    /// key goes under its name where a name would be cut off beside it.
     private func wedges(_ ring: Ring, faces: [RingFace?], narrow: Bool) -> some View {
         VStack(spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1)
-            Grid(horizontalSpacing: 18, verticalSpacing: 0) {
-                ForEach(0..<(narrow ? 8 : 4), id: \.self) { row in
-                    GridRow {
-                        ForEach(narrow ? [row] : [row, row + 4], id: \.self) { p in wedgeRow(ring, p, faces.indices.contains(p) ? faces[p] : nil) }
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                AnyView(wedgeGrid(ring, faces, narrow: narrow, under: false))
+                AnyView(wedgeGrid(ring, faces, narrow: narrow, under: true))
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
         }
     }
 
-    private func wedgeRow(_ ring: Ring, _ p: Int, _ face: RingFace?) -> some View {
+    private func wedgeGrid(_ ring: Ring, _ faces: [RingFace?], narrow: Bool, under: Bool) -> some View {
+        Grid(horizontalSpacing: under ? 6 : 18, verticalSpacing: 0) {
+            ForEach(0..<(narrow ? 8 : 4), id: \.self) { row in
+                GridRow {
+                    ForEach(narrow ? [row] : [row, row + 4], id: \.self) { p in
+                        wedgeRow(ring, p, faces.indices.contains(p) ? faces[p] : nil, under: under)
+                    }
+                }
+            }
+        }
+    }
+
+    private func wedgeRow(_ ring: Ring, _ p: Int, _ face: RingFace?, under: Bool) -> some View {
         let picked = current.place == p
         return Button { pick = Pick(ring: ring.id, path: current.path, place: p) } label: {
             HStack(spacing: 10) {
                 Text(Self.arrows[p]).font(ink.mono(12)).foregroundStyle(picked ? ink.accentText : ink.muted).frame(width: 14)
                 Image(systemName: face?.symbol ?? "circle.dotted").frame(width: 18).foregroundStyle(face == nil ? ink.line2 : ink.text2)
-                Text(face?.label ?? "Empty").foregroundStyle(face == nil ? ink.muted : ink.text).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(face?.label ?? "Empty").foregroundStyle(face == nil ? ink.muted : ink.text).lineLimit(1)
+                    if under, let keys = face?.keys { Text(keys).font(ink.mono(10.5)).foregroundStyle(ink.text2).lineLimit(1) }
+                }
                 if face?.isGroup == true { Image(systemName: "chevron.right").font(ink.ui(10)).foregroundStyle(ink.muted) }
                 Spacer(minLength: 8)
-                if let keys = face?.keys { Text(keys).font(ink.mono(11.5)).foregroundStyle(ink.text2).lineLimit(1).fixedSize() }
+                if !under, let keys = face?.keys { Text(keys).font(ink.mono(11.5)).foregroundStyle(ink.text2).lineLimit(1).fixedSize() }
             }
-            .font(ink.ui(13)).padding(.horizontal, 8).frame(height: 34)
+            .font(ink.ui(13)).padding(.horizontal, 8).frame(height: under ? 38 : 34)
             .background(picked ? ink.selected : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(.rect)
         }
@@ -446,7 +459,8 @@ struct RingsPage: View {
             } else {
                 Text("Wedge").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
                 Rectangle().fill(ink.line).frame(height: 1)
-                Text("Click a wedge on the ring to pick what it runs.").font(ink.ui(12.5)).foregroundStyle(ink.muted).padding(14)
+                Text("Click a wedge on the ring to pick what it runs. To open a group, click it again.")
+                    .font(ink.ui(12.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true).padding(14)
             }
             Rectangle().fill(ink.line).frame(height: 1)
             AnyView(behaviour(rings)).padding(14)
@@ -582,12 +596,12 @@ struct RingsPage: View {
                 Text("List").tag(Rings.RightClick.list)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Picker("Key while dragging a file", selection: Binding(get: { rings.fileDragKey }, set: { v in store.change { $0.fileDragKey = v } })) {
+                Picker("Key while dragging", selection: Binding(get: { rings.fileDragKey }, set: { v in store.change { $0.fileDragKey = v } })) {
                     Text("⌥ Option").tag(Rings.DragKey.option)
                     Text("Hyper").tag(Rings.DragKey.hyper)
                     Text("Off").tag(Rings.DragKey.off)
                 }
-                Text("Start dragging, then press the key. If you hold ⌥ before you click, you still move the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                Text("Start dragging a file, then press the key. If you hold ⌥ before you click, you still move the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -668,7 +682,7 @@ struct HoldAfterRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hold after").font(ink.ui(12.5)).foregroundStyle(ink.text)
-                Text("A shorter press is a normal click").font(ink.ui(11.5)).foregroundStyle(ink.muted)
+                Text("A shorter press is a normal click").font(ink.ui(11.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Text("\(store.rings.holdAfter) ms").font(ink.mono(12)).foregroundStyle(ink.text).monospacedDigit()

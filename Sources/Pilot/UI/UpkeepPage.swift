@@ -105,7 +105,7 @@ struct UpkeepPage: View {
     @ViewBuilder private var clean: some View {
         if mole {
             let scanning = CleanModule.previewer.progress != nil
-            starter("Clean", symbol: Self.wand, line: scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Trash", running: running(.clean)) {
+            starter("Clean", symbol: Self.wand, line: scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Bin", running: running(.clean)) {
                 Button(cleanList == nil ? "Show list" : "Scan again") { scan() }.buttonStyle(.pilotPrimary).disabled(scanning)
                     .help("Shows what Clean would remove, part by part.")
                 Button("Clean all…") { PilotMenu.shared.toggle(branch: .clean) }.buttonStyle(.pilot)

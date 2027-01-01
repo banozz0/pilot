@@ -15,6 +15,9 @@ extension MenuEntries {
             row.subtitle = app.name
             row.icon = entry.symbol.map { .glyph($0, .neutral) }
             if !row.title.hasPrefix(app.name + ": ") { row.keywords = [row.keywords, app.name].compactMap(\.self).joined(separator: " ") }
+            // Words past the label itself: "trash" for Finder's Empty Bin. Only here, as the menu reads every row per key.
+            let more = BinWord.searched(entry.label).dropFirst(entry.label.count)
+            if !more.isEmpty { row.keywords = (row.keywords ?? "") + more }
             return row
         }
         var listed = Set<String>()

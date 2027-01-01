@@ -84,7 +84,7 @@ public struct KeySwap: Hashable, Sendable {
     public func hyperProblem(_ layerKeys: [LayerKey]) -> String? {
         // By HID usage, so an F key pressed as the Hyper key counts too.
         guard let key = keys.first(where: { k in layerKeys.contains { $0.hidUsage == k.hidUsage } }) else { return nil }
-        return "\(key.label) is \(layerKeys.count == 1 ? "your" : "a") Hyper key. Pick another Hyper key on the Keys page first."
+        return "\(key.label) is \(layerKeys.count == 1 ? "your" : "a") Hyper key. Pick another Hyper key first."
     }
 
     /// Why the swap does not apply now, nil when it does: a Hyper key in it, or a key another tool's mapping remaps,

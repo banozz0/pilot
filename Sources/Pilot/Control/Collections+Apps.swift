@@ -121,7 +121,7 @@ extension ControlVerbs {
             }
         }))
 
-        register(ControlCollection("webapps", help: "Sites stamped as apps in ~/Applications; add builds one, remove moves it to the Trash, each after Allow. pilot webapp ideas and rebuild do the rest of Extras › Web apps.",
+        register(ControlCollection("webapps", help: "Sites stamped as apps in ~/Applications; add builds one, remove moves it to the Bin, each after Allow. pilot webapp ideas and rebuild do the rest of Extras › Web apps.",
                                    fields: [.init("name", help: "the app's name, e.g. Linear; left out, the site's own name, as the form fills it", required: false),
                                             .init("url", help: "https://… the site it opens")],
                                    rowKey: "name", list: { .array(WebAppDirectory.list(in: s.webApps).map { .object(Self.row($0)) }) },
@@ -154,8 +154,8 @@ extension ControlVerbs {
             guard let app = apps.first(where: { $0.name == word || $0.bundleID == word }) else {
                 throw ControlError(.badValue, "no web app \(word); there are \(apps.isEmpty ? "none" : apps.map(\.name).joined(separator: ", "))")
             }
-            return try await s.gate.allow(.remove(.webApp, "\(app.name): move \(app.location.lastPathComponent) to the Trash"), peer: peer) { () throws(ControlError) in
-                do { _ = try s.trash(app.location) } catch { throw ControlError(.badValue, "\(app.name) could not go to the Trash: \(error.localizedDescription)") }
+            return try await s.gate.allow(.remove(.webApp, "\(app.name): move \(app.location.lastPathComponent) to the Bin"), peer: peer) { () throws(ControlError) in
+                do { _ = try s.trash(app.location) } catch { throw ControlError(.badValue, "\(app.name) could not go to the Bin: \(error.localizedDescription)") }
                 return .object(Self.row(app))
             }
         }))

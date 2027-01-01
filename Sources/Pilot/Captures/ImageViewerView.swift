@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The image viewer in the capture editor's look (B, Sven Q805): the sunken ground under everything; along the top the
 /// picture's name and place in its folder at the left, the actions at the right (Mark up, Copy text, Copy, Show in
-/// Finder, Move to Trash, Close); the picture centred in the room; along the bottom the previous and next pill, the line
+/// Finder, Move to Bin, Close); the picture centred in the room; along the bottom the previous and next pill, the line
 /// a press leaves (with Undo after a Trash) and the View pill (zoom and the picture's size).
 struct ImageViewerView: View {
     @Environment(\.style) private var style
@@ -65,7 +65,7 @@ struct ImageViewerTopBar: View {
                 .buttonStyle(.plain).help("Read the text in the picture and copy it")
             Button(action: model.copy) { ActionCap(symbol: "doc.on.doc", label: "Copy") }.buttonStyle(.plain).help("Copy  ⌘C")
             Button(action: model.reveal) { ActionCap(symbol: "folder", label: "Show in Finder") }.buttonStyle(.plain).help("Show in Finder")
-            Button(action: model.trash) { ActionCap(symbol: "trash", label: "Move to Trash") }.buttonStyle(.plain).help("Move to Trash  ⌘⌫")
+            Button(action: model.trash) { ActionCap(symbol: "trash", label: "Move to Bin") }.buttonStyle(.plain).help("Move to Bin  ⌘⌫")
             EditorRule().padding(.horizontal, 4)
             Button(action: model.close) { ActionCap(symbol: "xmark", label: "Close") }.buttonStyle(.plain).help("Close  Space · Esc")
         }

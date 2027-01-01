@@ -1,6 +1,6 @@
 import Foundation
 
-/// A note in the notes' own Trash (Sven, 2026-12-13): Move to Trash moves it at once, with no question, into the notes
+/// A note in the notes' own Trash (Sven, 2026-12-13): Move to Bin moves it at once, with no question, into the notes
 /// folder's hidden `.trash-notes/`, where it waits `NoteTrash.days` days for Restore, then goes for good.
 public struct TrashedNote: Equatable, Identifiable, Sendable {
     /// Its file's name in the Trash folder.
@@ -32,7 +32,7 @@ public enum NoteTrash {
     /// The records' file in the Trash folder.
     static let recordsFile = "trash.json"
     /// The help's words for the rule.
-    public static let rule = "Notes stay in the Trash for \(days) days. Then they are deleted for good."
+    public static let rule = "Notes stay in the Bin for \(days) days. Then they are deleted for good."
     /// Each trashed file's record: the name it had, when it went, whether it was pinned. The folder is the truth: a file
     /// with no record still lists, dated by its last change, and still expires.
     struct Record: Codable, Equatable {
@@ -48,7 +48,7 @@ public enum NoteTrash {
 /// A trashed note's name that is not one: refused before any move or delete.
 public struct NoteNotInTrash: LocalizedError, Equatable {
     public let id: String
-    public var errorDescription: String? { "no note \(id) in the Trash" }
+    public var errorDescription: String? { "no note \(id) in the Bin" }
 }
 
 extension NoteStore {

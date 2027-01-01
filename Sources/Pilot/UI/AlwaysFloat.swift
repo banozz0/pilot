@@ -15,7 +15,8 @@ struct AlwaysFloatCard: View {
         let held = block.block, count = held.floatAppIds.count + held.floatApps.count
         FoldedCard(title: "Always float", symbol: "macwindow.on.rectangle",
                    line: count == 0 ? "No app floats" : count == 1 ? "1 app floats" : "\(count) apps float",
-                   detail: held.floatTitles.isEmpty ? "Keep their own size and place" : "And \(held.floatTitles.count == 1 ? "1 window title" : "\(held.floatTitles.count) window titles")",
+                   detail: held.floatTitles.isEmpty ? (count == 0 ? "Pick the apps that tiling leaves alone" : "Keep their own size and place")
+                       : "\(count == 0 ? "Only" : "And") \(held.floatTitles.count == 1 ? "1 window title" : "\(held.floatTitles.count) window titles")",
                    open: $open, place: .floatApps, asked: { titles = $0 == .floatTitles }) {
             FewApps(bundles: held.floatAppIds, most: 3, paused: open)
         } popup: {

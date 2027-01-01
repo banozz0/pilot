@@ -44,7 +44,7 @@ enum CanvasRole {
         app.mainMenu = menu(controller)
         let canvasID = file.id
         // Said first, so the main app has let the canvas go before it reads a close's answer; out once the code that
-        // closed the window (a close request, Move to Trash) has said what it says.
+        // closed the window (a close request, Move to Bin) has said what it says.
         controller.onClosed = {
             say(["event": "closed", "id": canvasID])
             DispatchQueue.main.async { MainActor.assumeIsolated { end() } }

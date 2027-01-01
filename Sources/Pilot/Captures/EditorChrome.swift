@@ -438,7 +438,7 @@ struct StepBadge: View {
 struct EditorHint: View {
     @Environment(\.style) private var style
     let text: String
-    /// Undo after the line, as the image viewer's Move to Trash leaves it.
+    /// Undo after the line, as the image viewer's Move to Bin leaves it.
     var undo: (() -> Void)?
 
     var body: some View {

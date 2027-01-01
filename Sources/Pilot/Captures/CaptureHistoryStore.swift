@@ -112,7 +112,7 @@ final class CaptureHistoryStore {
     @discardableResult
     func trash(_ urls: [URL]) async -> Int { await trashed(urls).count }
 
-    /// The same, the files moved. The settings process's Move to Trash is Pilot's, whose history and grabs these are
+    /// The same, the files moved. The settings process's Move to Bin is Pilot's, whose history and grabs these are
     /// (`page-press capture-trash`): this copy drops the ones it moved from its list.
     func trashed(_ urls: [URL]) async -> [URL] {
         if PilotFolder.readOnly {

@@ -198,7 +198,7 @@ final class WidgetsPageModel {
     func uninstall(_ id: String) {
         uninstalling = nil
         guard let widget = store.widget(id) else { return }
-        let done = "\(widget.title) is in the Trash. Pilot keeps its settings in case you install it again."
+        let done = "\(widget.title) is in the Bin. Pilot keeps its settings in case you install it again."
         if PilotFolder.readOnly { return inMainApp(["uninstall", id], failed: "Not uninstalled") { _ in done } }
         do {
             try store.uninstall(widget, trash: trash)
@@ -414,10 +414,10 @@ private struct WidgetsPageSheets: ViewModifier {
                     model.reload()
                 }, cancel: { model.building = false })
             }
-            .confirmationDialog("Move this widget to the Trash?", isPresented: Binding(get: { model.uninstalling != nil }, set: { if !$0 { model.uninstalling = nil } })) {
+            .confirmationDialog("Move this widget to the Bin?", isPresented: Binding(get: { model.uninstalling != nil }, set: { if !$0 { model.uninstalling = nil } })) {
                 Button("Uninstall", role: .destructive) { if let id = model.uninstalling { model.uninstall(id) } }
             } message: {
-                Text("Its folder goes to the Trash and it leaves the desktop. Pilot keeps its settings in case you install it again.")
+                Text("Its folder goes to the Bin and it leaves the desktop. Pilot keeps its settings in case you install it again.")
             }
     }
 }

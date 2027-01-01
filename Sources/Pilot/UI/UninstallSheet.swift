@@ -2,7 +2,7 @@ import PilotCore
 import SwiftUI
 
 /// General › Uninstall… (Sven, 2026-10-23, Q423, the approved mockup): everything Pilot put on disk, grouped,
-/// each with its size, and Move to Trash for the ticked ones. Removing Pilot itself quits it.
+/// each with its size, and Move to Bin for the ticked ones. Removing Pilot itself quits it.
 struct UninstallSheet: View {
     @Environment(\.ink) private var ink
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +13,7 @@ struct UninstallSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Uninstall Pilot").font(ink.ui(16, .semibold))
-            Text("Tick what to remove. Everything goes to the Trash.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.top, 4)
+            Text("Tick what to remove. Everything goes to the Bin.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.top, 4)
             if model.phase == .measuring {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Measuring…").foregroundStyle(ink.muted) }
                     .frame(maxWidth: .infinity, minHeight: 120)
@@ -45,7 +45,7 @@ struct UninstallSheet: View {
     @ViewBuilder private var footer: some View {
         if case .failed(let failures) = model.phase {
             VStack(alignment: .leading, spacing: 8) {
-                Text("These could not be moved to the Trash:").foregroundStyle(ink.red)
+                Text("These could not be moved to the Bin:").foregroundStyle(ink.red)
                 ForEach(failures, id: \.self) { Text($0).font(ink.ui(11)).foregroundStyle(ink.muted).lineLimit(2) }
                 HStack { Spacer(); Button("Done") { model.end { dismiss() } }.buttonStyle(.pilot).keyboardShortcut(.defaultAction) }
             }
@@ -60,7 +60,7 @@ struct UninstallSheet: View {
                 }
                 .font(ink.ui(12)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, alignment: .leading)
                 Button("Cancel") { dismiss() }.buttonStyle(.pilot).keyboardShortcut(.cancelAction)
-                Button(model.phase == .confirming ? "Yes, Move to Trash" : "Move to Trash") {
+                Button(model.phase == .confirming ? "Yes, Move to Bin" : "Move to Bin") {
                     Task { await model.moveToTrash { dismiss() } }
                 }
                 .buttonStyle(PilotButtonStyle(primary: true, destructive: true))
@@ -72,7 +72,7 @@ struct UninstallSheet: View {
     /// The once-only ask: what goes that does not come back by itself, and what Pilot does after.
     private var confirmation: String {
         let chosen = model.chosen
-        if chosen.contains(where: { $0.group == .pilot }) { return "This moves Pilot to the Trash and quits it. Sure?" }
+        if chosen.contains(where: { $0.group == .pilot }) { return "This moves Pilot to the Bin and quits it. Sure?" }
         let lost = chosen.filter(\.asks).map { $0.title.lowercased() }.joined(separator: ", ")
         return chosen.contains(where: \.relaunches) ? "This removes \(lost), and Pilot opens again afterwards. Sure?" : "This removes \(lost). Sure?"
     }

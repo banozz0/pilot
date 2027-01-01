@@ -26,11 +26,13 @@ final class LauncherHome {
     static let shared = LauncherHome()
     /// Each group's first rows, by its heading as `pilot menu search` says it.
     var groups: [String: [MenuEntry]] = [:]
+    /// Column's favourites, over its Go to rows; nil until they are read.
+    var favourites: [MenuEntry]?
 
     func read() {
-        guard Look.shared.launcherLook == .hub else { return }
+        let hub = Look.shared.launcherLook == .hub
         Task {
-            // A look just picked may still be on its way to the main app, whose Column has no groups.
+            // A look just picked may still be on its way to the main app, and only Hub's root lists the apps.
             for wait in [0, 600] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 let answer: JSONValue?
@@ -40,11 +42,11 @@ final class LauncherHome {
                 for row in (answer?.fields["rows"]?.items ?? []).map(\.fields) {
                     let key = row["target"]?.string ?? ""
                     group = row["heading"]?.string ?? group
-                    guard now[group, default: []].count < 8 else { continue }
+                    guard !hub || now[group, default: []].count < 8 else { continue }
                     now[group, default: []].append(MenuEntry(title: row["title"]?.string ?? "", target: MenuEntry.Target(key: key) ?? (key.hasPrefix("file:") ? .file(String(key.dropFirst(5))) : .action(key))))
                 }
-                guard now["apps"] != nil else { continue }
-                if now != groups { groups = now }
+                guard !now.isEmpty, hub == (now["apps"] != nil) else { continue }
+                if !hub { favourites = now["Favourites"] ?? [] } else if now != groups { groups = now }
                 return
             }
         }
@@ -313,10 +315,13 @@ final class DrawnLauncherView: DrawnPageView {
         }
     }
 
+    /// How many lines Column's favourites take: as many as are saved until they are read.
+    private var pinned: Int { LauncherHome.shared.favourites?.count ?? FavouriteBook.shared.rows.count }
+
     /// How tall each face is, by its rows.
     private func height(_ list: LauncherList) -> CGFloat {
         let count = list == .rows ? settings.root.shownRows().count : fallbacks.count, rows = CGFloat(count) * rowHeight
-        if list == .rows, !hub { return MenuPanelSize.lineRoot(rows: count, room: .infinity).height }
+        if list == .rows, !hub { return MenuPanelSize.lineRoot(rows: count + pinned, headings: pinned > 0 ? 2 : 1, room: .infinity).height }
         let bars = hub ? MenuPanelSize.hubSearch + MenuPanelSize.hubFoot : MenuPanelSize.lineSearch + 1 + MenuPanelSize.s(42)
         return bars + (list == .rows ? 12 + CGFloat(groups.count) * Self.groupRow + 39 : 6 + MenuPanelSize.instrumentHeading) + rows + 8
     }
@@ -328,6 +333,10 @@ final class DrawnLauncherView: DrawnPageView {
         let lines = lines(list, rowMenu), gathered = hub && opening ? groups.map { group($0, menu, width: width) } : []
         let title = opening ? MenuGroups.Group.goTo.title(goTo: true) : MenuGroups.Group.askOrSearch.title(goTo: true), column = opening && !hub
         let heading = rowMenu.text(column ? title.lowercased() : title, \.caption, hub && opening ? colors.text2 : colors.text3, heading: true)
+        // Each is on its Go to row too where it has one, which is moved and taken off there.
+        let pinned = column ? pinned : 0, favourites = (pinned > 0 ? LauncherHome.shared.favourites ?? [] : []).enumerated().map { i, entry in
+            (icon(entry, rowMenu), rowMenu.text(entry.title, \.row, colors.text), i < 9 ? rowMenu.text("⌘\(i + 1)", \.mono, colors.text3) : .space(0))
+        }
         let rows = ordered(list).compactMap { id in lines.first { $0.id == id } }
         let carried = state.held, pick = state.picked ?? rows.first?.id
         return Piece(size: CGSize(width: width, height: height)) { [self] sheet, at in
@@ -339,12 +348,23 @@ final class DrawnLauncherView: DrawnPageView {
                 y += search.size.height
                 if column {
                     y += 6
-                    let tall = MenuPanelSize.classicRootHeading, mid = (y + tall / 2).rounded()
-                    sheet.fill(CGRect(x: at.x + 20, y: mid, width: 12, height: 1), 0, colors.line2)
-                    heading.put(sheet, CGPoint(x: at.x + 40, y: y + (tall - heading.size.height) / 2))
-                    let from = at.x + 48 + heading.size.width
-                    sheet.fill(CGRect(x: from, y: mid, width: at.x + width - 20 - from, height: 1), 0, colors.line)
-                    y += tall
+                    @MainActor func divide(_ heading: Piece) {
+                        let tall = MenuPanelSize.classicRootHeading, mid = (y + tall / 2).rounded()
+                        sheet.fill(CGRect(x: at.x + 20, y: mid, width: 12, height: 1), 0, colors.line2)
+                        heading.put(sheet, CGPoint(x: at.x + 40, y: y + (tall - heading.size.height) / 2))
+                        let from = at.x + 48 + heading.size.width
+                        sheet.fill(CGRect(x: from, y: mid, width: at.x + width - 20 - from, height: 1), 0, colors.line)
+                        y += tall
+                    }
+                    if pinned > 0 {
+                        divide(rowMenu.text("favourites", \.caption, colors.text3, heading: true))
+                        for (i, (icon, name, number)) in favourites.enumerated() {
+                            let mid = y + (CGFloat(i) + 0.5) * tall
+                            for (piece, x) in [(icon, 36), (name, 68), (number, width - 20 - number.size.width)] { piece.put(sheet, CGPoint(x: at.x + x, y: mid - piece.size.height / 2)) }
+                        }
+                        y += CGFloat(pinned) * tall
+                    }
+                    divide(heading)
                 } else {
                     y += 6
                     for line in gathered { line.put(sheet, CGPoint(x: at.x, y: y)); y += Self.groupRow }
@@ -443,7 +463,7 @@ final class DrawnLauncherView: DrawnPageView {
             put(held ? minus : minus.pressed(spot), place.maxX - 40)
         }
         if held { return sheet.quietly(draw) }
-        sheet.press(DrawnSpot(id: "row \(line.id)", label: line.title, tip: "Drag to move it. Or click it, then press ↑ or ↓ to move it and ⌫ to take it off", on: on,
+        sheet.press(DrawnSpot(id: "row \(line.id)", label: line.title, tip: "Drag to move it. Or click it, then press ↑ or ↓ to move it and ⌫ to take it off", on: picked,
                               act: { [weak self] in self?.pick(line.id, list) },
                               drag: DrawnDrag(began: { [weak self] in self?.lift(line.id, list, at: $0) }, moved: { [weak self] in self?.carry(to: $0) },
                                               ended: { [weak self] _ in self?.drop() }, cancelled: { [weak self] in self?.state.letGo() }),
