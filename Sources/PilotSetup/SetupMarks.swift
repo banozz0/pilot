@@ -52,7 +52,7 @@ public struct SetupMarks: Codable, Sendable {
     var picks: [String]
     /// Lists of things a person made and saved, each with an id.
     var savedById: Set<String>
-    /// What Pilot reads in place of a list nobody touched.
+    /// What Pilot reads in place of a list nobody touched, for each list of both Macs.
     var unset: [String: [String]]
     var after: [String: SetupKind]
     var union: Set<String>
@@ -152,8 +152,11 @@ public struct SetupMarks: Codable, Sendable {
     /// A path would start whatever lies there.
     func picksByName(_ value: String, _ key: String) -> Bool {
         guard picks.contains(where: { Self.names($0, key) }) else { return true }
-        if key == "apps.pick.agent" { return AppRole.agent.alternatives.contains(value) }
-        return value.wholeMatch(of: /[A-Za-z0-9\-]+(\.[A-Za-z0-9_\-]+)+/) != nil || ["http", "https"].contains(URL(string: value)?.scheme?.lowercased() ?? "") && URL(string: value)?.host() != nil
+        switch (key == "apps.pick.agent" ? AppRole.agent : .browser).target(value) {
+        case .command(let command): return AppRole.agent.alternatives.contains(command)
+        case .web: return true
+        case .app(let id): return id.wholeMatch(of: /[A-Za-z0-9\-]+(\.[A-Za-z0-9_\-]+)+/) != nil
+        }
     }
 
     /// Whether a file of that ending belongs in its folder when it comes from another Mac: a folder of pictures takes pictures.

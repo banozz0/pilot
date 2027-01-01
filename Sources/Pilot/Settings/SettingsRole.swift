@@ -134,7 +134,7 @@ enum SettingsRole {
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { if !waitsForMainApp.withLock({ $0 }) { end(0) } }
     }
 
-    /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, or `["relaunch",
+    /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, `["close-for-setup"]`, or `["relaunch",
     /// <reason>]` for a Quit & Reopen. A close alone sends none.
     private static var mainAppPress: [String]?
 
@@ -157,12 +157,12 @@ enum SettingsRole {
 
     /// A quit (applicationShouldTerminate, which replies `.terminateLater`: Cmd+Q, Pilot › Quit Pilot, Dock › Quit): the
     /// window closes as Cmd+W closes it, so its pages save, and the close ends the process; with no window, the same end
-    /// at once. Then the main app quits too: a quit here quits all of Pilot (Sven, 2026-12-06). `relaunchingFor` (a Quit &
-    /// Reopen, PermissionDragPanel.relaunch) has the main app relaunch itself instead, so its `open` waits on the main
-    /// app's pid, never this one's.
-    static func quit(relaunchingFor reason: String? = nil) {
-        mainAppPress = reason.map { ["relaunch", $0] } ?? ["quit"]
-        roleLog.notice("settings: \(reason == nil ? "quit" : "relaunch", privacy: .public) of all Pilot, sending what changed first")
+    /// at once. Then the main app quits too: a quit here quits all of Pilot (Sven, 2026-12-06). With another `press` (a Quit &
+    /// Reopen, PermissionDragPanel.relaunch; a setup's change, SetupChange.close) the main app relaunches itself instead, so
+    /// its `open` waits on the main app's pid, never this one's.
+    static func quit(_ press: [String] = ["quit"]) {
+        mainAppPress = press
+        roleLog.notice("settings: \(press[0], privacy: .public) of all Pilot, sending what changed first")
         if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 

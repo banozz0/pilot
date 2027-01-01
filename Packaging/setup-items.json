@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "settings": {
     "settings": [
       "switch.on", "launcher.on", "launcher.look", "snippets.on", "launchAtLogin", "settings.ownProcess", "general.morePages",
@@ -81,7 +81,19 @@
   },
   "picks": ["apps.pick.*", "editor.pick"],
   "savedById": ["capture.backdropPresets", "capture.videoPresets"],
-  "unset": { "clipboard.ignoredApps": ["com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess"] },
+  "unset": {
+    "clipboard.ignoredApps": ["com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess"],
+    "selection.pillSkip": ["com.mitchellh.ghostty", "com.apple.Terminal"],
+    "stepBack.apps": [
+      "com.apple.ScreenSharing", "com.microsoft.rdc.macos", "com.apple.RemoteDesktop", "com.p5sys.jump.mac.viewer", "com.p5sys.jump.mac.viewer.web",
+      "com.edovia.screens.5", "tv.parsec.www", "com.philandro.anydesk", "com.teamviewer.TeamViewer"
+    ],
+    "files.excluded": [
+      "~/Library", "~/.Trash", "~/.cache", "~/.bun", "~/.npm", "~/.cargo", "~/.rustup", "node_modules", ".git", ".build", "DerivedData", "target",
+      "__pycache__", "venv", ".venv"
+    ],
+    "zoom.skip": [], "canvas.pinned": [], "theme.favourites": [], "folders.starred": []
+  },
   "after": { "dock.switch": "bar", "topBar.switch": "bar" },
   "union": ["canvas.pinned", "theme.favourites", "folders.starred", "clipboard.ignoredApps", "selection.pillSkip", "zoom.skip", "stepBack.apps", "files.excluded"],
   "keepsMore": {

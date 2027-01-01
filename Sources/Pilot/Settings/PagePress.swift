@@ -21,7 +21,7 @@ enum PagePress {
             case ("swapped", 1): try SettingsProcess.shared.swapped(by: peer); return .object(["pressed": .string(control)])
             default:
                 // The asker ends after this app (SettingsRole.ending), so the quit never ends it (endForQuit).
-                if control == "quit" || control == "relaunch" { SettingsProcess.shared.quitAsker = peer }
+                if ["quit", "relaunch", "close-for-setup"].contains(control) { SettingsProcess.shared.quitAsker = peer }
                 return try await press(control, Array(words.dropFirst()))
             }
         })
@@ -114,6 +114,11 @@ enum PagePress {
             let reason = words.first ?? "Screen Recording"
             if isSandboxHost { FileHandle.standardError.write(Data("relaunch: Pilot quits and opens again for \(reason) (sandbox host, not relaunched)\n".utf8)); break }
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { PermissionDragPanel.relaunch(for: reason) }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        // A setup to take in or put back: Pilot closes for it the same way (SetupChange.close).
+        case ("close-for-setup", nil):
+            if isSandboxHost { FileHandle.standardError.write(Data("close-for-setup: Pilot quits and opens again (sandbox host, not relaunched)\n".utf8)); break }
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { SetupChange.close() }
             CFRunLoopWakeUp(CFRunLoopGetMain())
         default: throw ControlError(.badValue, "no page press \(([control] + words).joined(separator: " "))")
         }

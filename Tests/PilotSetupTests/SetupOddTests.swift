@@ -67,6 +67,23 @@ import PilotCore
         }
     }
 
+    /// A list nobody touched reads as Pilot's own here: what the other Mac took out of its own is not lost on this one.
+    @Test(arguments: [("selection.pillSkip", SelectionPill.standardSkip), ("stepBack.apps", StepBackApps.standard.map(\.id)), ("files.excluded", FileExclusions.defaults)])
+    func aListNobodyTouchedKeepsWhatPilotPutsInIt(_ key: String, _ standard: [String]) throws {
+        anna.settings.held[key] = ["com.example.other"]
+        bert.settings.held[key] = nil
+        #expect(try open(anna, bert).end == .done)
+        #expect(bert.settings.held[key] as? [String] == standard + ["com.example.other"])
+    }
+
+    /// Pilot would show its own bar in place of this Mac's, and save nothing of it again.
+    @Test(arguments: ["bar.items", "notifications.bellPlaces", "menu.rootPlaces"]) func aLayoutPilotCannotReadIsNotTaken(_ key: String) throws {
+        anna.settings.held[key] = Data(#"{"entries":7,"order":7,"place":7}"#.utf8)
+        let before = try SetupValue.setting(bert.settings.held[key]!).identity
+        _ = try open(anna, bert)
+        #expect(try SetupValue.setting(bert.settings.held[key]!).identity == before)
+    }
+
     @Test func aValueOfAnotherKindIsNotTaken() throws {
         anna.settings.held["launcher.on"] = "yes"
         anna.settings.held["workspaces.count"] = 4.5
@@ -181,6 +198,10 @@ import PilotCore
             mac.write("support/Extensions/ai-usage/extension.json", #"{"title":"AI","preferences":[{"name":"claudeSignIn","type":"checkbox"},{"name":"codexHomes","type":"text"},{"name":"days","type":"text"}]}"#)
         }
         anna.write("support/ExtensionData/ai-usage/preferences.json", #"{"claudeSignIn":true,"codexHomes":"/x","days":"7"}"#)
+        let file = anna.root.appending(path: "Signed in.pilotsetup")
+        try anna.save(to: file)
+        let names = try SetupFile.read(file).values.keys.map(\.description).filter { $0.contains("ai-usage/preferences") }
+        #expect(names.count == 1 && names[0].contains("days"), "\(names)")
         #expect(try open(anna, bert).end == .done)
         #expect(bert.text("support/ExtensionData/ai-usage/preferences.json")?.contains("claudeSignIn") == false)
         #expect(bert.text("support/ExtensionData/ai-usage/preferences.json")?.contains("\"7\"") == true)

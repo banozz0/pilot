@@ -28,9 +28,17 @@ public final class PreferencesSettings: SetupSettings {
         guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else { throw SetupError("macOS did not save the settings.") }
         // macOS has written its file by now; this hands it on to the disk.
         let name = domain as String, path = name.hasPrefix("/") ? name : NSHomeDirectory() + "/Library/Preferences/" + name
-        let file = open(path.hasSuffix(".plist") ? path : path + ".plist", O_RDONLY | O_CLOEXEC)
-        if file >= 0 { fsync(file); close(file) }
+        sync(path.hasSuffix(".plist") ? path : path + ".plist")
     }
+}
+
+/// Hands a file on to the disk, by `strong` where the disk knows it; false when it did not take it.
+@discardableResult func sync(_ path: String, _ strong: Int32? = nil) -> Bool {
+    let file = open(path, O_RDONLY | O_CLOEXEC)
+    guard file >= 0 else { return false }
+    defer { close(file) }
+    if let strong, fcntl(file, strong) == 0 { return true }
+    return fsync(file) == 0
 }
 
 /// Why something that was there did not go.
@@ -124,6 +132,12 @@ public final class SetupStore {
 
         func isUnread(_ place: SetupPlace) -> Bool { Self.isUnread(place, in: unread) }
 
+        /// Whether everything in a folder of Pilot's was read: one that was not is never replaced by another version.
+        func isWhole(_ folder: String) -> Bool {
+            let inside = SetupPlace.file(.support, folder).folded
+            return !unread.contains { $0.hasPrefix(inside) }
+        }
+
         /// Whether `place`, the file it is a field of or a folder it is in is one of `unread`.
         static func isUnread(_ place: SetupPlace, in unread: Set<String>) -> Bool {
             guard !unread.isEmpty else { return false }
@@ -197,11 +211,11 @@ public final class SetupStore {
                 }
                 do {
                     if marks.holdsFields(place) {
-                        let (found, other) = try fields(root, path)
+                        let (found, other, isOdd) = try fields(root, path)
                         for (name, value) in found { snapshot.values[.field(root, path, name)] = value }
                         guard let other else { snapshot.leave(path, .noOwner, "file:\(place)"); return }
-                        snapshot.unread.formUnion(other.unknown.union(other.passwords).map { SetupPlace.field(root, path, $0).folded })
-                        if !other.unknown.isEmpty { snapshot.left.append(.init(name: path, why: SetupLeft.undeclared.rawValue, place: "file:\(place)")) }
+                        snapshot.unread.formUnion(other.map { SetupPlace.field(root, path, $0).folded })
+                        if isOdd { snapshot.left.append(.init(name: path, why: SetupLeft.undeclared.rawValue, place: "file:\(place)")) }
                     } else {
                         snapshot.values[.file(root, path)] = try .file(url)
                     }
@@ -219,24 +233,28 @@ public final class SetupStore {
         for name in names { try visit([name]) }
     }
 
-    /// A settings file's fields but those its manifest calls a password or does not know, and the names of those; nil for
-    /// these when nobody is here to say.
-    private func fields(_ root: SetupRoot, _ path: String) throws -> ([(String, SetupValue)], (unknown: Set<String>, passwords: Set<String>)?) {
+    /// A settings file's fields, and the names of the others: what its manifest calls a password or does not know, which is odd.
+    /// Nil for these when nobody is here to say.
+    private func fields(_ root: SetupRoot, _ path: String) throws -> (found: [(String, SetupValue)], other: Set<String>?, isOdd: Bool) {
         let held = try SetupJSON.read(Data(contentsOf: url(root, path))).fields
-        guard let declared = manifest(for: path) else { return ([], held.isEmpty ? ([], []) : nil) }
+        guard let declared = manifest(for: path) else { return ([], held.isEmpty ? [] : nil, false) }
         let other = Set(held.keys).subtracting(declared.plain)
-        return (try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) },
-                (other.subtracting(declared.passwords), other.intersection(declared.passwords)))
+        return (try held.filter { declared.plain.contains($0.key) }.map { ($0.key, .bytes(try SetupJSON.line($0.value))) }, other, !other.isSubset(of: declared.passwords))
     }
 
     struct Manifest { var plain: Set<String> = [], passwords: Set<String> = [], title = "" }
 
-    /// The fields an extension or a widget declares, by the settings file's path; nil when it is not on this Mac.
+    /// The fields an extension or a widget declares, by the settings file's path; nil when it is not on this Mac. One that lets
+    /// it read a sign-in counts as a password: it never goes, comes or is changed.
     func manifest(for path: String) -> Manifest? {
         let parts = path.split(separator: "/").map(String.init)
         guard parts.count == 3 else { return nil }
         let file = parts[0] == "ExtensionData" ? "Extensions/\(parts[1])/extension.json" : "Widgets/\(parts[1])/widget.json"
-        return (try? Data(contentsOf: url(.support, file))).flatMap(Self.manifest(in:))
+        guard var manifest = (try? Data(contentsOf: url(.support, file))).flatMap(Self.manifest(in:)) else { return nil }
+        let signIns = manifest.plain.filter { marks.isSignIn(path, $0) }
+        manifest.plain.subtract(signIns)
+        manifest.passwords.formUnion(signIns)
+        return manifest
     }
 
     static func manifest(in data: Data) -> Manifest? {

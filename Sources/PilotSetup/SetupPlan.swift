@@ -58,12 +58,14 @@ struct SetupImport {
     private var on: Set<String> = [], links: Set<UUID> = []
     /// The file's settings of a kind Pilot does not read.
     private var unreadSettings = 0
-    /// A quicklink's name by its action, for the preview.
-    private var linkNames: [String: String] = [:]
+    /// What is off here, and the commands each setting and list here names.
+    private let offHere: Set<String>, namesHere: [SetupPlace: Set<String>]
 
     init(store: SetupStore, here: SetupStore.Snapshot, file: Setup, kinds: Set<SetupKind>, hasApp: @escaping (String) -> Bool) {
         self.store = store; self.here = here; self.file = file; self.kinds = kinds; self.hasApp = hasApp
         places = here.spelled
+        offHere = Self.offList(here[.setting(SetupMarks.offKey)])
+        namesHere = Dictionary(uniqueKeysWithValues: here.values.map { ($0.key, Self.names($0.key, $0.value)) }.filter { !$0.1.isEmpty })
     }
 
     /// Themes and folder designs the person made come even with Theme off: nothing wears them until they are picked.
@@ -169,8 +171,9 @@ struct SetupImport {
         if kinds.contains(.extensions) { webApps() }
         plan.changes = (next.map { .init(place: $0.key, before: here[$0.key], after: $0.value) } + gone.subtracting(next.keys).map { .init(place: $0, before: here[$0], after: nil) }).sorted { $0.place < $1.place }
         // As `waitingOff` lists them afterwards: a script's or an extension's own actions go with it.
-        let units = Set(plan.after.off)
-        plan.after.off = (units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }.map { linkNames[$0] ?? $0 })
+        let units = Set(plan.after.off), links = Self.quicklinks(at(Self.quicklinksFile))
+        plan.after.off = units.sorted() + gate.sorted().filter { id in !units.contains { SetupStore.unit($0, runs: id) } }
+            .map { id in Quicklink.parse(id).flatMap { links[$0.id]?.name } ?? id }
         let contents = file.contents
         if kinds.contains(.extensions) { plan.after.extensions = contents.extensions.filter { valid($0.id) && !holds("Extensions/\($0.id)/extension.json") && store.marks.pilots.extensions.contains($0.id) } }
         if kinds.contains(.widgets) { plan.after.widgets = contents.widgets.filter { valid($0.id) && !holds("Widgets/\($0.id)/widget.json") && store.marks.pilots.widgets.contains($0.id) } }
@@ -194,10 +197,16 @@ struct SetupImport {
 
     /// Two versions of one folder are never mixed: what is in it here and does not come goes. False when not all of it is known.
     private mutating func clear(_ folder: String, for files: [SetupPlace]) -> Bool {
-        let inside = SetupPlace.file(.support, folder).folded, coming = Set(files.map(\.folded))
-        guard !here.unread.contains(where: { $0.hasPrefix(inside) }) else { plan.left.append("\(folder.dropLast()): this Mac's own could not be read, so it stays"); return false }
-        gone.formUnion(here.values.keys.filter { $0.folded.hasPrefix(inside) && !coming.contains($0.folded) })
+        let coming = Set(files.map(\.folded))
+        guard here.isWhole(folder) else { plan.left.append("\(folder.dropLast()): this Mac's own could not be read, so it stays"); return false }
+        gone.formUnion(held(in: folder).filter { !coming.contains($0.key) }.values)
         return true
+    }
+
+    /// What is in a folder of Pilot's here.
+    private func held(in folder: String) -> [String: SetupPlace] {
+        let inside = SetupPlace.file(.support, folder).folded
+        return places.filter { $0.key.hasPrefix(inside) && here[$0.value] != nil }
     }
 
     private func valid(_ id: String) -> Bool { Extension.isName(id) }
@@ -223,16 +232,9 @@ struct SetupImport {
         guard let coming = try? value.setting(), store.marks.reads(coming, as: key) else { unreadSettings += 1; return }
         if let pick = coming as? String, !store.marks.picksByName(pick, key) { plan.left.append("An app picked by its place: pick it here again"); return }
         guard store.marks.keepsEnough(value, over: old, key) else { plan.left.append("\(Self.limit(key)): this Mac keeps more"); return }
-        if key == SetupMerge.tiling {
-            do {
-                guard let coming = try value.setting() as? Data else { throw SetupError("does not read in this Pilot") }
-                set(place, try .setting(SetupMerge.tiling(try old?.setting() as? Data, coming)), kind)
-            } catch { plan.left.append("Tiling: \(error.localizedDescription)") }
-            return
-        }
         if store.marks.isUnion(key), let coming = coming as? [String] {
             let held = (try? old?.setting()) as? [String], mine = held ?? store.marks.unset[key] ?? [], new = coming.filter { !mine.contains($0) }
-            if !new.isEmpty || held == nil && store.marks.unset[key] == nil { set(place, try .setting(mine + new), kind) }
+            if !new.isEmpty || held == nil && mine.isEmpty { set(place, try .setting(mine + new), kind) }
             return
         }
         guard let data = coming as? Data else { set(place, value, kind); return }
@@ -240,12 +242,14 @@ struct SetupImport {
             var next = data
             let mine = (try? old?.setting()) as? Data
             if store.marks.savedById.contains(key) { next = try SetupMerge.saved(mine, data) }
+            if key == SetupMerge.tiling { next = try SetupMerge.tiling(mine, data) }
             if key == SetupMerge.dock {
                 let dock = try SetupMerge.dock(mine, data, home: store.home)
                 next = dock.0
                 if dock.dropped > 0 { plan.left.append("\(dock.dropped) Dock \(dock.dropped == 1 ? "icon: it starts" : "icons: they start") a program from an odd place") }
             }
-            try SetupMerge.settings[key]?(next)
+            guard let reads = SetupMerge.settings[key] else { throw SetupError("nobody reads it") }
+            try reads(next)
             set(place, try .setting(next), kind)
         } catch { unreadSettings += 1 }
     }
@@ -320,7 +324,7 @@ struct SetupImport {
             packs[String(path.split(separator: "/")[2]), default: []].append((item.place, item.value))
         }
         for (id, files) in packs.sorted(by: { $0.key < $1.key }) {
-            let mine = here.values.keys.filter { if case .file(.support, let path) = $0 { path.hasPrefix("ThemeSystem/packs/\(id)/") } else { false } }
+            let mine = held(in: "ThemeSystem/packs/\(id)/")
             if files.count == mine.count, files.allSatisfy({ here[$0.place]?.identity == $0.value.identity }) { continue }
             guard !store.wears(id) else { plan.left.append("The theme \(id) is in use on this Mac, so it stays as it is"); continue }
             guard clear("ThemeSystem/packs/\(id)/", for: files.map(\.place)) else { continue }
@@ -344,7 +348,8 @@ struct SetupImport {
             let old = (file.path as NSString).lastPathComponent
             if name != old { renamed[file.root]?[old] = name }
         }
-        let canvases = here.values.reduce(into: [String: SetupPlace]()) { all, item in
+        // Read only when a canvas comes.
+        let canvases = !files.contains { $0.root == .canvases && !$0.path.contains("/") } ? [:] : here.values.reduce(into: [String: SetupPlace]()) { all, item in
             guard case .file(.canvases, let path) = item.key, !path.contains("/"), let id = Self.canvasID(item.value) else { return }
             all[id] = item.key
         }
@@ -468,7 +473,7 @@ struct SetupImport {
         return true
     }
 
-    private var offHere: Set<String> { Set((try? here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []) }
+    fileprivate static func offList(_ value: SetupValue?) -> Set<String> { Set((try? value?.setting()) as? [String] ?? []) }
 
     private static func quicklinks(_ value: SetupValue?) -> [UUID: (url: String, name: String?)] {
         let rows = (try? value?.data()).flatMap { try? SetupJSON.read($0) }?.items ?? []
@@ -491,14 +496,9 @@ struct SetupImport {
     /// The commands this Mac has already: they stay as they are.
     private func commandsHere() -> Set<String> {
         var on: Set<String> = []
-        for (place, value) in here.values {
-            switch place {
-            case .setting(let key) where key != SetupMarks.offKey: on.formUnion(Self.commands(value, setting: true))
-            case .file(.support, let path) where SetupMerge.lists[path] != nil && path != "binds.json": on.formUnion(Self.commands(value, setting: false))
-            default: break
-            }
-        }
-        if let binds = try? here[.file(.support, "binds.json")]?.data(), let json = try? SetupJSON.read(binds) {
+        let binds = SetupPlace.file(.support, "binds.json")
+        for (place, names) in namesHere where ![.setting(SetupMarks.offKey), binds, Self.quicklinksFile].contains(place) { on.formUnion(names) }
+        if let binds = try? here[binds]?.data(), let json = try? SetupJSON.read(binds) {
             let keys = SetupMerge.actions(json)
             on.formUnion(keys.all.filter(BindStore.arrivesOff))
             on.subtract(keys.off)
@@ -515,12 +515,11 @@ struct SetupImport {
     /// hold, never by what the file said: what was merged in between is what runs.
     private mutating func hold(_ taken: [(place: SetupPlace, value: SetupValue, kind: SetupKind)]) {
         let brought = taken.reduce(into: Set<String>()) { $0.formUnion(Self.names($1.place, $1.value)) }
-        let mine = here.values.reduce(into: Set<String>()) { $0.formUnion(Self.names($1.key, $1.value)) }
+        let mine = namesHere.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         for item in taken {
             guard let value = at(item.place) else { continue }
-            gate.formUnion(Self.names(item.place, value).filter { arrivesOff($0) && (brought.contains($0) || !mine.contains($0)) })
+            gate.formUnion(Self.names(item.place, value).filter { (brought.contains($0) || !mine.contains($0)) && arrivesOff($0) })
         }
-        for (id, link) in Self.quicklinks(at(Self.quicklinksFile)) { linkNames[Quicklink.prefix + id.uuidString] = link.name }
     }
 
     /// The commands a setting or a list names, by id.
@@ -542,6 +541,7 @@ enum SetupTurnOn {
     /// Nil `names` is everything.
     static func make(store: SetupStore, here: SetupStore.Snapshot, names: Set<String>?) throws -> SetupPlan {
         var next: [SetupPlace: SetupValue?] = [:], plan = SetupPlan()
+        let spelled = here.spelled
         let off = (try here[.setting(SetupMarks.offKey)]?.setting()) as? [String] ?? []
         var units: [String: [(path: String, value: SetupValue)]] = [:], waiting: [String: SetupValue] = [:]
         for (place, value) in here.values {
@@ -550,7 +550,11 @@ enum SetupTurnOn {
             guard parts.count > 1 else { continue }
             if parts[0].hasSuffix("Data") { waiting[inside] = value } else { units["\(parts[0])/\(parts[1])", default: []].append((inside, value)) }
         }
-        let wanted = units.filter { unit in names?.contains(unit.key) ?? true }
+        let asked = units.filter { unit in names?.contains(unit.key) ?? true }
+        // Two versions of one extension are never mixed: one of this Mac's own that could not be read whole stays.
+        let stuck = asked.keys.filter { !$0.hasPrefix("Scripts/") && !here.isWhole($0 + "/") }.sorted()
+        plan.left += stuck.map { "\($0): this Mac's own could not be read, so it stays" }
+        let wanted = asked.filter { !stuck.contains($0.key) }
         for (unit, files) in wanted {
             if unit.hasPrefix(SetupContents.WebApp.folder) {
                 // Pilot makes web apps itself, once it runs again.
@@ -560,16 +564,16 @@ enum SetupTurnOn {
                 }
                 continue
             }
-            // The whole of it in place of what is here: two versions of one extension are never mixed.
+            // The whole of it in place of what is here.
             if !unit.hasPrefix("Scripts/") {
                 let folder = SetupPlace.file(.support, unit + "/").folded
-                for case .file(let root, let path) in here.values.keys where SetupPlace.file(root, path).folded.hasPrefix(folder) { next[.file(root, path)] = .some(nil) }
+                for (folded, place) in spelled where folded.hasPrefix(folder) { next[place] = .some(nil) }
             }
             for file in files {
                 try store.reachable(.support, file.path)
-                let place = SetupPlace.file(.support, file.path), spelled = here.spelled[place.folded] ?? place
-                guard !here.isUnread(spelled) else { throw SetupError("\(file.path) is here already and could not be read") }
-                next[spelled] = file.value
+                let place = SetupPlace.file(.support, file.path), there = spelled[place.folded] ?? place
+                guard !here.isUnread(there) else { throw SetupError("\(file.path) is here already and could not be read") }
+                next[there] = file.value
                 next[.file(.support, SetupStore.offFolder + file.path)] = .some(nil)
             }
             let id = String(unit.split(separator: "/")[1]), data = unit.hasPrefix("Extensions/") ? "ExtensionData/\(id)/preferences.json" : "WidgetData/\(id)/settings.json"
@@ -583,6 +587,7 @@ enum SetupTurnOn {
             }
         }
         let on = Set(off.filter { id in
+            if stuck.contains(where: { SetupStore.unit($0, runs: id) }) { return false }
             guard let names else { return true }
             return names.contains(id) || wanted.keys.contains { SetupStore.unit($0, runs: id) }
         })
@@ -688,8 +693,7 @@ enum SetupRestore {
     /// comes back names it.
     private static func off(_ here: SetupStore.Snapshot, _ kept: Setup, _ then: [String: (key: SetupPlace, value: SetupValue)], _ changes: [SetupPlan.Change], all: Bool) -> SetupPlan.Change? {
         let place = SetupPlace.setting(SetupMarks.offKey)
-        func list(_ value: SetupValue?) -> Set<String> { Set((try? value?.setting()) as? [String] ?? []) }
-        let now = list(here[place]), was = list(kept.values[place]), moved = Set(changes.map(\.place))
+        let now = SetupImport.offList(here[place]), was = SetupImport.offList(kept.values[place]), moved = Set(changes.map(\.place))
         guard now != was else { return nil }
         let stays = here.values.reduce(into: Set<String>()) { all, item in
             if item.key != place, !moved.contains(item.key), then[item.key.folded]?.value.identity != item.value.identity { all.formUnion(SetupImport.names(item.key, item.value)) }

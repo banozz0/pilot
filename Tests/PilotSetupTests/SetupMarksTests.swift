@@ -1,4 +1,6 @@
+import Clipboard
 import Foundation
+import PilotCore
 import Testing
 @testable import PilotSetup
 
@@ -53,7 +55,7 @@ import Testing
     @Test func aChangedListHasANewVersion() throws {
         let text = try String(contentsOf: MadeUpMac.repo.appending(path: "Packaging/setup-items.json"), encoding: .utf8)
         let list = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(#""version""#) }.joined(separator: "\n")
-        #expect(marks.version == 2 && SetupValue.sha(Data(list.utf8)) == "be8146b969c074a7e1f416b5c68e4dd98f3ac7b4eaeae511075e866e02568228",
+        #expect(marks.version == 3 && SetupValue.sha(Data(list.utf8)) == "b3c8f0e63439ab76456386a56b92dfb5af3ee87effd8d1d0a7d06f98fa9b400f",
                 "setup-items.json changed: raise its version by one, then put both new values here")
     }
 
@@ -68,6 +70,19 @@ import Testing
         let going = marks.settings.values.flatMap(\.self)
         #expect(going.filter { marks.shapes(of: $0).isEmpty }.sorted() == [], "no shape in Packaging/setup-items.json: what does Pilot read it as?")
         #expect(marks.shapes.values.flatMap(\.self).filter { !going.contains($0) } == [])
+    }
+
+    /// What an untouched list reads as is Pilot's own, here as in the code that reads it.
+    @Test func everyListOfBothSaysWhatItIsUntouched() {
+        #expect(marks.unset == ["clipboard.ignoredApps": ClipboardSettings.default.ignoredApps, "selection.pillSkip": SelectionPill.standardSkip,
+                                "stepBack.apps": StepBackApps.standard.map(\.id), "files.excluded": FileExclusions.defaults,
+                                "zoom.skip": [], "canvas.pinned": [], "theme.favourites": [], "folders.starred": []])
+        #expect(Set(marks.unset.keys) == marks.union)
+    }
+
+    /// A list Pilot saves as JSON is taken only when Pilot reads it.
+    @Test func everySavedListHasItsReader() {
+        #expect(Set(marks.shapes["json"] ?? []) == Set(SetupMerge.settings.keys))
     }
 
     @Test func aNameHasOneMark() {

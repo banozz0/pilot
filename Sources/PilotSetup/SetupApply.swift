@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import PilotCore
 
 /// What a press asked for.
 public enum SetupHow: String, Codable, Sendable { case open, back, on }
@@ -62,14 +62,11 @@ public final class SetupApply {
 
     private var turnsOn = false
     private var now: URL { store.setups.appending(path: "Now", directoryHint: .isDirectory) }
-    private var ledgerFile: URL { now.appending(path: "ledger.json") }
+    private var waiting: WaitingSetup { WaitingSetup(in: store.setups) }
     private var nextFile: URL { now.appending(path: "next.\(SetupFile.fileExtension)") }
-    private var waitingFile: URL { store.setups.appending(path: "waiting.json") }
-    private var goFile: URL { store.setups.appending(path: "go") }
     private var resultFile: URL { store.setups.appending(path: "result.json") }
-    private static let incoming = "Incoming.\(SetupFile.fileExtension)"
 
-    public var isWaiting: Bool { exists(waitingFile) || exists(ledgerFile) }
+    public var isWaiting: Bool { waiting.isThere }
 
     // MARK: Before Pilot closes
 
@@ -92,47 +89,39 @@ public final class SetupApply {
         guard setup.contents.kept == nil else { throw SetupError("This is a copy kept before a change. Put it back from Your setup on the Mac it is from.") }
         let title = setup.contents.mac
         let kept = try store.keep(before: title, pilot: pilot)
-        try SetupFile.write(setup, to: store.setups.appending(path: Self.incoming))
-        let waiting = SetupWaiting(file: Self.incoming, kinds: kinds, kept: kept.name, title: title, pilot: pilot)
-        try write(waiting, to: waitingFile)
-        return waiting
+        try SetupFile.write(setup, to: waiting.incoming)
+        return try leave(SetupWaiting(file: waiting.incoming.lastPathComponent, kinds: kinds, kept: kept.name, title: title, pilot: pilot))
     }
 
     /// Turns on what arrived off, all of it when `names` is empty: a change as any other, with its own copy kept first.
     public func prepare(on names: [String], pilot: String) throws -> SetupWaiting {
         try refuseWaiting()
-        let waiting = SetupWaiting(on: names, kinds: [], kept: try store.keep(before: "turning on commands", pilot: pilot).name, title: "", pilot: pilot)
-        try write(waiting, to: waitingFile)
-        return waiting
+        return try leave(SetupWaiting(on: names, kinds: [], kept: try store.keep(before: "turning on commands", pilot: pilot).name, title: "", pilot: pilot))
     }
 
     public func prepare(back name: String, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting {
         try refuseWaiting()
         let old = try store.kept(name)
         let kept = try store.keep(before: "going back", pilot: pilot)
-        let waiting = SetupWaiting(back: name, kinds: kinds, kept: kept.name, title: old.setup.contents.kept?.before ?? "", pilot: pilot)
-        try write(waiting, to: waitingFile)
-        return waiting
+        return try leave(SetupWaiting(back: name, kinds: kinds, kept: kept.name, title: old.setup.contents.kept?.before ?? "", pilot: pilot))
+    }
+
+    private func leave(_ change: SetupWaiting) throws -> SetupWaiting {
+        try write(change, to: waiting.file)
+        return change
     }
 
     private func refuseWaiting() throws {
-        if exists(ledgerFile) { throw SetupError("The last change is not finished. Make room on this Mac and start Pilot again.") }
-        if exists(waitingFile), exists(goFile) { throw SetupError("A setup is already waiting for Pilot to start again.") }
+        if waiting.isBegun { throw SetupError("The last change is not finished. Make room on this Mac and start Pilot again.") }
+        if waiting.isLetGo { throw SetupError("A setup is already waiting for Pilot to start again.") }
         // A press that was cancelled left its own behind: this one takes its place.
         try forget()
     }
 
-    /// Pilot closes for the change now. Without this the next start drops it: a press that was cancelled, or a Pilot that
-    /// ended for another reason, changes nothing. Pilot itself writes this file, as the last thing before it closes.
-    public func arm() throws {
-        guard exists(waitingFile) else { throw SetupError("No setup is waiting.") }
-        try Data().write(to: goFile)
-    }
-
     /// Pilot did not close after all: nothing was changed, and nothing waits.
     public func forget() throws {
-        guard !exists(ledgerFile) else { throw SetupError("The change has begun.") }
-        for url in [goFile, waitingFile, store.setups.appending(path: Self.incoming)] where exists(url) { try FileManager.default.removeItem(at: url) }
+        guard !waiting.isBegun else { throw SetupError("The change has begun.") }
+        try waiting.drop()
     }
 
     // MARK: While Pilot is shut
@@ -141,13 +130,13 @@ public final class SetupApply {
     /// happens, Pilot starts after it, and the result says what is there.
     @discardableResult
     public func run() -> SetupResult? {
-        if exists(ledgerFile) { return resume() }
-        guard exists(waitingFile), exists(goFile) else { try? forget(); return nil }
-        let waiting: SetupWaiting
-        do { waiting = try read(SetupWaiting.self, waitingFile) } catch { return stop(.init(end: .unchanged, how: .open, title: "", why: "The waiting setup does not read.")) }
-        do { return try begin(waiting) } catch is SetupHalt { return .init(end: .unchanged, how: waiting.how, title: waiting.title) } catch {
-            if exists(ledgerFile) { return resume() }
-            return stop(.init(end: .unchanged, how: waiting.how, title: waiting.title, why: error.localizedDescription, kept: waiting.kept))
+        if waiting.isBegun { return resume() }
+        guard waiting.isLetGo else { try? waiting.drop(); return nil }
+        let change: SetupWaiting
+        do { change = try read(SetupWaiting.self, waiting.file) } catch { return stop(.init(end: .unchanged, how: .open, title: "", why: "The waiting setup does not read.")) }
+        do { return try begin(change) } catch is SetupHalt { return .init(end: .unchanged, how: change.how, title: change.title) } catch {
+            if waiting.isBegun { return resume() }
+            return stop(.init(end: .unchanged, how: change.how, title: change.title, why: error.localizedDescription, kept: change.kept))
         }
     }
 
@@ -175,7 +164,7 @@ public final class SetupApply {
         try SetupFile.write(next, to: nextFile)
         let result = SetupResult(end: .done, how: waiting.how, title: waiting.title, kept: kept.name,
                                  counts: Dictionary(uniqueKeysWithValues: plan.counts.map { ($0.key.rawValue, $0.value) }), after: plan.after, left: plan.left)
-        try write(Ledger(kept: kept.name, steps: plan.changes.map { .init(place: $0.place.description, before: $0.before?.identity, after: $0.after?.identity) }, result: result), to: ledgerFile, fully: true)
+        try write(Ledger(kept: kept.name, steps: plan.changes.map { .init(place: $0.place.description, before: $0.before?.identity, after: $0.after?.identity) }, result: result), to: self.waiting.ledger, fully: true)
         return resume()
     }
 
@@ -183,7 +172,7 @@ public final class SetupApply {
     /// go, puts back what was taken. Going back needs nothing written but the files themselves: on a full disk the list of
     /// steps may not be written again, so it stays until every step is known to be there or back.
     private func resume() -> SetupResult {
-        guard let data = try? Data(contentsOf: ledgerFile) else {
+        guard let data = try? Data(contentsOf: waiting.ledger) else {
             return .init(end: .partly, how: .open, title: "", why: "The list of steps could not be read now. Pilot tries again when it starts.")
         }
         guard var ledger = try? JSONDecoder().decode(Ledger.self, from: data) else {
@@ -191,24 +180,30 @@ public final class SetupApply {
         }
         ledger.tries += 1
         turnsOn = ledger.result.how == .on
+        var copy: KeptCopy?
+        func kept() throws -> KeptCopy {
+            let read = try copy ?? store.kept(ledger.kept)
+            copy = read
+            return read
+        }
         do {
             // A try nobody can count could be made for ever.
-            do { try write(ledger, to: ledgerFile) } catch let error where !(error is SetupHalt) {
+            do { try write(ledger, to: waiting.ledger) } catch let error where !(error is SetupHalt) {
                 ledger.undoing = true
                 ledger.result.why = error.localizedDescription
             }
             clearParts(ledger.steps)
             if !ledger.undoing, ledger.tries <= 2 {
                 do {
-                    try take(ledger.steps, kept: store.kept(ledger.kept))
+                    try take(ledger.steps, kept: kept())
                     return stop(ledger.result)
                 } catch let error where !(error is SetupHalt) { ledger.result.why = error.localizedDescription }
             }
             ledger.undoing = true
-            for url in [nextFile, store.setups.appending(path: Self.incoming)] { try? FileManager.default.removeItem(at: url) }
+            for url in [nextFile, waiting.incoming] { try? FileManager.default.removeItem(at: url) }
             clearParts(ledger.steps)
-            do { try write(ledger, to: ledgerFile) } catch let error where !(error is SetupHalt) {}
-            do { return try undo(ledger, store.kept(ledger.kept)) } catch let error where !(error is SetupHalt) { return hold(ledger, error) }
+            do { try write(ledger, to: waiting.ledger) } catch let error where !(error is SetupHalt) {}
+            do { return try undo(ledger, kept()) } catch let error where !(error is SetupHalt) { return hold(ledger, error) }
         } catch { return ledger.result }  // A test's crash: everything stays as the stop left it.
     }
 
@@ -291,7 +286,7 @@ public final class SetupApply {
             if fstat(file, &info) == 0, disks[info.st_dev] == nil { disks[info.st_dev] = file } else { close(file) }
             if !isSynced { throw SetupError("\(url.lastPathComponent) could not be written to the disk.") }
         }
-        try sync(ledgerFile)
+        try sync(waiting.ledger)
         for case let (root, path)? in steps.map({ SetupPlace($0.place)?.path }) { try sync(store.url(root, path).deletingLastPathComponent()) }
         for file in disks.values where fcntl(file, F_FULLFSYNC) != 0 && fsync(file) != 0 && ![EINVAL, ENOTSUP].contains(errno) { throw SetupError("The disk did not take what was written.") }
     }
@@ -302,9 +297,9 @@ public final class SetupApply {
         var result = result
         let gone = now.appending(path: "Removed", directoryHint: .isDirectory)
         do { result.removed = try sweep() } catch { result.removed = gone.path(percentEncoded: false) }
-        for url in [goFile, waitingFile, nextFile, store.setups.appending(path: Self.incoming)] { try? FileManager.default.removeItem(at: url) }
+        for url in [waiting.go, waiting.file, nextFile, waiting.incoming] { try? FileManager.default.removeItem(at: url) }
         do { try say(result); try halt("clear") } catch is SetupHalt { return result } catch {}
-        try? FileManager.default.removeItem(at: ledgerFile)
+        try? FileManager.default.removeItem(at: waiting.ledger)
         if !exists(gone) { try? FileManager.default.removeItem(at: now) }
         store.tidyKept()
         return result
@@ -378,16 +373,12 @@ public final class SetupApply {
         if !dates.isEmpty { try? FileManager.default.setAttributes(dates, ofItemAtPath: half) }
         try halt("part \(root.rawValue)/\(path)")
         // Its bytes reach the disk before its name does.
-        let open = Darwin.open(half, O_RDONLY | O_CLOEXEC)
-        let isSynced = open >= 0 && (fcntl(open, F_BARRIERFSYNC) == 0 || fsync(open) == 0)
-        if open >= 0 { close(open) }
-        guard isSynced, rename(half, file) == 0 else { throw SetupError("\(path) could not be written.") }
+        guard sync(half, F_BARRIERFSYNC), rename(half, file) == 0 else { throw SetupError("\(path) could not be written.") }
     }
 
     /// What a write has made so far, beside its file; one a stop left is cleared at the next start.
     private static func part(_ url: URL) -> URL {
-        let name = SHA256.hash(data: Data(url.lastPathComponent.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return url.deletingLastPathComponent().appending(path: ".pilot-part-\(name)")
+        url.deletingLastPathComponent().appending(path: ".pilot-part-\(SetupValue.sha(Data(url.lastPathComponent.utf8)).prefix(16))")
     }
 
     private func clearParts(_ steps: [Ledger.Step]) {
@@ -424,10 +415,7 @@ public final class SetupApply {
     private func write(_ value: some Encodable, to url: URL, fully: Bool = false) throws {
         try halt("save \(url.lastPathComponent)")
         try SetupJSON.line(value).write(to: url, options: .atomic)
-        let file = open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)
-        guard file >= 0 else { return }
-        defer { close(file) }
-        if !fully || fcntl(file, F_FULLFSYNC) != 0 { fsync(file) }
+        sync(url.path(percentEncoded: false), fully ? F_FULLFSYNC : nil)
     }
 
     private func read<T: Decodable>(_ type: T.Type, _ url: URL) throws -> T { try JSONDecoder().decode(type, from: Data(contentsOf: url)) }

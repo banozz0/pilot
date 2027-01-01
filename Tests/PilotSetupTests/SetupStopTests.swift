@@ -113,6 +113,6 @@ import PilotCore
         try ready(bert)
         #expect(throws: (any Error).self) { try self.bert.apply.prepare(self.file, kinds: Self.all, pilot: "1.2") }
         #expect(bert.apply.run()?.end == .done)
-        #expect(throws: (any Error).self) { try self.bert.apply.arm() }
+        #expect(throws: (any Error).self) { try WaitingSetup(in: self.bert.store.setups).letGo() }
     }
 }

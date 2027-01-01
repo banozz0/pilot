@@ -119,6 +119,20 @@ import PilotCore
         }
     }
 
+    /// One of this Mac's own with something in it that could not be read stays whole, and the other's waits on.
+    @Test func whatCannotBeReadWholeIsNotReplaced() throws {
+        let mine = bert.support.appending(path: "Extensions/anna-ext")
+        bert.write("support/Extensions/anna-ext/extension.json", #"{"title":"Mine"}"#)
+        try FileManager.default.createSymbolicLink(at: mine.appending(path: "linked"), withDestinationURL: bert.notes)
+        _ = try open(bert)
+        bert.clock += 60
+        try bert.apply.ready(on: [], pilot: "1.2")
+        let result = try #require(bert.apply.run())
+        #expect(result.end == .done && result.left.contains { $0.hasPrefix("Extensions/anna-ext: ") }, "\(result.left)")
+        #expect(bert.text("support/Extensions/anna-ext/extension.json")?.contains("Mine") == true && bert.text("support/Extensions/anna-ext/run.sh") == nil)
+        #expect(try bert.store.waitingOff().map(\.name) == ["Extensions/anna-ext"] && bert.text("support/Scripts/anna.sh") != nil)
+    }
+
     /// What it would take the place of is said before it is turned on.
     @Test func whatIsReplacedIsSaid() throws {
         bert.write("support/Scripts/anna.sh", "#!/bin/sh\necho mine\n", executable: true)

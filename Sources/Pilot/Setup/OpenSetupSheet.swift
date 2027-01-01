@@ -261,7 +261,7 @@ struct SetupPreview: View {
             // Cancelled while it was kept: Pilot does not close, so nothing changes.
             try Task.checkCancellation()
             removeCopy()
-            PermissionDragPanel.relaunch(for: SetupChange.reason)
+            SetupChange.close()
         } catch {
             going = nil
             if !(error is CancellationError) { problem = error.localizedDescription }

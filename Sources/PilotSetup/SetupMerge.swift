@@ -73,18 +73,23 @@ enum SetupMerge {
             merged["scrolling"] = .object(scrolling)
         }
         for (name, value) in mine where merged[name] == nil { merged[name] = value }
-        let data = try SetupJSON.line(Value.object(merged))
-        guard (try? decoder.decode(PilotBlock.self, from: data)) != nil else { throw SetupError("does not read in this Pilot") }
-        return data
+        return try SetupJSON.line(Value.object(merged))
     }
 
-    /// What a setting kept as JSON must read as, or Pilot would show none of it: this Mac's own looks are in the same list.
+    private struct RootPlaces: Decodable { var order: [String], hidden: [String] }
+
+    /// What each setting kept as JSON must read as, or Pilot would show none of it: this Mac's own looks are in the same list.
     static let settings: [String: @Sendable (Data) throws -> Void] = [
         "capture.backdropPresets": { _ = try JSONDecoder().decode([BackdropPreset].self, from: $0) },
         "capture.videoPresets": { _ = try JSONDecoder().decode([VideoPreset].self, from: $0) },
         "capture.settings": { _ = try JSONDecoder().decode(CaptureSettings.self, from: $0) },
-        "workspaces.layouts": { _ = try JSONDecoder().decode([String: WorkspaceLayout].self, from: $0) },
+        WorkspaceLayout.key: { _ = try JSONDecoder().decode([String: WorkspaceLayout].self, from: $0) },
+        "bar.items": { _ = try JSONDecoder().decode(BarSettings.self, from: $0) },
+        "pill.layout": { _ = try JSONDecoder().decode(Pill.Layout.self, from: $0) },
+        "menu.rootPlaces": { _ = try JSONDecoder().decode(RootPlaces.self, from: $0) },
+        "notifications.bellPlaces": { _ = try JSONDecoder().decode([String: NotificationBellPlaces.Place].self, from: $0) },
         dock: { _ = try JSONDecoder().decode(DockSettings.self, from: $0) },
+        tiling: { _ = try decoder.decode(PilotBlock.self, from: $0) },
     ]
 
     /// The looks both Macs saved, told apart by id.

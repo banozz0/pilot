@@ -116,6 +116,12 @@ final class MadeUpMac {
             {"rules":[{"appId":"both","workspace":"\#(name)"},{"appId":"\#(name)","workspace":"1"}],"floatAppIds":["both","\#(name)"],"floatApps":[],"floatTitles":["\#(name)"],
              "gaps":{"inner":\#(name == "anna" ? 7 : 3),"outer":4},"gapsOn":true,"glide":\#(name == "anna"),"topBar":[{"monitor":"\#(name) screen","height":33}],"dock":[{"monitor":"\#(name) screen","height":44}]}
             """#.utf8)
+        case "bar.items":
+            var bar = BarSettings.defaults
+            bar.clockZone = name
+            return try! JSONEncoder().encode(bar)
+        case "menu.rootPlaces": return Data(#"{"order":["\#(name)"],"hidden":[]}"#.utf8)
+        case "notifications.bellPlaces": return Data(#"{"\#(name)":{"x":1,"y":2,"side":40}}"#.utf8)
         case "menu.fallbacks": return ["apps.web:https://example.com/{query}", "scripts.run:\(name).sh"]
         default: break
         }
@@ -245,5 +251,5 @@ extension SetupApply {
     @discardableResult func ready(_ file: URL, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(file, kinds: kinds, pilot: pilot)) }
     @discardableResult func ready(back name: String, kinds: Set<SetupKind>, pilot: String) throws -> SetupWaiting { try arm(prepare(back: name, kinds: kinds, pilot: pilot)) }
     @discardableResult func ready(on names: [String], pilot: String) throws -> SetupWaiting { try arm(prepare(on: names, pilot: pilot)) }
-    private func arm(_ waiting: SetupWaiting) throws -> SetupWaiting { try arm(); return waiting }
+    private func arm(_ waiting: SetupWaiting) throws -> SetupWaiting { try WaitingSetup(in: store.setups).letGo(); return waiting }
 }
