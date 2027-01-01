@@ -156,6 +156,23 @@ struct CollectionsMenuTests {
         #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
     }
 
+    @Test("Favourites: an order that does not read is never saved over; a move says why, add and remove still work")
+    func favouriteOrderUnreadable() async throws {
+        let store = FavouritesStore(url: home.appending(path: "odd-favourites.json"))
+        try Data(#"["branch:apps","branch:system"]"#.utf8).write(to: store.url)
+        try Data("not json".utf8).write(to: store.orderURL)
+        stores.favourites = FavouriteBook(store: store)
+        #expect(await answer("add", ["favourites", "--row", "branch:system", "--before", "branch:apps"]).error?.message
+            == "Pilot can't read favourites-order.json, so it won't save over it. Fix or move that file first.")
+        #expect(await answer("add", ["favourites", "--row", "app:com.apple.Safari"]).ok)
+        #expect(await answer("remove", ["favourites", "branch:apps"]).ok)
+        #expect(try String(contentsOf: store.orderURL, encoding: .utf8) == "not json")
+        #expect(try store.load().rows == ["branch:system", "app:com.apple.Safari"])
+        // --before with no value adds nothing.
+        #expect(await answer("add", ["favourites", "--row", "branch:clean", "--before"]).ok == false)
+        #expect(!stores.favourites.rows.contains("branch:clean"))
+    }
+
     @Test("Reminders: add, list, remove through the scheduler; a wait past a year or not a wait is refused")
     func reminders() async throws {
         await roundTrip("reminders", add: ["text": "stretch", "in": "20m"], remove: "stretch", row: ("text", "stretch"),

@@ -282,6 +282,18 @@ struct MenuActionsTests {
         #expect(favourites.order == ["later", "new", "b"] && !favourites.contains("a"))
     }
 
+    @Test("A new favourite is not placed ahead of one that has no place yet; they stand by name")
+    func newAfterUnplaced() {
+        // An older Pilot added c beside his order.
+        var favourites = Favourites(["x", "y", "c"], order: ["x", "y"])
+        func shown() -> [String] { favourites.rows.map { Favourites.Named($0, $0, false) }.sorted { favourites.leads($0, $1) }.map(\.key) }
+        favourites.set("e", true)
+        #expect(shown() == ["x", "y", "c", "e"])
+        favourites.move("e", before: "x", shown: shown())
+        favourites.set("a", true)
+        #expect(shown() == ["e", "x", "y", "c", "a"])
+    }
+
     @Test("favourites.json stays the plain list an older Pilot reads, and what that Pilot saves keeps the order")
     func olderPilot() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-favourites-\(UUID().uuidString)")

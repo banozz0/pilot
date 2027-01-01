@@ -139,7 +139,7 @@ struct FavouritesPopup: View {
     let list: FavouriteList
     @State var adding = false
     @State private var query = ""
-    @State private var held: (key: String, from: Int, by: CGFloat)?
+    @State private var held: (key: String, by: CGFloat)?
     @FocusState private var typing: Bool
 
     private static let height: CGFloat = 40
@@ -162,24 +162,25 @@ struct FavouritesPopup: View {
     // MARK: The list
 
     private var favourites: some View {
-        let rows = list.rows, to = held.map { Self.landing($0.from, $0.by, rows.count) }
+        // Where the held row is now: Cmd+K may add or take one out above it meanwhile.
+        let rows = list.rows, from = rows.firstIndex { $0.key == held?.key }, to = from.map { Self.landing($0, held!.by, rows.count) }
         return ScrollView {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     let inHand = held?.key == row.key
                     line(row, at: i, last: rows.count - 1)
                         .background { if inHand { RoundedRectangle(cornerRadius: ink.radius(8), style: .continuous).fill(ink.accent.opacity(0.14)) } }
-                        .offset(y: inHand ? held!.by : Self.shift(i, held?.from, to) * Self.height)
+                        .offset(y: inHand ? held!.by : Self.shift(i, from, to) * Self.height)
                         .zIndex(inHand ? 1 : 0)
                         .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                             .onChanged { drag in
-                                let from = held?.key == row.key ? held!.from : i
-                                withAnimation(reduceMotion ? nil : Kit.change) { held = (row.key, from, drag.translation.height) }
+                                withAnimation(reduceMotion ? nil : Kit.change) { held = (row.key, drag.translation.height) }
                             }
                             .onEnded { drag in
-                                let from = held?.from ?? i
                                 held = nil
-                                list.move(from: from, to: Self.landing(from, drag.translation.height, rows.count))
+                                let now = list.rows
+                                guard let from = now.firstIndex(where: { $0.key == row.key }) else { return }
+                                list.move(from: from, to: Self.landing(from, drag.translation.height, now.count))
                             })
                 }
             }

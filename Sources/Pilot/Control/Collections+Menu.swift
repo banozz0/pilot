@@ -102,7 +102,7 @@ extension ControlVerbs {
                                    list: { .array(await ControlVerbs.favourites(s.favourites.favourites).map(\.json)) },
                                    add: { args throws(ControlError) in
             let key = try Self.rowKey(args.value("row")!)
-            let next = args.value("before")
+            let next = args.has("before") ? try args.required("before") : nil
             // A move never adds: one the page sent as Cmd+K took that row out must not bring it back.
             for known in [next == nil ? nil : key, next == FavouriteBook.end ? nil : next].compactMap(\.self) where !s.favourites.rows.contains(known) {
                 throw Self.missing("favourite", known, s.favourites.rows.sorted())

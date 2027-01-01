@@ -6,6 +6,8 @@ public struct Favourites: Equatable, Sendable, ExpressibleByArrayLiteral {
     public private(set) var rows: Set<String>
     /// The placed ones, first to last; a key here that is no favourite (an older Pilot took it out) is only a stale string.
     public private(set) var order: [String]
+    /// False when favourites-order.json is there and does not read: no change may write over it (FavouriteBook.move says so).
+    public internal(set) var orderReads = true
 
     public init(_ rows: Set<String> = [], order: [String] = []) { (self.rows, self.order) = (rows, order) }
     public init(arrayLiteral rows: String...) { self.init(Set(rows)) }
@@ -13,20 +15,21 @@ public struct Favourites: Equatable, Sendable, ExpressibleByArrayLiteral {
     public var isEmpty: Bool { rows.isEmpty }
     public func contains(_ row: String) -> Bool { rows.contains(row) }
 
-    /// A new favourite goes last once there is an order; one that was one already stays where it is.
+    /// A new favourite goes last once every one there has a place; before one that never got any (an older Pilot added it) it
+    /// would push that one's number on, so it stands with those, by name.
     public mutating func set(_ row: String, _ on: Bool) {
         guard on != rows.contains(row) else { return }
         order.removeAll { $0 == row }
         if on {
+            if !order.isEmpty, rows.isSubset(of: order) { order.append(row) }
             rows.insert(row)
-            if !order.isEmpty { order.append(row) }
         } else { rows.remove(row) }
     }
 
     /// Puts `row` before `next`, last with none, among the favourites as `shown` lists them. It moves that row alone: it adds
     /// and takes out no favourite, and one `shown` does not know yet stays last.
     public mutating func move(_ row: String, before next: String?, shown: [String]) {
-        guard rows.contains(row), row != next else { return }
+        guard orderReads, rows.contains(row), row != next else { return }
         var placed = shown.filter { $0 != row && rows.contains($0) }
         placed.insert(row, at: next.flatMap(placed.firstIndex) ?? placed.endIndex)
         order = placed
@@ -56,11 +59,13 @@ public struct FavouritesStore: Sendable {
 
     public init(url: URL) { self.url = url }
 
-    /// None before the first favourite. A favourites.json that does not decode throws, so no save wipes it; an order that
-    /// does not decode is none, so the favourites themselves still list.
+    /// None before the first favourite. A favourites.json that does not decode throws, so no save wipes it; with an order
+    /// that does not, the favourites themselves still list, by name (`orderReads`).
     public func load() throws -> Favourites {
         let rows = try JSONFile<[String]>(url: url).load(or: []), order = try? JSONFile<[String]>(url: orderURL).load(or: [])
-        return Favourites(Set(Self.current(rows)), order: Self.current(order ?? []))
+        var read = Favourites(Set(Self.current(rows)), order: Self.current(order ?? []))
+        read.orderReads = order != nil
+        return read
     }
 
     /// Writes what differs from `old`, the order first: one without its favourite means nothing.
