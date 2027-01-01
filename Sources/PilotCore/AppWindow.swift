@@ -347,7 +347,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// left out of Pilot's lists, and Finder's where it can (Pilot 1.0.2, Sven Q713).
     case helpers, hiddenApps
     /// Pilot's own page: the whole setup as one file.
-    case yourSetup
+    case yourSetup, openSetup
     /// General's places a link scrolls to.
     case permissions, about
     /// The extension catalogue's part of the one Extensions list (2026-10-10; Q601): `tab=catalogue` names it on
@@ -452,7 +452,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .reports, .installLists: .upkeep
         case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
-        case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps, .yourSetup: .general
+        case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps, .yourSetup, .openSetup: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
         case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall: .extras
@@ -505,13 +505,13 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
-                                                     .helpers, .hiddenApps, .yourSetup, .dockLook, .focusedBorder]
+                                                     .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .focusedBorder]
 
     /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
     /// scrolls to that card and opens the popup. Nil for a part on the page itself.
     public var popupCard: AppSection? {
         switch self {
-        case .reports, .floatApps, .aliases: self
+        case .reports, .floatApps, .aliases, .openSetup: self
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -571,6 +571,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .helpers: "Command-line tools"
         case .hiddenApps: "Hidden apps"
         case .yourSetup: "Your setup"
+        case .openSetup: "Open a setup"
         case .permissions: "Permissions"
         case .hyperKey: "Hyper key"
         case .status: "Status"
@@ -661,6 +662,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .helpers: ["helper", "helpers", "homebrew", "brew", "mole", "mas", "npm", "cargo", "command-line tools", "install", "install apps",
                           "install search", "search to install", "cask", "formula", "app store", "font", "fonts", "typeface"]
         case .yourSetup: ["second mac", "new mac", "backup", "save setup", "move", "transfer"]
+        case .openSetup: ["restore", "put back", "undo setup", "another mac", "go back"]
         case .hiddenApps: ["hide app", "hidden app", "unhide", "hide from finder", "declutter", "chess"]
         case .permissions: AccessPage.allCases.map { $0.name.lowercased() } + ["full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]

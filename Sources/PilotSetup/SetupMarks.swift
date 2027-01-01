@@ -1,4 +1,5 @@
 import Foundation
+import PilotCore
 
 /// The parts of a setup, each with a tick box of its own (spec setup-on-every-mac, Sven's pick Q896).
 public enum SetupKind: String, CaseIterable, Codable, Sendable {
@@ -56,7 +57,7 @@ public struct SetupMarks: Codable, Sendable {
     public static func read(_ url: URL) throws -> SetupMarks { try JSONDecoder().decode(SetupMarks.self, from: Data(contentsOf: url)) }
 
     /// Pilot's own list of what arrived off (SetupArrivals): in a kept copy, never in a file for another Mac.
-    public static let offKey = "setup.off"
+    public static let offKey = ArrivedOff.key
 
     // MARK: Asking
 

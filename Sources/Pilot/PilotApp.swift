@@ -15,6 +15,8 @@ enum PilotMain {
 struct PilotApp: App {
     /// First of all, declared first so it runs before the Engine below opens a store (settings-process T9).
     private let role = LaunchRole.current
+    /// A setup that waits for this start is taken in before any store opens (SetupChange).
+    private let changed = SetupChange.makeWaiting(LaunchRole.current)
     /// Next, still before the Engine's stores read a setting: an install from before keeps its switches (ADR 0020).
     private let snapshot = DefaultsSnapshot.take(role: LaunchRole.current)
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -202,6 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The pilot command's socket (ADR 0013).
         ControlSocket.serve()
         MemoryLog.started(.socket)
+        SetupChange.finish()
         // Web apps an older Pilot made get this one's web app, each once it is not running (bug 2026-11-01).
         InstallModule.updateWebApps()
         // The starts report's lines, once the launch settles (off-until-onboarding T4).

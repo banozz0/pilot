@@ -1,0 +1,162 @@
+import AppKit
+import OSLog
+import PilotCore
+import WebApps
+
+private let ylog = Logger(subsystem: "dev.banozz.pilot", category: "your-setup")
+
+/// A setup taken in or put back (spec setup-on-every-mac). Pilot keeps a copy of this Mac's setup, closes, and pilot-setup
+/// makes the change at the next start, before any store opens: nothing Pilot holds in memory can write over it. Whatever
+/// happens there, the start goes on.
+@MainActor
+enum SetupChange {
+    private nonisolated static let setups = PilotFolder.support.appending(path: "Setups", directoryHint: .isDirectory)
+    private nonisolated static let waiting = setups.appending(path: "waiting.json"), ledger = setups.appending(path: "Now/ledger.json")
+    private nonisolated static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+
+    /// What this start's change came to, nil when none waited.
+    private static var made: JSONValue?
+    /// pilot-setup gave no answer, so its `list` does not know how that ended.
+    private static var unsaid = false
+    /// pilot-setup's `list`, with the end of a change it could not tell.
+    static func list() async throws(ControlError) -> JSONValue {
+        var list = try await YourSetup.ask("list").fields
+        if unsaid, let made { list["result"] = made }
+        return .object(list)
+    }
+
+    /// A sandbox, a probe or a test run changes nothing outside its folder: no Dock, no apps, no window, no restart.
+    static var isReal: Bool { PilotStore.folder == nil && !isTestRun && !LaunchProbe.isOn }
+
+    // MARK: At Welcome
+
+    private static let broughtKey = "onboarding.broughtSetup"
+    /// Keys is skipped: they came with the setup.
+    static var brought: Bool { UserDefaults.pilot().bool(forKey: broughtKey) }
+    /// Why the setup picked at Welcome is not in.
+    static var failure: String? { made.flatMap { $0.fields["end"]?.string == "done" ? nil : SetupWords.came($0.fields) + "." } }
+
+    /// The setup's Hyper key is one this Mac's keyboards have not: right Control, on Apple's own.
+    private static func lacksHyper(_ defaults: UserDefaults) -> Bool {
+        (defaults.stringArray(forKey: "layerKeys") ?? []).contains(LayerKey.rightControl.rawValue) && !Onboarding.hyperChoices(keyboards: BluetoothPower.keyboardVendors(), current: []).contains(.rightControl)
+    }
+
+    /// Welcome is through: what waited for it.
+    static func welcomed() {
+        guard isReal, brought else { return }
+        UserDefaults.pilot().removeObject(forKey: broughtKey)
+        Task {
+            await bring((try? await list())?.fields["result"]?.fields["after"]?.fields ?? [:])
+            AppWindowController.shared.open(AppPlace(.openSetup))
+        }
+    }
+
+    // MARK: At the start
+
+    /// Makes the change that waits, before the first store opens. A try that hangs or dies is made again, and pilot-setup
+    /// puts everything back at the third, so Pilot never starts on half a setup.
+    static func makeWaiting(_ role: LaunchRole) -> Bool {
+        guard role == .app || role == .probeExit, !isTestRun, exists(waiting) || exists(ledger) else { return false }
+        // A canvas window of the Pilot that closed saves as it ends. Nothing begun yet means nothing to lose by waiting.
+        for _ in 0..<50 where othersRun() { usleep(100_000) }
+        let blocked = othersRun() && !exists(ledger)
+        // The third try goes back to how it was (SetupApply.resume), so it gets the most time.
+        for seconds in blocked ? [] : [30.0, 30, 60] {
+            guard let answer = YourSetup.askNow("run", within: seconds) else { continue }
+            if let result = answer.fields["result"], result != .null { made = result }
+            // Another Pilot that started at the same moment made it: nothing waits any more.
+            if made != nil || !(exists(waiting) || exists(ledger)) { break }
+        }
+        guard made != nil || exists(waiting) || exists(ledger) else { return false }
+        if made == nil {
+            // Nothing was begun: it must not wait for the next start too.
+            if !exists(ledger) { try? FileManager.default.removeItem(at: waiting) }
+            ylog.error("setup: the change did not get through")
+            unsaid = true
+            made = .object(["end": .string(exists(ledger) ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : "The change did not finish.")])
+        }
+        let defaults = UserDefaults.pilot()
+        defaults.synchronize()
+        // Taken in at Welcome: it goes on at Access, and what Pilot brings waits for its end, when Accessibility is there.
+        if defaults.bool(forKey: OnboardingWindow.unfinishedKey), made?.fields["end"]?.string == "done", made?.fields["how"]?.string == "open" {
+            defaults.set(true, forKey: broughtKey)
+            defaults.set((lacksHyper(defaults) ? OnboardingModel.Step.welcome : .permissions).rawValue, forKey: OnboardingWindow.stepKey)
+        }
+        ylog.notice("setup: \(made?.fields["end"]?.string ?? "", privacy: .public)")
+        return true
+    }
+
+    /// Another process of this same program still runs: the settings window's or a canvas's.
+    private static func othersRun() -> Bool {
+        func path(_ pid: pid_t) -> String? {
+            var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+            let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+            return length > 0 ? String(decoding: buffer.prefix(Int(length)), as: UTF8.self) : nil
+        }
+        let me = getpid(), mine = path(me)
+        var pids = [pid_t](repeating: 0, count: 4096)
+        let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        return mine != nil && pids.prefix(max(0, Int(bytes)) / MemoryLayout<pid_t>.size).contains { $0 > 0 && $0 != me && path($0) == mine }
+    }
+
+    /// Once Pilot runs again: its own switches, what comes from Pilot's list, the web apps, then the page that says it all.
+    static func finish() {
+        // At Welcome the app window waits until it is through.
+        guard isReal, let made, !UserDefaults.pilot().bool(forKey: OnboardingWindow.unfinishedKey) else { return }
+        Task {
+            if made.fields["end"]?.string == "done" { await bring(made.fields["after"]?.fields ?? [:]) }
+            AppWindowController.shared.open(AppPlace(.openSetup))
+        }
+    }
+
+    /// What the setup names and this Mac still lacks; what fails stays listed in Open a setup, where it is tried again.
+    static func bring(_ after: [String: JSONValue]) async {
+        guard isReal else { return }
+        for (name, on) in after["switches"]?.fields ?? [:] {
+            guard let setting = ["dock.switch": "dock.on", "topBar.switch": "topBar.on"][name] else { continue }
+            _ = await ControlSocket.own("set", [setting, on == .bool(true) ? "on" : "off"])
+        }
+        for (verb, list) in [("ext", "extensions"), ("widget", "widgets")] {
+            for id in missing(list, after) { _ = await ControlSocket.own(verb, ["get", id]) }
+        }
+        let apps = Set(WebAppDirectory.list().map(\.url))
+        for app in after["webApps"]?.items ?? [] {
+            guard let name = app.fields["name"]?.string, let url = app.fields["url"]?.string, let spec = try? WebAppSpec(name: name, url: url), !apps.contains(spec.url),
+                  !exists(WebAppStamper.applicationsFolder.appending(path: spec.appFileName)) else { continue }
+            do { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }
+        }
+        _ = try? await YourSetup.ask("settle")
+    }
+
+    /// The ids of `list` that are not on this Mac.
+    nonisolated static func missing(_ list: String, _ after: [String: JSONValue]) -> [String] {
+        let folder = PilotFolder.support.appending(path: list == "widgets" ? "Widgets" : "Extensions")
+        return (after[list]?.items ?? []).compactMap { $0.fields["id"]?.string }.filter { Extension.isName($0) && !exists(folder.appending(path: $0)) }
+    }
+
+    // MARK: The press
+
+    /// What closing Pilot now would lose, in words; nil when nothing would.
+    static func busy() -> String? {
+        if Recorder.shared.isActive || Recorder.shared.closing != nil { return "the recording" }
+        if PilotCapture.shared.scrolling != nil { return "the scrolling capture" }
+        if PilotDictation.shared.state != .idle || PilotDictation.shared.asking != nil { return "dictation" }
+        return TerminalDrop.shared.surface?.busy == nil ? nil : "a program in the quick terminal"
+    }
+
+    /// The kept copy written and read back and the change left waiting; then Pilot may close. A Pilot that is still here a
+    /// minute later did not close, so nothing waits any more.
+    static func prepare(_ verb: String, _ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
+        if let busy = busy() { throw ControlError(.taken, "Waits for \(busy) to end") }
+        let answer = try await YourSetup.ask(verb, more)
+        if let busy = busy() {
+            _ = try? await YourSetup.ask("forget")
+            throw ControlError(.taken, "Waits for \(busy) to end")
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            _ = try? await YourSetup.ask("forget")
+        }
+        return answer
+    }
+}

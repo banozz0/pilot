@@ -13,6 +13,11 @@ private let ylog = Logger(subsystem: "dev.banozz.pilot", category: "your-setup")
 enum YourSetup {
     static let fileExtension = "pilotsetup"
 
+    /// What arrived in a setup and waits to be turned on. Read once: it changes only while Pilot is shut.
+    private static let off = Set(UserDefaults.pilot().stringArray(forKey: ArrivedOff.key) ?? [])
+    static func isOff(_ id: String) -> Bool { ArrivedOff.holds(id, in: off) }
+    static let offTip = "This came from your other Mac and is off. Turn it on in Pilot › Your setup."
+
     /// pilot-setup beside the app, or a sandbox run's own build of it.
     private static let helper: URL? = {
         let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pilot-setup")
@@ -63,23 +68,61 @@ enum YourSetup {
         }
     }
 
-    /// `pilot setup`: what the file would hold, and the file itself. Saving asks Allow outside Pilot's own window: the file
-    /// has notes and snippets in it.
+    /// The same at the start, before the run loop: it waits for the answer, and ends a pilot-setup that takes longer than
+    /// `seconds`. Nil when it gave none. No store is opened for it.
+    static func askNow(_ verb: String, within seconds: TimeInterval) -> JSONValue? {
+        guard let helper, let places = try? places(),
+              let request = try? JSONEncoder().encode(JSONValue.object(["verb": .string(verb), "pilot": .string(GeneralPage.shortVersion), "places": places])) else { return nil }
+        let task = Process(), input = Pipe(), output = Pipe()
+        task.executableURL = helper
+        (task.standardInput, task.standardOutput) = (input, output)
+        do { try task.run() } catch { return nil }
+        let pid = task.processIdentifier, end = DispatchWorkItem { kill(pid, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: end)
+        try? input.fileHandleForWriting.write(contentsOf: request)
+        try? input.fileHandleForWriting.close()
+        let answer = output.fileHandleForReading.readDataToEndOfFile()
+        end.cancel()
+        return try? JSONDecoder().decode(JSONValue.self, from: answer)
+    }
+
+    /// `pilot setup`: what the file would hold, the file itself, and what opening one does. Outside Pilot's own window each
+    /// that writes asks Allow: the file has notes and snippets in it, and a change closes Pilot for a moment.
     static func registerVerb(_ verbs: ControlVerbs, gate: ControlGate = AllowPrompt.gate) {
         verbs.register(ControlVerb("setup", help: "Your whole Pilot setup as one file: what goes along, and the file.",
-                                   usage: "pilot setup look | save <file>", flags: []) { call throws(ControlError) in
+                                   usage: usage, flags: [.init("kinds", help: "only these parts, by comma: settings, keys, snippets, notes, theme, widgets, extensions, bar")]) { call throws(ControlError) in
             let words = call.arguments().positional
+            var more: [String: JSONValue] = [:]
+            if let kinds = call.arguments().value("kinds") { more["kinds"] = .array(kinds.split(separator: ",").map { .string(String($0)) }) }
             func path(_ word: String) -> String { URL(filePath: word, relativeTo: call.cwd.map { URL(filePath: $0, directoryHint: .isDirectory) }).absoluteURL.path(percentEncoded: false) }
             switch (words.first, words.count) {
             case ("look", 1): return try await ask("look")
+            case ("list", 1): return try await SetupChange.list()
+            case ("busy", 1): return .object(["busy": SetupChange.busy().map(JSONValue.string) ?? .null])
             case ("save", 2):
                 let file = path(words[1])
                 guard !FileManager.default.fileExists(atPath: file) else { throw ControlError(.badValue, "\(file) exists; give a new path") }
                 return try await gate.allow(.init("Save your setup", file), peer: call.peer) { () throws(ControlError) in try await ask("save", ["file": .string(file)]) }
-            default: throw ControlError(.badValue, "pilot setup look | save <file>")
+            case ("preview", 2): return try await ask("preview", more.merging(["file": .string(path(words[1]))]) { $1 })
+            case ("preview-back", 2): return try await ask("preview", more.merging(["back": .string(words[1])]) { $1 })
+            case ("open", 2), ("back", 2), ("on", 1):
+                if words[0] == "open" { more["file"] = .string(path(words[1])) } else if words[0] == "back" { more["back"] = .string(words[1]) }
+                let what = words[0] == "on" ? "Turn on what came from another Mac" : words[0] == "open" ? "Use the setup in" : "Put back the setup kept as"
+                return try await gate.allow(.init(what, (words.count > 1 ? words[1] : "all of it") + "; Pilot closes for a moment and comes back"), peer: call.peer) { () throws(ControlError) in
+                    let answer = try await SetupChange.prepare(words[0], more)
+                    // A page closes Pilot itself, once what it changed last has been sent.
+                    if call.peer?.trusted != true, SetupChange.isReal { PermissionDragPanel.relaunch(for: "your setup") }
+                    return answer
+                }
+            case ("again", 1):
+                await SetupChange.bring(try await SetupChange.list().fields["result"]?.fields["after"]?.fields ?? [:])
+                return try await SetupChange.list()
+            default: throw ControlError(.badValue, usage)
             }
         })
     }
+
+    private static let usage = "pilot setup look | save <file> | list | preview <file> | preview-back <kept> | open <file> | back <kept> | on | again"
 
     /// A page's `pilot setup`: sent to the main app, or run here as the page's own press.
     static func press(_ words: [String]) async throws -> JSONValue {

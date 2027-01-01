@@ -70,11 +70,11 @@ struct InstrumentOnboarding: View {
                 }
             }
             .layerKeyConfirm($confirming, settings: settings, from: .onboarding)
-            foot(nil, "Continue") {
+            WelcomeSetup { foot(nil, "Continue") {
                 // The key shown is the one chosen, Caps Lock left as it was too.
                 settings.layerKeyChosen = true
                 model.go(.permissions)
-            }
+            } }
         }
     }
 
@@ -88,7 +88,7 @@ struct InstrumentOnboarding: View {
             }
             .padding(.bottom, -14)
             AccessPanel(model: model)
-            foot(OnboardingModel.ticksItself, "Continue", enabled: Onboarding.canContinue(model.status)) { model.go(.keys) }
+            foot(OnboardingModel.ticksItself, "Continue", enabled: Onboarding.canContinue(model.status)) { model.go(SetupChange.brought ? .extras : .keys) }
         }
     }
 

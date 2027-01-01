@@ -347,6 +347,7 @@ final class OnboardingModel {
 
     func finish() {
         OnboardingWindow.finished()
+        SetupChange.welcomed()
         log.notice("onboarding: finished after \(Int(Date().timeIntervalSince(self.opened))) s")
     }
 

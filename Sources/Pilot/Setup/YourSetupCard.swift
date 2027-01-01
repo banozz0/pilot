@@ -2,9 +2,10 @@ import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Pilot › Your setup: everything set up on this Mac, in one file.
+/// Pilot › Your setup: everything set up on this Mac, in one file, and the way in and back.
 struct YourSetupCard: View {
     @State private var saving = false
+    @State private var opening = false
     var body: some View {
         KitBlock(title: "Your setup", symbol: "macbook.and.iphone") {
             BlockRow(first: true) {
@@ -12,7 +13,13 @@ struct YourSetupCard: View {
                 Spacer()
                 Button("Save…") { saving = true }.buttonStyle(.pilot).accessibilityLabel("Save your setup to a file")
             }
+            BlockRow {
+                SetupLine(symbol: "folder", title: "Open a setup", detail: "From another Mac, or from before a change")
+                Spacer()
+                Button("Open…") { opening = true }.buttonStyle(.pilot).accessibilityLabel("Open a setup")
+            }
         }
+        .opensPopup($opening, place: .openSetup) { OpenSetupSheet() }
         .sheet(isPresented: $saving) { SaveSetupSheet().pilotSheet() }
     }
 }

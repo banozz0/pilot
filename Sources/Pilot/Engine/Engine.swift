@@ -1330,6 +1330,7 @@ final class Engine {
         // A small tool switched off: whatever asks (the launcher, a ring, a link, the tap) shows that it is off. A held
         // action has no `run`, so it is built whole.
         if let tool = SmallToolSettings.shared.hiding(id) { return action.with { HUD.offTip(tool) } }
+        if YourSetup.isOff(id) { return action.with { HUD.tip(YourSetup.offTip) } }
         return binds.store.isDisabled(id) ? switchedOff(action) : action
     }
 

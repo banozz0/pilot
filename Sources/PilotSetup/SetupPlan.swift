@@ -169,6 +169,12 @@ struct SetupImport {
 
     // MARK: Settings
 
+    /// A limit's setting as a person knows it.
+    static func limit(_ key: String) -> String {
+        ["clipboard.keepCount": "How many copies Pilot keeps", "clipboard.keepDays": "How long Pilot keeps copies", "clipboard.expireSecrets": "Whether copied passwords go by themselves",
+         "clipboard.secretMinutes": "How long copied passwords stay", "capture.historyCap": "How much space captures may take"][key] ?? key
+    }
+
     private mutating func setting(_ key: String, _ value: SetupValue, _ kind: SetupKind) throws {
         let place = SetupPlace.setting(key), old = here[place]
         if case .after? = store.marks.mark(setting: key) {
@@ -177,9 +183,9 @@ struct SetupImport {
             return
         }
         guard old?.identity != value.identity else { return }
-        if store.marks.asks(key) { plan.left.append("\(key): type it here again, so a key typed on this Mac is not sent there"); return }
+        if store.marks.asks(key) { plan.left.append("An AI server's address: type it here again"); return }
         if let rule = store.marks.keepsMore[key], !rule.keeps((try? value.setting() as? NSNumber)?.doubleValue, over: (try? old?.setting() as? NSNumber)?.doubleValue) {
-            plan.left.append("\(key): this Mac keeps more")
+            plan.left.append("\(Self.limit(key)): this Mac keeps more")
             return
         }
         if store.marks.isUnion(key), let old, let mine = try? old.setting() as? [Any], let coming = try? value.setting() as? [Any] {
@@ -418,7 +424,7 @@ struct SetupImport {
             let mine = (try? here[place]?.data()).flatMap { try? SetupJSON.read($0) }?.items ?? []
             for row in rows where !mine.contains(where: { $0.fields["id"] == row.fields["id"] && $0.fields["url"] == row.fields["url"] }) {
                 guard let id = row.fields["id"]?.string, let url = row.fields["url"]?.string, !Self.webOnly(url) else { continue }
-                gate.insert(Quicklink.prefix + id)
+                gate.insert(ArrivedOff.plain(Quicklink.prefix + id))
                 plan.after.off.append(row.fields["name"]?.string ?? "A quicklink")
             }
             return
@@ -515,7 +521,7 @@ enum SetupRestore {
                 default: continue
                 }
                 if let rule = store.marks.keepsMore[key], !rule.keeps((try? new?.setting() as? NSNumber)?.doubleValue, over: (try? old?.setting() as? NSNumber)?.doubleValue) {
-                    plan.left.append("\(key): a lower limit would delete what Pilot holds, so it stays")
+                    plan.left.append("\(SetupImport.limit(key)): a lower limit would delete what Pilot holds, so it stays")
                     continue
                 }
             case .file(let root, let path), .field(let root, let path, _):

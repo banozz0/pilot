@@ -33,7 +33,7 @@ import PilotCore
         #expect(bert.canaryState() == canaries)
         #expect(MadeUpMac.differs(before, bert.state()).count > 60)
         // Every list was read and merged: nothing is left but what never comes in.
-        #expect(result.left == ["ai.baseURL.one: type it here again, so a key typed on this Mac is not sent there", "The theme worn is in use on this Mac, so it stays as it is"])
+        #expect(result.left == ["An AI server's address: type it here again", "The theme worn is in use on this Mac, so it stays as it is"])
         // Every setting that goes arrived, but those that only ever grow and the ones never written.
         for key in MadeUpMac.settingNames {
             let held = try SetupValue.setting(#require(bert.settings.held[key])).identity
@@ -126,6 +126,23 @@ import PilotCore
         mac.settings.crash()
         #expect(MadeUpMac.differs(before, mac.state()) != [])
         #expect(SetupApply(mac.store, hasApp: { _ in true }).run()?.end == .unchanged)
+        #expect(MadeUpMac.differs(before, mac.state()) == [])
+    }
+
+    /// A step that ends the program each time is given up at the third start, and everything goes back.
+    @Test func aStopAtTheSameStepEachTimeGoesBack() throws {
+        let before = bert.state(), mac = bert.twin(), middle = try steps() / 2
+        _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
+        stopping(mac, at: middle, with: SetupHalt())
+        _ = mac.apply.run()
+        mac.settings.crash()
+        let second = SetupApply(mac.store, hasApp: { _ in true })
+        second.halt = { _ in throw SetupHalt() }
+        _ = second.run()
+        mac.settings.crash()
+        #expect(MadeUpMac.differs(before, mac.state()) != [])
+        let third = SetupApply(mac.store, hasApp: { _ in true })
+        #expect(third.run()?.end == .unchanged && !third.isWaiting)
         #expect(MadeUpMac.differs(before, mac.state()) == [])
     }
 
