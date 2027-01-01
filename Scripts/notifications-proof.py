@@ -818,10 +818,9 @@ def bell(s):
 
 def setting(s):
     settings = s.pilot('settings').stdout
-    for key, words in [('notifications.enabled', "Show other apps' notifications as Pilot cards, where Show in says"),
-                       ('notifications.hideMacBanners', "Hide macOS's own banner while Pilot's card shows"),
-                       ('notifications.showIn', 'Notifications show floating'), ('notifications.layer', "Floating notifications' bell and list rest"),
-                       ('notifications.popupSeconds', "Seconds a notification's pop-up shows before it hides itself")]:
+    for key, words in [('notifications.enabled', "Shows other apps' notifications as Pilot cards"), ('notifications.hideMacBanners', "Hide macOS's own banner"),
+                       ('notifications.showIn', 'Show notifications in'), ('notifications.layer', 'Where floating notifications rest'),
+                       ('notifications.popupSeconds', 'Notification pop-up time')]:
         check(key in settings and words in settings, f'{key} is listed, in plain words')
     check(s.get('notifications.enabled') is False and s.get('notifications.hideMacBanners') is False, 'both are off by default')
     wrong = s.pilot('set', 'notifications.enabled', '"maybe"', ok=False)
