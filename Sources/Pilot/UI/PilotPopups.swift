@@ -162,8 +162,11 @@ private struct AcknowledgementsPopup: View {
         SettingsPopup(title: "Acknowledgements", detail: "The software Pilot includes or downloads, each with its own licence") {
             Text("\(list.count)").font(ink.mono(11.5))
         } content: {
-            ScrollView {
-                KitBlock { ForEach(list) { entry in BlockRow(first: entry.id == list.first?.id) { row(entry) } } }
+            // The card stands whole and its rows scroll inside it.
+            KitBlock(fill: true) {
+                ScrollView {
+                    VStack(spacing: 0) { ForEach(list) { entry in BlockRow(first: entry.id == list.first?.id) { row(entry) } } }
+                }
             }
         }
         .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet() }

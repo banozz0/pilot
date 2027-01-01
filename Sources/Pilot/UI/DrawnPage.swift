@@ -311,7 +311,7 @@ class DrawnPageView: DrawnView {
 
     /// The page's column, centred: where it starts, and how wide it is.
     var middle: (x: CGFloat, width: CGFloat) {
-        let room = width - track, wide = min(room - InstrumentBindsPage.side(width, style) * 2, HomeGrid.most)
+        let room = width - track, wide = min(room - style.density.page * 2, HomeGrid.most)
         return (((room - wide) / 2).rounded(), wide)
     }
 
