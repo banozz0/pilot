@@ -14,7 +14,7 @@ final class DockPageFocus {
     /// The Dock page on the dock on screen, with `slot`'s settings open (none: nothing picked).
     func open(_ slot: DockSlot?) {
         (dock, editing) = (nil, slot)
-        AppWindowController.shared.open(.dock, widget: slot?.name ?? "none")
+        AppWindowController.shared.open(AppPlace(.dock), widget: slot?.name ?? "none")
     }
 
     /// The same in the window's own process, from the open's words (`--widget`).
