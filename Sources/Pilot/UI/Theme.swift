@@ -26,12 +26,13 @@ enum Theme {
     static var line2: Color { colors.line2 }
     static var text: Color { colors.text }
     static var text2: Color { colors.text2 }
-    static var muted: Color { colors.text3 }
+    static var muted: Color { colors.quietWords }
     static var accent: Color { colors.accent }
     static var third: Color { colors.third }
-    static var green: Color { colors.good }
+    /// Green and red as words; a mark takes the theme's own (StatusInk).
+    static var green: Color { colors.goodWords }
     static var yellow: Color { colors.amber }
-    static var red: Color { colors.problem }
+    static var red: Color { colors.problemWords }
     /// A bound key cap's face, at the raised strength inside a see-through app window.
     static var keyFill: Color { Color(Layered(colour: colors.keyFill, role: .raised)) }
     static var keyHighlight: Color { colors.keyHighlight }

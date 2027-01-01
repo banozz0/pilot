@@ -253,7 +253,7 @@ public struct StyleTokens: Equatable, Sendable {
         return StyleColors(
             canvas: p(t.ground), sidebar: sidebar, panel: panel, raised: raised, sunken: sunken,
             line: p(t.line), line2: p(t.line2), line3: step(t.line2, 0.35, t.text3), outline: p(t.line2),
-            text: p(t.text), text2: text2, text3: p(t.text3), text4: step(t.text3, 0.5, t.ground),
+            text: p(t.text), text2: text2, text3: p(t.asWords(t.text3)), text4: step(t.text3, 0.5, t.ground),
             accent: accent, accentText: p(t.accentText), onAccent: p(t.onAccent),
             accentSoft: soft, accentLine: Paint(t.accent, dark ? 0.6 : 0.55), accentEdge: accent,
             inverse: p(t.text), onInverse: p(t.ground), hyper: soft, onHyper: p(t.accentText),

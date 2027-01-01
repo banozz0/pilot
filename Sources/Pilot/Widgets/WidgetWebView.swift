@@ -95,7 +95,7 @@ final class WidgetWebView {
     /// does on glass (StyleTokens.seeThrough); Off and a veiled Light keep the kit's own. Set on `<html>`, so a widget's copy of the kit
     /// needs no change.
     func applyVeil() {
-        let text3 = String(format: "#%06x", bare ? Look.shared.theme.text2 : Look.shared.theme.text3)
+        let theme = Look.shared.theme, text3 = String(format: "#%06x", bare ? theme.text2 : theme.asWords(theme.text3))
         view.callAsyncJavaScript("""
             const s = document.documentElement.style
             if (bare) s.setProperty('--pk-veil', 'transparent'); else s.removeProperty('--pk-veil')
@@ -151,9 +151,9 @@ final class WidgetWebView {
     static func theme(_ t: PilotTheme, stepped: Bool = false) -> JSONValue {
         func hex(_ rgb: UInt32) -> JSONValue { .string(String(format: "#%06x", rgb)) }
         return .object(["dark": .bool(t.dark), "ground": hex(t.ground), "surface": hex(t.surface), "raised": hex(t.raised),
-                        "line": hex(t.line), "line2": hex(t.line2), "text": hex(t.text), "text2": hex(t.text2), "text3": hex(stepped ? t.text2 : t.text3),
-                        "accent": hex(t.accent), "second": hex(t.second), "third": hex(t.third), "good": hex(t.good),
-                        "amber": hex(t.amber), "problem": hex(t.problem), "graphs": .array(t.graphs.map(hex))])
+                        "line": hex(t.line), "line2": hex(t.line2), "text": hex(t.text), "text2": hex(t.text2), "text3": hex(stepped ? t.text2 : t.asWords(t.text3)),
+                        "accent": hex(t.accent), "second": hex(t.second), "third": hex(t.third), "good": hex(t.asWords(t.good)),
+                        "amber": hex(t.amber), "problem": hex(t.asWords(t.problem)), "graphs": .array(t.graphs.map(hex))])
     }
 
     /// Ends the page: WebKit lets its WebContent process go once no view holds it.

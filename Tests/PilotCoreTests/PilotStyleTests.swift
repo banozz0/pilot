@@ -12,7 +12,7 @@ struct PilotStyleTests {
         #expect(tokens.dark == theme.dark, "\(theme.id): the style's dark or light is the theme's")
         #expect(c == StyleTokens.instrumentColors(theme))
         #expect(c.canvas == Paint(theme.ground) && c.panel == Paint(theme.surface) && c.raised == Paint(theme.raised))
-        #expect(c.text == Paint(theme.text) && c.text2 == Paint(theme.text2) && c.text3 == Paint(theme.text3))
+        #expect(c.text == Paint(theme.text) && c.text2 == Paint(theme.text2) && c.text3 == Paint(theme.asWords(theme.text3)))
         #expect(c.accent == Paint(theme.accent) && c.accentText == Paint(theme.accentText) && c.onAccent == Paint(theme.onAccent))
         #expect([c.good, c.warn, c.problem, c.accentEdge].allSatisfy { $0 == c.accent }, "\(theme.id): a status colour beside the signal")
         #expect(Set(c.modules.map(\.rgb)) == [theme.text2] && Set(c.pageTiles.map(\.rgb)) == [theme.text2], "\(theme.id): a module colour")

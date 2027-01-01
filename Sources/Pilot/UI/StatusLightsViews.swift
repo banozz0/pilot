@@ -54,8 +54,8 @@ enum StatusInk {
         return switch light.state {
         case .working: Color(nsColor: .systemBlue)
         case .waiting: Theme.yellow
-        case .done: Theme.green
-        case .error: Theme.red
+        case .done: Look.shared.colors.good
+        case .error: Look.shared.colors.problem
         case .watching: privacy
         }
     }

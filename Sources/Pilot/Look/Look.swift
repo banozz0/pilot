@@ -504,6 +504,8 @@ struct ThemeColors {
     let ground, sidebar, surface, raised, line, line2, text, text2, text3, accent, second, third, good, amber, problem: Color
     let selection, onAccent, accentText, windowLine, keyFill, keyHighlight: Color
     let graphs, modules: [Color]
+    /// The quiet, good and problem colours as words (PilotTheme.asWords).
+    let quietWords, goodWords, problemWords: Color
 
     init(_ t: PilotTheme) {
         let c = { Color(hex: $0) }
@@ -514,5 +516,6 @@ struct ThemeColors {
         selection = p(t.selection); onAccent = c(t.onAccent); accentText = c(t.accentText); windowLine = p(t.windowLine)
         keyFill = c(t.keyFill); keyHighlight = p(t.keyHighlight)
         graphs = t.graphs.map(c); modules = t.modules.map(c)
+        quietWords = c(t.asWords(t.text3)); goodWords = c(t.asWords(t.good)); problemWords = c(t.asWords(t.problem))
     }
 }
