@@ -43,7 +43,12 @@ enum StoreSync {
         // which may reach the settings process.
         "installed.json": { data in try write(data, to: InstalledStore.standard.url) },
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
-        "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
+        "defaults:\(BarItemsStore.key)": { data in
+            let store = BarItemsStore.shared, before = store.settings.extensionItems
+            store.settings = try JSONDecoder().decode(BarSettings.self, from: data)
+            // One just placed says something at once, as the page's own nudge asks where no process is between.
+            if store.settings.extensionItems != before { ExtensionBar.shared.nudge() }
+        },
         "defaults:\(DockController.settingsKey)": { data in
             guard let dock = Engine.shared?.dock else { return }
             dock.take(try JSONDecoder().decode(DockSettings.self, from: data))
