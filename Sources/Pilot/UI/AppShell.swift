@@ -185,9 +185,16 @@ private struct PagePart: View {
     let page: AppPage
     let section: AppSection?
     let extensionPage: String?
+    @Environment(\.buildStage) private var stage
+
+    /// The pages built in two steps on a first visit (BuildStage.inTwo): many blocks, so a piece a frame laid the whole page
+    /// out again and again, each time after a wait for the screen (complete after the pick, as build 4225 logged it: Pilot
+    /// 371 ms, Clipboard 171, Menu bar 160, Voice 133, Tiling 125). Not Themes: two frames either way, nothing won.
+    private static let inTwo: Set<AppPage> = [.captures, .general, .clipboard, .menuBar, .voice, .tiling]
 
     var body: some View {
-        content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
+        if Self.inTwo.contains(page) { stage?.inTwo = true }
+        return content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
     }
 
     /// A page that reads on a repeat takes `model.live`; one that reads once as it shows takes `model.onScreen`. Each is
@@ -585,8 +592,8 @@ final class PageDeck: NSView {
     /// budget is spent; the next frame goes on at the screen's next refresh, so each frame draws more of the page and
     /// nothing drawn moves. Once the page fills the window, what is below the fold goes on a piece a run loop turn
     /// (`buildNextAhead`), and a scroll or a key in this window finishes it at once (page-frames: on combined-13 General,
-    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet). A page that asks for it
-    /// (`BuildStage.inTwo`) has its first frame and then the rest in one go.
+    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet). A page of many blocks
+    /// (`PagePart.inTwo`) has its first frame and then the rest in one go.
     /// A switch away leaves the rest to `buildNextAhead`, hidden.
     private func buildInView(_ key: String, _ half: Building, _ host: PageHost) {
         let start = ContinuousClock.now
@@ -1117,8 +1124,8 @@ extension Timer: RefreshSource {}
     @ObservationIgnored var holders: [ObjectIdentifier] = []
     /// Built in view: containers side by side show all their children at once (Staged.inView).
     @ObservationIgnored var inView = false
-    /// The page asked for its first frame and then all the rest at once in view: each piece added lays the whole page out
-    /// again, which costs a page of many small blocks more than the blocks do (Captures: 23 passes).
+    /// The page has its first frame and then all the rest at once in view: each piece added lays the whole page out again,
+    /// which costs a page of many blocks more than the blocks do (`PagePart.inTwo`).
     @ObservationIgnored var inTwo = false
 }
 
