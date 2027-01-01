@@ -58,7 +58,7 @@ public enum BindsPage {
             guard self == .plain else { return nil }
             return "A plain combo is a bind without Hyper. You hold Cmd, Ctrl or Alt and press a key, like "
                 + "\(Key("h", .leftAlt, hyper: false).label) or \(Key("x", [.cmd, .ctrl], hyper: false).label). "
-                + "The left and right ones count as different keys, and Pilot uses the combo in every app."
+                + "A left and a right key make different combos, and Pilot takes the combo in every app."
         }
 
         /// A sublayer's heading names the modifiers, so its rows show the key alone.
