@@ -12,7 +12,7 @@ import Foundation
 /// real place makes its undo too long to ask is put back and refused. One operation runs at a time; none on the main thread.
 public actor FileOps {
     /// Sends one item to the Trash and answers where it went, so an undo can bring it back.
-    public typealias Bin = @Sendable (URL) async throws -> URL
+    public typealias Trash = @Sendable (URL) async throws -> URL
     /// The Trash folder for items in a folder, for the length of an undo's question, or nil when its volume has no Trash
     /// Pilot can use (so an undo that sends an item there could never run); nothing is made.
     public typealias TrashFolder = @Sendable (URL) -> URL?
@@ -128,7 +128,7 @@ public actor FileOps {
         var steps: [Step]
     }
 
-    private let bin: Bin
+    private let bin: Trash
     private let binFolder: TrashFolder
     private var journal: [Entry] = []
     private var nextID = 1
@@ -136,7 +136,7 @@ public actor FileOps {
     private var busy = false
     private let files = FileManager.default
 
-    public init(trash: @escaping Bin = FileOps.systemTrash, trashFolder: @escaping TrashFolder = FileOps.systemTrashFolder) {
+    public init(trash: @escaping Trash = FileOps.systemTrash, trashFolder: @escaping TrashFolder = FileOps.systemTrashFolder) {
         bin = trash; binFolder = trashFolder
     }
 
@@ -144,7 +144,7 @@ public actor FileOps {
     /// with CFFIXED_USER_HOME, whose Trash is still the account's own ~/.Trash) a folder in the run's Pilot folder, so
     /// no agent run ever reaches ~/.Trash. An item root owns (an App Store app) is refused the
     /// plain move: macOS asks for an administrator then, as Finder does (AdminTrash).
-    public static let systemTrash: Bin = { url in
+    public static let systemTrash: Trash = { url in
         if isTestRun { return try throwawayTrash(url) }
         do { return try await recycle(url) } catch where AdminTrash.asks(error) { return try await AdminTrash.move(url) }
     }
