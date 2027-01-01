@@ -77,7 +77,7 @@ enum DropdownNow {
             // Only the terminal pack's download draws Stop; another that slips in says why.
             let running = ExtrasDownloads.shared.downloads.filter(\.isRunning)
             if running.count == 1, running[0].title == OnboardingExtras.terminalTitle { ExtrasDownloads.shared.cancelTerminal() }
-            else { HUD.tip("This download can't be stopped; it finishes on its own") }
+            else { HUD.tip("This download can't be stopped. It finishes by itself") }
         }
     }
 }

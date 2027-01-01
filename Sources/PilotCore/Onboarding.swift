@@ -103,19 +103,19 @@ public enum Onboarding {
 
         public func detail(_ s: Status) -> String {
             switch self {
-            case .accessibility: "so Pilot can see keys and move windows"
-            case .systemEvents: "for dark mode, sleep and log out; skipped, each asks the first time"
-            case .fullDiskAccess: "so the menu finds files in Desktop, Documents and Downloads; until then it lists no files"
+            case .accessibility: "so Pilot can see your shortcuts and move windows"
+            case .systemEvents: "for dark mode, sleep and log out. If you skip it, macOS asks the first time you use one"
+            case .fullDiskAccess: "so the menu finds your files, also in Desktop, Documents and Downloads. Without it the menu shows no files"
             case .conflicts:
-                "\(s.clashes) macOS shortcut\(s.clashes == 1 ? "" : "s") would fight Pilot's keys and get switched off. "
-                    + "Review them or put them back any time in \(AppPlace(.conflicts).path)."
-            case .microphone: "for Pilot's own dictation; skip it if you never dictate"
-            case .screenRecording: "for screenshots, scrolling captures, recordings and exact menu bar items; skipped, your first capture asks"
-            case .inputMonitoring: "tells a mouse's media keys from your keyboard's, in \(AppPlace(.mouse).path)"
+                "\(s.clashes) macOS shortcut\(s.clashes == 1 ? "" : "s") would clash with Pilot's keys. Pilot turns off any that do. "
+                    + "You can see them and turn them back on any time in \(AppPlace(.conflicts).path)."
+            case .microphone: "for dictation. Skip it if you never dictate"
+            case .screenRecording: "for screenshots, scrolling captures, recordings and exact menu bar items. If you skip it, your first capture asks"
+            case .inputMonitoring: "so Pilot can tell the media keys of a mouse from those of your keyboard, in \(AppPlace(.mouse).path)"
             case .bluetooth: "so Pilot can turn Bluetooth on and off, in System › Bluetooth and the top bar"
-            case .location: "macOS hides the Wi-Fi network's name without it, in System › Wi-Fi"
-            case .calendars: "your events in the clock's popover, and quick events"
-            case .reminders: "reminders with a due day beside your events in the clock's popover"
+            case .location: "so you see the name of your Wi-Fi network in System › Wi-Fi, which macOS hides without it"
+            case .calendars: "so you see your events when you click the clock, and can add quick events"
+            case .reminders: "so reminders with a due day show beside your events when you click the clock"
             }
         }
     }
@@ -286,7 +286,7 @@ public enum SetupScript {
             }
         }
         if (closed || stopped) && !ended {
-            let why = stopped ? "Ctrl-C stopped the run before it finished" : "the Terminal window closed before it finished"
+            let why = stopped ? "you stopped it with Ctrl-C before it finished" : "the Terminal window closed before it finished"
             for id in ids where outcomes[id] == nil || outcomes[id] == .installing { outcomes[id] = .failed(why) }
         }
         return (outcomes, ended || closed || stopped)
@@ -294,8 +294,8 @@ public enum SetupScript {
 
     private static func reason(_ code: String) -> String {
         if code == "nobrew" { return "needs Homebrew, which did not install" }
-        if code == "missing" { return "the install finished but its command is not on this Mac" }
-        if code.hasPrefix("exit ") { return "stopped with \(code); the Terminal window says why" }
-        return "stopped; the Terminal window says why"
+        if code == "missing" { return "the install finished, but its command is not on this Mac" }
+        if code.hasPrefix("exit ") { return "stopped with \(code). The Terminal window says why" }
+        return "stopped. The Terminal window says why"
     }
 }

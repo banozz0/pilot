@@ -52,7 +52,7 @@ enum SetupChange {
                     say: (String) -> Void, close: () throws -> Void) async throws {
         say("Keeping this Mac's setup…")
         while let busy = try await press(["busy"]).fields["busy"]?.string {
-            say("Waits for \(busy) to end…")
+            say("Waiting for \(busy) to end…")
             try await Task.sleep(for: pause)
         }
         try Task.checkCancellation()
@@ -118,7 +118,7 @@ enum SetupChange {
         if made == nil {
             ylog.error("setup: the change did not get through")
             unsaid = true
-            made = .object(["end": .string(waiting.isBegun ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : waiting.isBegun ? "The change did not finish. Pilot goes on with it when it starts again." : problem ?? "The change did not finish.")])
+            made = .object(["end": .string(waiting.isBegun ? "partly" : "unchanged"), "why": .string(blocked ? "A canvas of Pilot's was still open." : waiting.isBegun ? "The change did not finish. Pilot will go on with it the next time it starts." : problem ?? "The change did not finish.")])
         }
         let defaults = UserDefaults.pilot()
         defaults.synchronize()
@@ -247,7 +247,7 @@ enum SetupChange {
     /// The kept copy written and read back and the change left waiting; then Pilot may close. A Pilot that is still here a
     /// minute later did not close, so nothing waits any more.
     static func prepare(_ verb: String, _ more: [String: JSONValue]) async throws(ControlError) -> JSONValue {
-        if let busy = busy() { throw ControlError(.taken, "Waits for \(busy) to end") }
+        if let busy = busy() { throw ControlError(.taken, "Waiting for \(busy) to end") }
         defer {
             // Of two presses at once the later one's minute counts.
             forgets?.cancel()
@@ -259,7 +259,7 @@ enum SetupChange {
         let answer = try await YourSetup.ask(verb, more)
         if let busy = busy() {
             _ = try? await YourSetup.ask("forget")
-            throw ControlError(.taken, "Waits for \(busy) to end")
+            throw ControlError(.taken, "Waiting for \(busy) to end")
         }
         return answer
     }

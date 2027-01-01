@@ -40,12 +40,12 @@ struct OnboardingTests {
         #expect(!Onboarding.isDone(.microphone, s) && Onboarding.canContinue(s))
         s.microphone = true
         #expect(Onboarding.isDone(.microphone, s))
-        #expect(Onboarding.Row.microphone.detail(s) == "for Pilot's own dictation; skip it if you never dictate")
+        #expect(Onboarding.Row.microphone.detail(s) == "for dictation. Skip it if you never dictate")
     }
 
     @Test("The optional rows say what skipping them costs (card agent-bo-95423043)")
     func skipCosts() {
-        #expect(Onboarding.Row.systemEvents.detail(Status()) == "for dark mode, sleep and log out; skipped, each asks the first time")
+        #expect(Onboarding.Row.systemEvents.detail(Status()) == "for dark mode, sleep and log out. If you skip it, macOS asks the first time you use one")
     }
 
     @Test("Each later row ticks itself: no clash left, a grant given")
@@ -54,7 +54,7 @@ struct OnboardingTests {
         #expect(!Onboarding.isDone(.conflicts, s) && !Onboarding.isDone(.screenRecording, s))
         s.clashes = 0; s.screenRecording = true
         #expect(Onboarding.isDone(.conflicts, s) && Onboarding.isDone(.screenRecording, s))
-        #expect(Onboarding.Row.conflicts.detail(Status(clashes: 2)).hasPrefix("2 macOS shortcuts would fight Pilot's keys"))
+        #expect(Onboarding.Row.conflicts.detail(Status(clashes: 2)).hasPrefix("2 macOS shortcuts would clash with Pilot's keys"))
     }
 
     @Test("Full Disk Access comes after System Events, ticks once granted, and never locks Continue (card agent-bo-95422768)")

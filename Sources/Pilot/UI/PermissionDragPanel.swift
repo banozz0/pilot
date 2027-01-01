@@ -31,9 +31,9 @@ enum PermissionDragPanel {
             case .accessibility: AccessPage.current.steps
             case .fullDiskAccess: ["In Privacy & Security, click Full Disk Access.",
                                    Self.switchOn,
-                                   "If macOS warns you, choose to bypass system protections, click OK beside each warning, then Turn On Full Disk Access."]
+                                   "If macOS warns you, choose to bypass system protections. Click OK beside each warning, and then Turn On Full Disk Access."]
             case .screenRecording: [Self.switchOn,
-                                    "Confirm what macOS asks."]
+                                    "Click Allow when macOS asks."]
             }
         }
 
@@ -42,7 +42,7 @@ enum PermissionDragPanel {
         static let oldPilotLine = "If an old Pilot is listed, remove it with − first."
         /// macOS 27.3 allowed Pilot for some apps only (AccessTrust).
         static let someApps = "Pilot is allowed for some apps only"
-        static let someAppsLine = "It needs all of them. Select Pilot in the list, click −, then follow the steps again. If this message stays, quit and reopen Pilot."
+        static let someAppsLine = "Pilot needs to work in all of them. Select Pilot in the list, click − and follow the steps again. If this message stays, quit and reopen Pilot."
     }
 
     @Observable @MainActor
@@ -204,7 +204,7 @@ struct PermissionDragView: View {
         model.granted ? "Screen Recording is on" : model.someApps ? PermissionDragPanel.List.someApps : model.list.title
     }
     private var line: String {
-        model.granted ? "macOS applies it once Pilot reopens; captures fail until then."
+        model.granted ? "It starts to work when Pilot reopens. Until then you can't capture anything."
             : model.someApps ? PermissionDragPanel.List.someAppsLine
             : AccessPage.current.takesDrag ? PermissionDragPanel.List.line : PermissionDragPanel.List.oldPilotLine
     }

@@ -157,15 +157,15 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
     /// the picked side is Hyper alone and the other side stays itself.
     public var note: String {
         switch self {
-        case .capsLock: "Caps Lock is Hyper while Pilot runs and goes back to Caps Lock when it quits."
-        case .leftControl: "Left Control is Hyper by itself; Control shortcuts need right Control, which a MacBook keyboard lacks."
-        case .rightControl: "Right Control is Hyper by itself; left Control stays normal."
-        case .leftOption: "Left Option is Hyper by itself; right Option still types accents and Option shortcuts."
-        case .rightOption: "Right Option is Hyper by itself; left Option stays normal."
-        case .leftCommand: "Left Command is Hyper by itself; Cmd+C, Cmd+V and Cmd+Tab then need right Command."
-        case .rightCommand: "Right Command is Hyper by itself; left Command stays normal, so Cmd+C still copies."
-        case .custom(KeyCode.rightShift): "Right Shift is Hyper by itself; capitals need left Shift."
-        case .custom: "\(label) is Hyper by itself and does nothing else while Pilot runs."
+        case .capsLock: "Caps Lock is your Hyper key while Pilot runs. When Pilot quits, it is Caps Lock again."
+        case .leftControl: "Left Control is only Hyper. For Control shortcuts you need right Control, which a MacBook keyboard doesn't have."
+        case .rightControl: "Right Control is only Hyper. Left Control works as usual."
+        case .leftOption: "Left Option is only Hyper. Right Option still works for accents and Option shortcuts."
+        case .rightOption: "Right Option is only Hyper. Left Option works as usual."
+        case .leftCommand: "Left Command is only Hyper. For Cmd+C, Cmd+V and Cmd+Tab you then need right Command."
+        case .rightCommand: "Right Command is only Hyper. Left Command works as usual, so Cmd+C still copies."
+        case .custom(KeyCode.rightShift): "Right Shift is only Hyper. For capitals you need left Shift."
+        case .custom: "\(label) is only Hyper, and does nothing else while Pilot runs."
         }
     }
 
@@ -196,9 +196,9 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
 
     /// Why `key` cannot join `keys`, in one line; nil when it can (Choose your Hyper, where a switch would be greyed).
     public static func refusal(adding key: LayerKey, to keys: [LayerKey]) -> String? {
-        if keys.contains(key) { return "\(key.label) is Hyper already." }
+        if keys.contains(key) { return "\(key.label) is already a Hyper key." }
         guard let twin = key.twin, keys.contains(twin) else { return nil }
-        return "\(twin.label) is on: turn it off first, so one side stays itself."
+        return "\(twin.label) is on. Turn it off first, so that one side keeps working as usual."
     }
 
     /// What a picker lists while `keys` are on: the seven, then each custom key, so it can be turned off.
@@ -317,8 +317,8 @@ public struct LayerKeyPress: Sendable {
         }
     }
 
-    static let chord = "That key sends ⌃⌥⌘, which is Hyper already: nothing to set."
-    static let fullChord = "That key sends ⌃⌥⇧⌘, which runs your Hyper+Shift binds already. For Hyper alone, make it send F19 or ⌃⌥⌘."
+    static let chord = "That key sends ⌃⌥⌘, which is already Hyper. You don't have to set anything."
+    static let fullChord = "That key sends ⌃⌥⇧⌘, which already runs your Hyper+Shift binds. To get Hyper alone, make it send F19 or ⌃⌥⌘."
 
     private static func pick(_ code: Int64) -> Heard {
         if let key = LayerKey(keyCode: code) { return .picked(key) }
@@ -327,7 +327,7 @@ public struct LayerKeyPress: Sendable {
         case 63: "Fn"
         default: KeyNames.names[code] ?? "That key"
         }
-        return .refused("\(name) stays itself: you need it to type or to use the Mac. Try F13 to F20 or a keypad key.")
+        return .refused("\(name) can't be a Hyper key, because you need it to type or to use your Mac. Try F13 to F20 or a keypad key.")
     }
 }
 

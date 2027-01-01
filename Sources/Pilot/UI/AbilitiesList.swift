@@ -32,12 +32,12 @@ struct AbilitiesList: View {
         let groups = Abilities.groups(actions: all.filter { engine.isListed($0.id) }, store: engine.binds.store, menu: AppsModule.menuID,
                                       zoomKey: engine.settings.zoomModifier, search: typed)
         let more = Abilities.addable(actions: all, listed: engine.isListed, has: abilities.has, hidden: tools.hidden, search: typed)
-        KitPage(intro: "Everything Pilot can do: what it does, its key, and Try to see it now.") {
+        KitPage(intro: "This is everything Pilot can do. You see what each one does and its key, and you can click Try to see it now.") {
             SearchBox(prompt: "Search abilities", text: $query).padding(.vertical, 8)
             if groups.isEmpty && more.isEmpty { EmptyState(title: "No ability matches", line: "Try another word.") }
             ForEach(groups) { group in
                 KitBlock(title: group.title, symbol: Self.symbol(group.module),
-                         note: group.module == nil ? "Open the menu and type: it answers as you go." : nil) {
+                         note: group.module == nil ? "Open the menu and type. It answers as you go." : nil) {
                     ForEach(group.abilities) { ability in
                         BlockRow(first: ability.id == group.abilities.first?.id) {
                             AbilityRow(ability: ability, problem: refused[ability.id], setKey: setKey, clear: { engine.clearKey($0) },
@@ -48,7 +48,7 @@ struct AbilitiesList: View {
                 }
             }
             if !more.isEmpty {
-                KitBlock(title: "More abilities", symbol: "plus.circle", note: "These drive one app on this Mac, or belong to an extra you turned off. Add the ones you use.") {
+                KitBlock(title: "More abilities", symbol: "plus.circle", note: "These work with one app on this Mac, or belong to an extra that you turned off. Add the ones you use.") {
                     ForEach(more) { ability in
                         BlockRow(first: ability.id == more.first?.id) { MoreAbilityRow(ability: ability) { tools.add(ability: ability.id) } }
                         // Not added, its settings still show: they were always on Your menu before the page map.

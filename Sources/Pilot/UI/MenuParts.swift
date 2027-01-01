@@ -134,7 +134,7 @@ struct MenuBody: View {
     private var noMatch: some View {
         VStack(spacing: 4) {
             Text("Nothing else matches “\(nav.query)”").styleText(\.strong).foregroundStyle(style.color(\.text))
-            Text("Return asks your AI; ↓ searches the web, your files or packages to install.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("Press Return to ask your AI, or ↓ to search the web, your files or packages to install.").styleText(\.caption).foregroundStyle(style.color(\.text3))
         }
         .lineLimit(1).truncationMode(.middle).multilineTextAlignment(.center)
         .padding(.horizontal, 24)
@@ -230,7 +230,7 @@ struct InstrumentMenuSearch: View {
                            selection: Binding(get: { model.nav.only }, set: { kind in withAnimation(nil) { model.nav.show(kind) } }),
                            height: 22, role: \.caption, ink: \.text3)
             .lineLimit(1).fixedSize()
-            .accessibilityLabel("Showing \(model.nav.only.map { $0.rawValue + "s" } ?? "all kinds"); Tab for the next kind")
+            .accessibilityLabel("Showing \(model.nav.only.map { $0.rawValue + "s" } ?? "all kinds"). Press Tab for the next kind")
     }
 }
 
@@ -597,7 +597,7 @@ struct RowActionsList: View {
                 let all = menu.total
                 VStack(spacing: 3) {
                     Text("No action called “\(menu.query)”").styleText(\.strong).foregroundStyle(style.color(\.text))
-                    Text("\(menu.row.shownTitle) has \(all) action\(all == 1 ? "" : "s"); clear the filter to see them.")
+                    Text("\(menu.row.shownTitle) has \(all) action\(all == 1 ? "" : "s"). Clear the filter to see them.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3))
                 }
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

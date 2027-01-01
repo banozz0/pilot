@@ -117,8 +117,8 @@ struct SetupFork: View {
             card(eyebrow: "Your way", title: "Pick by hand",
                  about: "Choose each feature, key and setting. Everything stays off until you tick it.") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("· starts with nothing ticked").styleText(\.caption).foregroundStyle(style.color(\.text2))
-                    Text("· each row says what it gives").styleText(\.caption).foregroundStyle(style.color(\.text2))
+                    Text("· nothing is ticked when you start").styleText(\.caption).foregroundStyle(style.color(\.text2))
+                    Text("· each row says what you get").styleText(\.caption).foregroundStyle(style.color(\.text2))
                 }
             } button: {
                 SetupButton(title: "Pick by hand", wide: true) { setup.phase = .pick }
@@ -392,24 +392,24 @@ struct KeysPresetCards: View {
         let workspaces = Workspaces.all
         let easy = PilotDefault.easy.count, complex = PilotDefault.complex.count
         return [
-            Card(preset: .easy, name: "Easy", about: "Letters you can guess.", lines: [
+            Card(preset: .easy, name: "Easy", about: "Letters that are easy to guess.", lines: [
                 Line(caps: ["Space"], label: "Pilot menu", actions: ["apps.launcher"]),
                 Line(caps: ["B"], label: "Browser", actions: ["apps.browser"]),
                 Line(caps: ["Return"], label: "Terminal", actions: ["apps.terminal"]),
                 Line(caps: ["V"], label: "Clipboard history", actions: ["apps.clipboard"]),
                 Line(caps: ["S"], label: "Capture area", actions: ["captures.area"]),
                 Line(caps: ["←", "→"], label: "Focus a window", actions: ["windows.focusLeft", "windows.focusRight"]),
-            ], total: easy, foot: "\(easy) keys, all in Complex too."),
-            Card(preset: .complex, name: "Complex", about: "Easy, plus every window move.", lines: [
+            ], total: easy, foot: "\(easy) keys. Complex has them all too."),
+            Card(preset: .complex, name: "Complex", about: "Everything in Easy, plus every way to move a window.", lines: [
                 Line(caps: ["⇧←↑↓→"], label: "Swap windows", actions: ["Up", "Down", "Left", "Right"].map { "windows.swap\($0)" }),
                 Line(caps: ["⌃←↑↓→"], label: "Nudge a window", actions: ["Up", "Down", "Left", "Right"].map { "windows.nudge\($0)" }),
                 Line(caps: ["1–9"], label: "Go to workspace", actions: workspaces.map { "workspaces.go:\($0)" }),
                 Line(caps: ["⇧1–9"], label: "Send window", actions: workspaces.map { "workspaces.move:\($0)" }),
                 Line(caps: ["[", "]"], label: "First ¾, last ¼", actions: ["windows.firstThreeQuarters", "windows.lastQuarter"]),
                 Line(caps: ["Z"], label: "Capture scrolling", actions: ["captures.scrolling"]),
-            ], total: complex, foot: "\(complex) keys. None for apps a Mac may lack."),
+            ], total: complex, foot: "\(complex) keys. None needs an app that you may not have."),
             Card(preset: .scratch, name: "Scratch", about: "No keys. Build your own.", lines: [], total: 0,
-                 foot: "0 keys. The menu bar icon still opens Pilot."),
+                 foot: "0 keys. You can still open Pilot from the menu bar."),
         ]
     }()
     private typealias Line = Card.Line
@@ -428,7 +428,7 @@ struct KeysPresetCards: View {
         }
     }
     /// The foot's note while the active preset is none of the three: what Keep keeps.
-    static func keeping(_ name: String) -> String { "Keeping your preset, \(name). Press 1, 2 or 3 to switch." }
+    static func keeping(_ name: String) -> String { "You keep your preset, \(name). Press 1, 2 or 3 to switch." }
 }
 
 /// One key chip on a preset card: each key sign as its line icon (the mono face lacks them), the words between in the
@@ -487,7 +487,7 @@ struct GrantWalkPanel: View {
                 Text(GrantWalk.nothingNeeded).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
             case .ready:
                 HStack(spacing: 14) {
-                    Text(steps.map(GrantWalk.name).joined(separator: " · ") + ": one after another, each where macOS asks.")
+                    Text(steps.map(GrantWalk.name).joined(separator: " · ") + ". Pilot asks for them one at a time.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     SetupButton(title: "Allow the rest") { walk.start() }
@@ -506,11 +506,11 @@ struct GrantWalkPanel: View {
                 // for it (ADR 0012).
                 let pilot = walk.skipped.filter { $0 != .screenRecording }
                 if !pilot.isEmpty {
-                    Text("Skipped: \(pilot.map(GrantWalk.name).joined(separator: ", ")). Each is in \(AppPlace(.permissions).path).")
+                    Text("You skipped \(pilot.map(GrantWalk.name).joined(separator: ", ")). You can allow them later in \(AppPlace(.permissions).path).")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                 }
                 if walk.skipped.contains(.screenRecording) {
-                    Text("Screen Recording: \(AppPlace(.menuBar).path) › Other apps, or System Settings › Privacy & Security › Screen Recording.")
+                    Text("You can allow Screen Recording later in \(AppPlace(.menuBar).path) › Other apps, or in System Settings › Privacy & Security › Screen Recording.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -549,7 +549,7 @@ struct AccessPanel: View {
                 HStack(spacing: 14) {
                     if page.takesDrag { DraggableApp().frame(width: 48, height: 48).help("Drag Pilot into the list") } else { PilotIcon(size: 48) }
                     if granted {
-                        SetupTitled(title: "\(page.name) is on", detail: "Pilot reads the Hyper key now.")
+                        SetupTitled(title: "\(page.name) is on", detail: "Your Hyper key works now.")
                     } else if model.accessSomeApps {
                         SetupTitled(title: PermissionDragPanel.List.someApps, detail: PermissionDragPanel.List.someAppsLine)
                     } else if page.takesDrag {

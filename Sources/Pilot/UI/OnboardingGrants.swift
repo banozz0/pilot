@@ -278,7 +278,7 @@ final class GrantWalk {
     }
 
     /// Allow the rest with nothing to ask: what is on needs no grant beyond Accessibility.
-    static let nothingNeeded = "What you turned on needs no more grants. A feature you turn on later asks for its own."
+    static let nothingNeeded = "What you turned on needs no more permissions. If you turn on something later that does, it asks you then."
 
     /// A step's name: Screen Recording without Access's "at first capture".
     static func name(_ row: Onboarding.Row) -> String { row == .screenRecording ? "Screen Recording" : row.short }
@@ -286,9 +286,9 @@ final class GrantWalk {
     /// What the current step says while it waits.
     static func hint(_ row: Onboarding.Row) -> String {
         switch row {
-        case .fullDiskAccess: "Switch Pilot on in System Settings; drag it in from the helper if it is not listed. It may read allowed only after Pilot reopens: Skip then."
-        case .screenRecording: "Switch Pilot on in System Settings; drag it in from the helper if it is not listed."
-        case .systemEvents, .microphone, .inputMonitoring, .location, .calendars, .reminders: "Answer macOS's prompt, or switch Pilot on in System Settings."
+        case .fullDiskAccess: "Switch Pilot on in System Settings. If it is not listed, drag it in from the small window. Pilot may only notice after it reopens, so click Skip if nothing happens."
+        case .screenRecording: "Switch Pilot on in System Settings. If it is not listed, drag it in from the small window."
+        case .systemEvents, .microphone, .inputMonitoring, .location, .calendars, .reminders: "Click Allow when macOS asks, or switch Pilot on in System Settings."
         default: ""
         }
     }

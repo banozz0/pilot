@@ -26,7 +26,7 @@ import Testing
                 }, pause: .milliseconds(1), say: { said.append($0) }, close: { closed += 1 })
             }
             while keep == nil { await Task.yield() }
-            #expect(pressed == ["busy", "busy", "open"] && said[1] == "Waits for the recording to end…" && closed == 0)
+            #expect(pressed == ["busy", "busy", "open"] && said[1] == "Waiting for the recording to end…" && closed == 0)
             if cancels { task.cancel() }
             keep?.resume()
             let end = await task.result

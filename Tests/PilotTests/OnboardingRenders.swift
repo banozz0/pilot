@@ -167,8 +167,8 @@ struct OnboardingRenders {
         mac.installed = [.homebrew, .mole, .mas, .ffmpeg, .webp]
         mac.downloads[.dictation] = .ready
         setup.refresh()
-        let retry = "; install it from \(AppPlace(.helpers).path)"
-        #expect(setup.ledger[.npm]?.state == .failed("stopped with exit 1; the Terminal window says why" + retry))
+        let retry = ". You can install it from \(AppPlace(.helpers).path)"
+        #expect(setup.ledger[.npm]?.state == .failed("stopped with exit 1. The Terminal window says why" + retry))
         #expect(setup.ledger[.cargo]?.state == .failed("the Terminal window closed before it finished" + retry))
         #expect(setup.title == "Set up · 10 done, 2 failed" && !setup.isLive)
 
@@ -297,7 +297,7 @@ struct OnboardingRenders {
 
         // Ctrl-C has its own words.
         let stopped = SetupScript.read("homebrew installing\nstopped\n", ids: ["homebrew", "mole"])
-        #expect(stopped.finished && stopped.outcomes["mole"] == .failed("Ctrl-C stopped the run before it finished"))
+        #expect(stopped.finished && stopped.outcomes["mole"] == .failed("you stopped it with Ctrl-C before it finished"))
 
         // A download under way counts as on this Mac. Run setup again (Q847, Q848) keeps the record of what is still in
         // place, with its before-state and Undo, drops what was undone, undoes nothing, and opens on the fork, also at the
