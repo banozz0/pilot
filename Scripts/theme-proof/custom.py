@@ -169,10 +169,23 @@ def run(seam_only=False, fixes_only=False):
         f.controls(allow='no'); reject(f,'theme','bind','custom',json.dumps(f.bindings[0])); f.controls()
         malformed=dict(f.bindings[0],unknownAuthority=True); reject(f,'theme','bind','custom',json.dumps(malformed))
         duplicate=json.dumps(f.bindings[0]).replace('"id": "ink"','"id": "ink", "id": "ink"'); reject(f,'theme','bind','custom',duplicate)
-        for binding in f.bindings: f.call('theme','bind','custom',json.dumps(binding))
-        assert not f.generated.exists() and f.json.read_bytes()==f.original_json and not f.reloads()
+        # A bind alone writes to no app. Under an applied theme the new place takes that theme at once and is owned, so Restore undoes it.
+        bind=lambda item: ('theme','bind','custom',json.dumps(item))
+        f.packs[0]['customMappings']=f.mappings[:3]; f.save_pack(f.packs[0])
+        for binding in f.bindings[:3]: assert 'applied' not in f.call(*bind(binding))
+        assert f.json.read_bytes()==f.original_json and f.block.read_bytes()==f.original_block and not f.reloads()
+        f.apply(); assert not f.generated.exists()
+        f.packs[0]['customMappings']=copy.deepcopy(f.mappings); f.save_pack(f.packs[0])
+        assert f.call(*bind(f.bindings[3]))['applied']['status']=='applied'
+        assert f.packs[0]['palette']['native_line'].encode() in f.generated.read_bytes()
+        assert {x['bindingID'] for x in json.loads((f.root/'state/ownership.json').read_text())['claims']}=={'ink','paper','block','file'}
+        # Bound again where it is, the theme goes on again with the same bytes; a move would leave the owned file behind, so it waits for Restore.
+        files=lambda: {k:v for k,v in f.snapshot().items() if not k.startswith('state/')}
+        before=files(); assert f.call(*bind(f.bindings[3]))['applied']['status']=='applied' and files()==before
+        moved=reject(f,*bind(dict(f.bindings[3],path='elsewhere.theme'))); assert 'Restore your look first' in json.dumps(moved),moved
+        f.restore(); assert f.json.read_bytes()==f.original_json and f.block.read_bytes()==f.original_block and not f.generated.exists()
         (f.root/'local-bindings.json').write_bytes((f.root/'state/bindings.json').read_bytes())
-        p=f.plan(); f.apply(); reject(f,'theme','bind','custom',json.dumps(f.bindings[0])); f.restore()
+        p=f.plan(); f.apply(); f.restore()
         f.call('theme','apply',p,ok=False)
         portable=f.root/'portable.json'; f.call('theme','export','a',str(portable)); envelope=json.loads(portable.read_text())
         assert envelope['pack']['customMappings']==f.mappings and set(envelope)=={'format','pack','files'}
@@ -181,7 +194,7 @@ def run(seam_only=False, fixes_only=False):
         f.call('theme','import',str(portable)); assert not f.reloads() and f.json.read_bytes()==f.original_json
         f.call('theme','check','imported'); assert not f.reloads()
         f.stop(); f.start(); f.apply('imported'); f.restore(); f.stop()
-        passed('explicit shared local bind gate/denial; cannot rebind active ownership; additive binding storage survives restart; portable typed template round-trip excludes destinations/reload; import/check effect-free')
+        passed('explicit shared local bind gate/denial; a place bound under an applied theme takes it at once, is owned and comes back on Restore; moving an owned place waits for Restore; additive binding storage survives restart; portable typed template round-trip excludes destinations/reload; import/check effect-free')
 
         # Validate data before Save as well as before planning. Imported authority cannot hide in typed fields.
         f=fixture('invalid'); f.start()
@@ -319,8 +332,12 @@ def run(seam_only=False, fixes_only=False):
                 if location=='current': target.write_text(encoded)
                 else:
                     container[location]=base64.b64encode(encoded.encode()).decode(); target.write_text(json.dumps(container))
-                before=f.snapshot(); f.controls(); f.start(expect_ready=False); assert f.snapshot()==before and not f.reloads(); f.assert_safe()
-        passed('current and embedded before/after selected custom payload rejects unknown/nested/null/duplicate authority before effects; malformed recovery retained')
+                # A ledger it cannot read stops the host. A journal it cannot trust writes nothing and clears (Sven, W112 Q444).
+                files=lambda: {k:v for k,v in f.snapshot().items() if k!='state/pending.json'}
+                before=files(); f.controls(); f.start(expect_ready=location!='current'); assert files()==before and not f.reloads(); f.assert_safe()
+                if location=='current': assert target.exists()
+                else: assert not target.exists(); f.plan('b'); f.stop()
+        passed('current and embedded before/after selected custom payload rejects unknown/nested/null/duplicate authority before effects; a malformed journal writes nothing and clears')
         passed('custom')
     finally:
         for f in fixtures:
@@ -365,10 +382,11 @@ def run_fixes():
             if kind=='empty' and path=='generated.theme': mutation['target']['bytes']=alter(b'')
             if kind=='absence' and path=='appearance.conf': mutation['target'].pop('bytes',None)
         if kind not in ['valid','later']:
-            target.write_text(json.dumps(journal)); f.checkpoint('tampered'); before=f.snapshot(); f.controls()
-            f.start(expect_ready=False)
-            assert f.snapshot()==before, 'inconsistent journal changed current bytes or effects'
-            assert target.exists() and not f.reloads()
+            target.write_text(json.dumps(journal)); f.checkpoint('tampered'); files=lambda: {k:v for k,v in f.snapshot().items() if k!='state/pending.json'}; before=files(); f.controls()
+            f.start()
+            assert files()==before, 'inconsistent journal changed current bytes or effects'
+            assert not target.exists() and not f.reloads()
+            f.stop()
         else:
             later=b'\n// unrelated later font choice\n' if kind=='later' else b''
             f.json.write_bytes(f.json.read_bytes()+later); f.controls(); f.start()
@@ -527,7 +545,7 @@ final class Process {
 '''
     main=scratch/'main.swift'
     # The snapshots are taken before the detached handoff, exactly as the approval captures them.
-    main.write_text('import Foundation\nimport Darwin\n'+recorder+'''
+    main.write_text('import Foundation\nimport Darwin\nimport PilotCore\n'+recorder+'''
 @main struct Probe {
  static func main() async throws {
   let root = CommandLine.arguments[1]
@@ -549,9 +567,8 @@ final class Process {
  }
 }
 ''')
-    ghostty=scratch/'Ghostty.swift'; ghostty.write_text((life.REPO/'Sources/PilotCore/Ghostty.swift').read_text().split('public enum OmarchyThemes')[0])
-    sources=[(source_root/'Sources/PilotCore'/(x+'.swift') if (source_root/'Sources/PilotCore'/(x+'.swift')).exists() else life.REPO/'Sources/PilotCore'/(x+'.swift')) for x in ['JSONValue','PilotTheme','BarPreset','ThemeOwnership','ThemePlan','ZedTheme','ThemeMapping','ThemeTemplate','ThemePack','PilotFolder']]
-    command=['nice','-n','10','swiftc','-j','4','-parse-as-library',*map(str,sources),str(ghostty),str(main),'-o',str(scratch/'probe')]
+    debug=life.REPO/'.build/debug'
+    command=['nice','-n','10','swiftc','-j','4','-parse-as-library','-I',str(debug),str(main),str(debug/'PilotCore.o'),str(debug/'PilotGate.o'),'-o',str(scratch/'probe')]
     build=subprocess.run(command,text=True,capture_output=True)
     (evidence/'build.json').write_text(json.dumps(dict(command=command,exit=build.returncode,stdout=build.stdout,stderr=build.stderr,source=main.read_text(),productionBody=launch)))
     assert build.returncode==0,build.stderr

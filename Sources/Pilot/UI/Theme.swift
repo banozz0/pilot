@@ -29,7 +29,7 @@ enum Theme {
     static var muted: Color { colors.quietWords }
     static var accent: Color { colors.accent }
     static var third: Color { colors.third }
-    /// Green and red as words; a mark takes the theme's own (StatusInk).
+    /// Green and red as words, and as most marks; the status lights and an extension's gauge take the theme's own.
     static var green: Color { colors.goodWords }
     static var yellow: Color { colors.amber }
     static var red: Color { colors.problemWords }
