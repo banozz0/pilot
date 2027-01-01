@@ -62,6 +62,10 @@ final class WallpaperSettings: ScreenPausing {
     private(set) var workspaceSources: [String: [String]] { didSet { defaults.set(workspaceSources, forKey: Self.workspaceSourcesKey) } }
     /// The image each workspace with its own folders last showed, so going back shows it again rather than a new pick.
     private(set) var workspaceImages: [String: String] { didSet { defaults.set(workspaceImages, forKey: Self.workspaceImagesKey) } }
+    /// The last picture each screen showed from My folder and from a theme (`mine`, `theme`), by its display identity as
+    /// `screenSources`: changing between the two puts the screen back on the one it had (Sven 2027-01-01). Kept apart from
+    /// the lists of folders, and by the main app alone.
+    private(set) var screenPictures: [String: [String: String]] { didSet { defaults.set(screenPictures, forKey: Self.screenPicturesKey) } }
     /// The Carousel's favourite wallpapers by path (spec desktop-controls T8), in the order they were marked; F marks or
     /// unmarks the centre one and Tab shows only these.
     private(set) var favourites: [String] { didSet { defaults.set(favourites, forKey: Self.favouritesKey) } }
@@ -104,7 +108,7 @@ final class WallpaperSettings: ScreenPausing {
                        foldersKey = "wallpaper.folders",
                        screenSourcesKey = "wallpaper.screenSources", fitShapeKey = "wallpaper.fitShape",
                        workspacesKey = "wallpaper.workspaces", workspaceSourcesKey = "wallpaper.workspaceSources",
-                       workspaceImagesKey = "wallpaper.workspaceImages", favouritesKey = "wallpaper.favourites", themeFavouritesKey = "theme.favourites",
+                       workspaceImagesKey = "wallpaper.workspaceImages", screenPicturesKey = "wallpaper.screenPictures", favouritesKey = "wallpaper.favourites", themeFavouritesKey = "theme.favourites",
                        themeFolderOnKey = "wallpaper.themeFolderOn", themeFoldersKey = "wallpaper.themeFolders",
                        // One folder, before it could be several.
                        themeFolderKey = "wallpaper.themeFolder"
@@ -120,6 +124,7 @@ final class WallpaperSettings: ScreenPausing {
         screenSources = (defaults.dictionary(forKey: Self.screenSourcesKey) as? [String: [String]]) ?? [:]
         workspaceSources = (defaults.dictionary(forKey: Self.workspaceSourcesKey) as? [String: [String]]) ?? [:]
         workspaceImages = (defaults.dictionary(forKey: Self.workspaceImagesKey) as? [String: String]) ?? [:]
+        screenPictures = (defaults.dictionary(forKey: Self.screenPicturesKey) as? [String: [String: String]]) ?? [:]
         favourites = defaults.stringArray(forKey: Self.favouritesKey) ?? []
         themeFavourites = defaults.stringArray(forKey: Self.themeFavouritesKey) ?? []
         fitShape = defaults.object(forKey: Self.fitShapeKey) as? Bool ?? true
@@ -192,6 +197,25 @@ final class WallpaperSettings: ScreenPausing {
     /// Keeps the image a workspace with its own sources now shows, for the next time it is switched to.
     func shown(_ url: URL, workspace: String) {
         if workspaceImages[workspace] != url.path { workspaceImages[workspace] = url.path }
+    }
+
+    /// The screen with this display UUID shows `path` now, `replaced` before it: each is kept as the last of My folder or of
+    /// a theme, whichever it is from. One from anywhere else is in neither, so it is not.
+    func shown(_ path: String, replacing replaced: String?, on display: String) {
+        guard !PilotFolder.readOnly else { return }
+        let key = LiveDisplay.key(forUUID: display)
+        var pictures = screenPictures
+        for path in [replaced, path].compactMap(\.self) {
+            let from = WallpaperCycle.holds(themeFolders, path) ? "mine" : Self.isThemes(path) ? "theme" : nil
+            if let from { pictures[from, default: [:]][key] = path }
+        }
+        if pictures != screenPictures { screenPictures = pictures }
+    }
+
+    /// The last pictures the screen with this display UUID showed, My folder's and a theme's: a cycle takes the one it holds.
+    func lastPictures(_ display: String) -> [String] {
+        let keys = LiveDisplay.keys(forUUID: display)
+        return ["mine", "theme"].compactMap { screenPictures[$0]?.first(of: keys) }
     }
 
     /// Marks the image at `path` a favourite, or unmarks it; true when it is one after.

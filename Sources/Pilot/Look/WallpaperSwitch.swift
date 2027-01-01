@@ -60,7 +60,8 @@ enum WallpaperSwitch {
     /// One step on each of `screens`, each from its own current image and its own folders while each screen has its own;
     /// the Wallpaper block's buttons pass one screen.
     /// Steps run one after another, each from the image the one before set, so quick presses never pick the same image.
-    static func step(forward: Bool, screens: [NSScreen], quiet: Bool = false, settings: WallpaperSettings = .shared) {
+    /// From a picture of another folder it goes on from the last one it had of these. `settling`: to that one (`settle`).
+    static func step(forward: Bool, screens: [NSScreen], quiet: Bool = false, settling: Bool = false, settings: WallpaperSettings = .shared) {
         guard !screens.isEmpty else { return }
         // The ledger's collection lists a renamed pack's pictures now, so the step's pick is the theme's (wallpaper-paths).
         ThemeCoordinator.healOwnedStalePictures()
@@ -75,8 +76,11 @@ enum WallpaperSwitch {
             var last: (url: URL, place: Int, count: Int)?
             for (screen, (urls, workspace)) in zip(screens, zip(lists, workspaces)) {
                 let shape = shape(of: screen), current = current(on: screen), images = listed[urls] ?? []
-                let pick = await Task.detached {
-                    WallpaperCycle.step(images, shape: shapes.shape, screen: shape, fit: fit, current: current, forward: forward)
+                let kept = [current].compactMap(\.self) + (DisplayIdentity.uuid(of: screen).map(settings.lastPictures) ?? []).map { URL(filePath: $0) }
+                let pick = await Task.detached { () -> (url: URL, place: Int, count: Int)? in
+                    let had = WallpaperCycle.last(kept, in: images)
+                    if settling, let had { return (url: had, place: 0, count: images.count) }
+                    return WallpaperCycle.step(images, shape: shapes.shape, screen: shape, fit: fit, current: had, forward: forward)
                 }.value
                 guard let pick else {
                     // One short line, never every path (wallpaper-paths: three raw paths filled Sven's screen).
@@ -104,38 +108,44 @@ enum WallpaperSwitch {
         }
     }
 
-    /// The gallery's pick (P90): `url` on the screen with display UUID `display`, else on `fallback`, alone, queued
-    /// behind any step and kept as the screen's current, so Next steps on from it; while the workspace shown there cycles
-    /// its own folders, also as that workspace's image. The tip says where it went.
-    static func set(_ url: URL, display: String?, fallback: NSScreen?, settings: WallpaperSettings = .shared) {
-        guard let screen = screen(display) ?? fallback ?? NSScreen.main else { return HUD.tip("No screen to set the wallpaper on") }
-        let workspace = DisplayIdentity.uuid(of: screen).flatMap(settings.ownWorkspace(on:))
-        enqueue {
-            guard show(url, on: screen, replacing: current(on: screen), quiet: false) else { return }
-            picked(url, on: screen, workspace: workspace, settings: settings, how: "picked")
-        }
+    /// Browse all's pick and a picture dropped on a screen (P90, Sven 2027-01-01): `url` on each of `screens`, by number, from
+    /// any folder. In the settings process Pilot sets it, as it does a step.
+    static func set(_ url: URL, on screens: [UInt32], settings: WallpaperSettings = .shared) {
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["wallpaper-set", url.path] + screens.map(String.init)) }
+        assign(url, to: NSScreen.screens.filter { WallpaperScreen.number($0).map(screens.contains) ?? false }, chosen: true, settings: settings, how: "picked")
     }
 
     /// The Carousel's pick (spec desktop-controls T8): `url` on the screen with display UUID `display`, else on
-    /// `fallback`, and on every other screen too while `wallpaper.scope` is every screen (Sven Q778), queued
-    /// behind any step, through the scheduler's ledger seam as a step is, so a theme that owns a screen keeps owning it and
-    /// the next cycle steps on from the pick; never `set`, which leaves the ledger behind. While the workspace shown on a
-    /// screen cycles its own folders, also as that workspace's image, as `set` does. No Allow: only the wallpaper changes.
+    /// `fallback`, and on every other screen too while `wallpaper.scope` is every screen (Sven Q778). No Allow: only the
+    /// wallpaper changes.
     static func pick(_ url: URL, display: String?, fallback: NSScreen?, settings: WallpaperSettings = .shared) {
-        guard let screen = screen(display) ?? fallback ?? NSScreen.main else { return HUD.tip("No screen to set the wallpaper on") }
-        let screens = settings.scope.screens(NSScreen.screens, picked: screen)
+        let screen = screen(display) ?? fallback ?? NSScreen.main
+        assign(url, to: screen.map { settings.scope.screens(NSScreen.screens, picked: $0) } ?? [], chosen: false, settings: settings, how: "carousel pick")
+    }
+
+    /// `url` on each of `screens`, queued behind any step, through the scheduler's ledger seam as a step is, so a theme that
+    /// owns a screen keeps owning it and the next cycle steps on from the pick. While the workspace shown on a screen cycles
+    /// its own folders, also as that workspace's image. `chosen`: ThemeCoordinator.cycleWallpaper's.
+    private static func assign(_ url: URL, to screens: [NSScreen], chosen: Bool, settings: WallpaperSettings, how: String) {
+        guard !screens.isEmpty else { return HUD.tip("No screen to set the wallpaper on") }
         enqueue {
             for screen in screens {
                 let display = DisplayIdentity.uuid(of: screen), current = current(on: screen)
                 guard WallpaperCycle.moves(to: url, from: current) else { continue }
-                guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path,
+                guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path, chosen: chosen,
                                                       show: { show(url, on: screen, replacing: current, quiet: false) }) else {
                     return HUD.tip("\(url.deletingPathExtension().lastPathComponent) was not set")
                 }
-                picked(url, on: screen, workspace: display.flatMap(settings.ownWorkspace(on:)), settings: settings, how: "carousel pick",
-                       screens: screens.count)
+                picked(url, on: screen, workspace: display.flatMap(settings.ownWorkspace(on:)), settings: settings, how: how, screens: screens.count)
             }
         }
+    }
+
+    /// Each screen on the picture it had from its folders now, the one it shows while it is one of them, else its first:
+    /// My folder picked with no theme in use. In the settings process Pilot does it.
+    static func settle() {
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["wallpaper-settle"]) }
+        step(forward: true, screens: NSScreen.screens, quiet: true, settling: true)
     }
 
     /// After a gallery or Carousel pick lands: the workspace's image while it cycles its own, the log, the Wallpaper
@@ -159,6 +169,7 @@ enum WallpaperSwitch {
             return false
         }
         if let number = WallpaperScreen.number(screen) { set.record(url, replacing: current, on: number) }
+        if let display = DisplayIdentity.uuid(of: screen) { WallpaperSettings.shared.shown(url.path, replacing: current?.path, on: display) }
         return true
     }
 

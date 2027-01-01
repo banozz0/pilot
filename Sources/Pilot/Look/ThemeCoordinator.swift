@@ -72,6 +72,7 @@ final class ThemeCoordinator {
             ghostexColours: isTestRun ? nil : GhostexColours.effects(), appsHome: isTestRun ? nil : NSHomeDirectory())
         owner.wallpaperFolders = { WallpaperSettings.shared.themeOverride }
         owner.cycleFolders = { WallpaperSettings.shared.themeSources($0) }
+        owner.lastPictures = { WallpaperSettings.shared.lastPictures($0) }
         owner.showPressed = { pack in if let pack { Look.shared.tryOn(id: pack.id, pack: pack) } else { Look.shared.endTrial() } }
         if !isTestRun {
             owner.coverWallpapers = { WallpaperCover.show($0) }
@@ -280,6 +281,9 @@ final class ThemeCoordinator {
     /// Makes the shared collection those folders while no theme owns it, so Next steps through them; nothing in tests and
     /// fixtures.
     var cycleFolders: @MainActor ([String]) -> Void = { _ in }
+    /// The last pictures the screen with a display UUID showed, My folder's and a theme's (WallpaperSettings.lastPictures);
+    /// none in fixtures.
+    var lastPictures: @MainActor (String) -> [String] = { _ in [] }
     /// A deleted pack's id out of the theme favourites (WallpaperSettings.themeFavourites); none in tests and fixtures
     /// but the Carousel's recording host, which passes its own.
     var forgetFavourite: @MainActor (String) -> Void = { _ in }
@@ -1262,29 +1266,34 @@ final class ThemeCoordinator {
     }
 
     /// The existing scheduler supplies the effect; its managed assignments use the same durable recovery journal.
-    static func cycleWallpaper(display: String?, before: String?, after: String, show: () throws -> Bool) -> Bool {
+    /// `chosen`: a person's own pick for that screen, from any folder (Browse all, a dropped picture), so it is never refused
+    /// as a step is: one outside the theme's collection is what Restore puts back, and Next steps on from it.
+    static func cycleWallpaper(display: String?, before: String?, after: String, chosen: Bool = false, show: () throws -> Bool) -> Bool {
         do {
             try prepareWallpaperCycle()
             guard let owner = live, let display else { return try show() }
-            return try owner.advanceCycle(display: display, before: before, after: after, show: show)
+            return try owner.advanceCycle(display: display, before: before, after: after, chosen: chosen, show: show)
         } catch { looklog.error("wallpaper cycle incomplete: \(String(describing: error), privacy: .public)"); return false }
     }
 
-    private func advanceCycle(display: String, before: String?, after: String, show: () throws -> Bool) throws -> Bool {
+    func advanceCycle(display: String, before: String?, after: String, chosen: Bool = false, show: () throws -> Bool) throws -> Bool {
         guard !busy, try state("pending").bytes == nil else { throw ThemeFailure("theme mutation/recovery in progress") }
         let (file, old) = try ledger()
         let claims = old.wallpapers ?? []
         guard let index = claims.firstIndex(where: { $0.target == .display(display) }) else { return try show() }
         let observed = try wallpaper?.read()
-        guard Self.stillTheme(claims[index], now: .image(before), among: claims),
-              let collection = claims.first(where: { $0.target == .sources }), case .sources(let images) = collection.last,
-              Self.holds(images, after), try observed?.value(.sources) == collection.last,
-              try observed?.value(.display(display)) == .image(before) else {
+        let themes = Self.stillTheme(claims[index], now: .image(before), among: claims)
+        var listed = false
+        if let collection = claims.first(where: { $0.target == .sources }), case .sources(let images) = collection.last {
+            listed = try WallpaperCycle.holds(images, after) && observed?.value(.sources) == collection.last
+        }
+        guard chosen || themes && listed, try observed?.value(.display(display)) == .image(before) else {
             throw ThemeFailure("wallpaper cycle ownership conflict; later choice preserved")
         }
+        let original: ThemeWallpaperValue = !listed ? .image(after) : themes || before == nil ? claims[index].original : .image(before)
         var next = old
         next.epoch += 1
-        next.wallpapers![index] = .init(target: .display(display), original: claims[index].original, last: .image(after), identity: claims[index].identity)
+        next.wallpapers![index] = .init(target: .display(display), original: original, last: .image(after), identity: claims[index].identity)
         let bytes = try ThemeDigest.encoded(next)
         let change = ThemeWallpaperMutation(target: .display(display), before: .image(before), after: .image(after))
         let journal = ThemeJournal(schema: 1, beforeLedger: file.bytes, afterLedger: bytes, mutations: [], wallpapers: [change])
@@ -1321,9 +1330,9 @@ final class ThemeCoordinator {
             return false
         }
         guard try following().wallpapers, case .sources(let images) = claims[index].last, !images.isEmpty, images != folders,
-              images.allSatisfy({ Self.holds(folders, $0) }) && claims.allSatisfy({ claim in
+              images.allSatisfy({ WallpaperCycle.holds(folders, $0) }) && claims.allSatisfy({ claim in
                   guard case .display = claim.target, case .image(let path?) = claim.last else { return true }
-                  return Self.holds(folders, path)
+                  return WallpaperCycle.holds(folders, path)
               }),
               let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
         return try rewriteSources(.sources(folders), at: index, file: file, old: old)
@@ -1623,16 +1632,10 @@ final class ThemeCoordinator {
         if now == claim.last { return true }
         guard case .sources(let images)? = claims.first(where: { $0.target == .sources })?.last else { return false }
         switch (claim.target, now) {
-        case (.display, .image(let path?)): return holds(images, path)
-        case (.sources, .sources(let paths)): return !paths.isEmpty && paths.allSatisfy { holds(images, $0) }
+        case (.display, .image(let path?)): return WallpaperCycle.holds(images, path)
+        case (.sources, .sources(let paths)): return !paths.isEmpty && paths.allSatisfy { WallpaperCycle.holds(images, $0) }
         default: return false
         }
-    }
-
-    /// Whether a theme's collection holds `path`: listed itself, or inside a listed folder (My folder sets the
-    /// folder, not its files). Paths only, so nothing reads the disk on the main thread.
-    private static func holds(_ collection: [String], _ path: String) -> Bool {
-        collection.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
 
     /// `keep`: a shipped pack whose pictures are not here (ShippedWallpapers) leaves every screen as it is: the claims
@@ -1656,7 +1659,7 @@ final class ThemeCoordinator {
         var changes: [ThemeWallpaperMutation] = []
         if let loaded, !loaded.images.isEmpty {
             changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? loaded.images)))
-            for pick in Self.picks(loaded, on: state) {
+            for pick in picks(loaded, on: state) {
                 changes.append(.init(target: .display(pick.display), before: .image(pick.before), after: .image(pick.path)))
             }
         }
@@ -1671,15 +1674,17 @@ final class ThemeCoordinator {
     }
 
     /// Each unpinned screen showing a picture, with the one `loaded` gives it: one pick for the plan's wallpaper changes and
-    /// a press's cover (speed spec T6).
-    private static func picks(_ loaded: ThemePackStore.Loaded, on state: ThemeWallpaperState) -> [(display: String, before: String?, path: String)] {
-        let (order, seed, fit) = ordering(state)
+    /// a press's cover (speed spec T6). The picture it shows stays while it is one of them, else the last it had of them comes
+    /// back, so The theme's and back to My folder lands on the same one, and a theme change on My folder moves nothing.
+    private func picks(_ loaded: ThemePackStore.Loaded, on state: ThemeWallpaperState) -> [(display: String, before: String?, path: String)] {
+        let (order, seed, fit) = Self.ordering(state)
         let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
         return state.displays.compactMap { display in
             guard !display.pinned, display.image != nil else { return nil }
             let shape: WallpaperCycle.Shape = display.portrait ? .portrait : .landscape
-            let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
-            return pick.map { (display.id, display.image, $0.url.path) }
+            let kept = ([display.image].compactMap(\.self) + lastPictures(display.id)).map { URL(fileURLWithPath: $0) }
+            let pick = WallpaperCycle.settle(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, kept: kept)
+            return pick.map { (display.id, display.image, $0.path) }
         }
     }
 
@@ -1983,7 +1988,7 @@ final class ThemeCoordinator {
             desktop = try wallpaper?.read(); try desktop?.validate()
             if !busy, let state = desktop, let pack, followed, state.preferences["cycling"] != .bool(true) {
                 let shown = mine.map { pack.picturing($0.images, portraits: $0.portraits) } ?? pack
-                paint(Self.picks(Self.onDisk(shown), on: state).filter { $0.before != $0.path }.map { ($0.display, $0.path) }, as: cover)
+                paint(picks(Self.onDisk(shown), on: state).filter { $0.before != $0.path }.map { ($0.display, $0.path) }, as: cover)
                 if cover.generation != nil { clock?.mark("cover asked", .step) }
             }
             try fault("covered")

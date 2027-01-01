@@ -375,6 +375,68 @@ struct LookThemeTests {
         #expect(ran.isSuperset(of: ways.map(\.0).filter { $0 != "a theme broken off" }), "each way ran: \(ran.sorted())")
     }
 
+    /// Sven, 2027-01-01: "when switching from own folder and im on wallpaper 40/45 for example then i switch to theme and back i
+    /// get put on wallpaper 1/45".
+    @Test("The theme's and back to My folder puts each screen on the picture it had, after a theme change and a restart too")
+    func keepsEachScreensPicture() async throws {
+        // In Pilot's own theme folder, as a theme's pictures are told by it.
+        let made = PilotFolder.support.appending(path: "ThemeSystem/\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: made) }
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        let base = made.resolvingSymlinksInPath(), packs = base.appending(path: "ThemeSystem/packs"), mine = base.appending(path: "Mine")
+        try ThemeCoordinator.makeFolders(in: packs.deletingLastPathComponent())
+        let store = ThemePackStore(root: packs.path, writableRoot: packs.path)
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        func pictures(in folder: URL) throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for n in 1...5 { try png.write(to: folder.appending(path: "\(n).png")) }
+        }
+        try pictures(in: mine)
+        let nord = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks/nord/manifest.json")
+        for id in ["one", "two"] {
+            var fields = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: nord)) as? [String: Any])
+            (fields["id"], fields["title"], fields["wallpapers"]) = (id, id, (1...5).map { "pictures/\($0).png" })
+            try pictures(in: packs.appending(path: "\(id)/pictures"))
+            try JSONSerialization.data(withJSONObject: fields).write(to: packs.appending(path: "\(id)/manifest.json"))
+        }
+        let defaults = UserDefaults(suiteName: testSuite())!
+        var settings = WallpaperSettings(defaults: defaults), shown = ["left": "/start.png", "right": "/start.png"]
+        func show(_ path: String, on screen: String) {
+            settings.shown(URL(filePath: path).standardizedFileURL.path, replacing: shown[screen].map { URL(filePath: $0).standardizedFileURL.path }, on: screen)
+            shown[screen] = path
+        }
+        let owner = Self.coordinator(packs.deletingLastPathComponent(), store, wallpaper: .init(read: {
+            settings.themeState(displays: ["left", "right"].map { .init(id: $0, workspace: nil, portrait: false, image: shown[$0], pinned: false) })
+        }, write: { change in
+            if case .sources(let paths) = change.after { settings.themeSources(paths) }
+            if case .display(let id) = change.target, case .image(let path?) = change.after { show(path, on: id) }
+        }))
+        owner.wallpaperFolders = { settings.themeOverride }
+        owner.lastPictures = { settings.lastPictures($0) }
+        var now: [String: String] { shown.mapValues { URL(filePath: $0).standardizedFileURL.path } }  // One spelling of the temp folder.
+        let own = ["left": mine.path + "/4.png", "right": mine.path + "/2.png"]
+        let themes = ["left": packs.path + "/one/pictures/3.png", "right": packs.path + "/one/pictures/5.png"]
+        settings.themeFolders = [mine.path]
+        _ = try await owner.press("one")
+        for (screen, path) in themes { show(path, on: screen) }
+        settings.themeFolderOn = true; _ = try await owner.pressApplied()
+        for (screen, path) in own { show(path, on: screen) }
+
+        settings.themeFolderOn = false; _ = try await owner.pressApplied()
+        #expect(now == themes, "The theme's again")
+        settings = WallpaperSettings(defaults: defaults)
+        settings.themeFolderOn = true; _ = try await owner.pressApplied()
+        #expect(now == own, "My folder again, after a restart")
+        _ = try await owner.press("two")
+        #expect(now == own, "another theme, on My folder")
+        settings.themeFolderOn = false; _ = try await owner.pressApplied()
+        #expect(now == ["left", "right"].reduce(into: [:]) { $0[$1] = packs.path + "/two/pictures/1.png" }, "a theme not seen before starts at its first")
+        settings.themeFolderOn = true; _ = try await owner.pressApplied()
+        #expect(now == own)
+    }
+
     @Test("Restore puts a person's own list back and leaves it, with My folder on; a theme in use keeps a pick from replacing it")
     func restoreKeepsList() async throws {
         let (made, system, store) = try Self.themeSystem("restore-list")

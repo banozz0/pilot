@@ -91,7 +91,7 @@ struct FilmV2Renders {
             let model = GalleryModel(folder: folder)
             model.make = FileThumbnailRenders.fake
             model.cardWidth = 220
-            model.show(folder, wallpaper: wallpaper, display: nil, sources: [folder])
+            model.show(folder, wallpaper: wallpaper, sources: [folder])
             defer { model.close() }
             let host = NSHostingView(rootView: GalleryView(model: model).styled(.window).pilotTheme().pilotWindowStyles())
             let window = AppWindowController.makeWindow(content: host, size: GalleryWindow.size, minSize: GalleryWindow.minSize)
