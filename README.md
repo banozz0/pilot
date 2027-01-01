@@ -134,8 +134,8 @@ work, and so does ⌃⌥⌘ with any key you bound to Hyper. Pilot asks macOS fo
 them. Your other shortcuts work again when you leave the field, or with that same switch. ⌥V and the keywords of snippets
 never work in a password field.
 
-To use Hyper in password fields, turn on Settings › Clipboard › Use Hyper in password fields. Your Hyper key then works
-there, whichever key or keys you picked, and so do the shortcuts you set without Hyper. Option alone with a letter, digit
+To use Hyper in password fields, turn on Use Hyper in password fields under Settings › Tools ›
+Clipboard. Your Hyper key then works there, whichever key or keys you picked, and so do the shortcuts you set without Hyper. Option alone with a letter, digit
 or sign still doesn't, because macOS keeps it for typing. ⌥V types √ there, for example, so use Hyper+V. A key on its own
 or with Shift always goes to the field. If a quick tap of Hyper sends Escape for you, it does there too, but not within
 half a second of a key you typed.
