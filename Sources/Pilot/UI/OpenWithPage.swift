@@ -14,6 +14,8 @@ struct OpenWithPage: View {
     @State private var allKinds: Bool
     /// The widest kind name under All kinds, which every name there takes (NameWidth); nil until measured.
     @State private var nameWidth: CGFloat?
+    /// When this page read the kinds as it was built: its arrival then reads them again only if that was a while ago.
+    @State private var built: ContinuousClock.Instant?
     private let editor: EditorChoice
 
     /// A render or a test may fold All kinds out and pass its own defaults and editor.
@@ -61,10 +63,15 @@ struct OpenWithPage: View {
             // Story 160's Apps for keys: the app or site each role key opens (Q462, Q463).
             AppRolesBlock().id(AppSection.appsForKeys)
         }
+        // Every kind's apps from LaunchServices hold the main thread ~40 ms: read before the first draw, built hidden too,
+        // then on a visit after it, just after the page shows, so the switch does not wait on them (page-perf).
+        .onAppear {
+            guard kinds.rows.isEmpty else { return }
+            kinds.load()
+            built = .now
+        }
         .onPageArrive {
-            // Every kind's apps from LaunchServices hold the main thread ~40 ms: read before the first draw, then on a
-            // visit after it, just after the page shows, so the switch does not wait on them (page-perf).
-            if kinds.rows.isEmpty { kinds.load() } else { Task { kinds.load() } }
+            if let built, built.duration(to: .now) < .seconds(5) { self.built = nil } else { Task { kinds.load() } }
             choices = EditorChoice.choices()
         }
     }
