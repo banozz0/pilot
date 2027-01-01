@@ -52,7 +52,7 @@ extension MouseButtonsBlocks {
                     muted("Pick what it runs in the bind sheet.")
                 }
             case .idle:
-                muted("The button you press on your mouse shows up here.")
+                muted("Click a button on the drawing to start.")
             }
         }
         .padding(12)

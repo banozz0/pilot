@@ -208,7 +208,7 @@ struct WorkspaceEditorPanel: View {
     private var previewColumn: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                PartLabel(title: "Preview", line: draft.layout == nil && draft.spotWidths.count > 1 ? "drag a line between two spots to set their widths"
+                PartLabel(title: "Preview", line: draft.layout == nil && draft.spotWidths.count > 1 ? "drag a line between spots to resize them"
                                                                                                    : "click a spot to add an app, drag to swap",
                           info: Self.previewInfo)
                 if draft.layout == nil {

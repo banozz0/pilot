@@ -64,9 +64,9 @@ struct MenuBarPage: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         placements
                     }
-                    ForEach(BarGroup.allCases, id: \.self) { groupTile($0, store: store).padding(.top, 12).pageFlows() }
-                    clock(store).padding(.top, 12).pageFlows()
-                    notifications.padding(.top, 12).id(AppSection.notifications).pageFlows()
+                    ForEach(BarGroup.allCases, id: \.self) { groupTile($0, store: store).padding(.top, ink.style.density.padding).pageFlows() }
+                    clock(store).padding(.top, ink.style.density.padding).pageFlows()
+                    notifications.padding(.top, ink.style.density.padding).id(AppSection.notifications).pageFlows()
                     // The pill's block once it ships (PillFeature, Sven on build 2425).
                     if PillFeature.released { PillEditor(extensionBar: extensionBar) }
                 }
@@ -118,7 +118,7 @@ struct MenuBarPage: View {
     /// How to drag, the resets and which bar the strip shows. A block row's layout: in a narrow page the buttons and the
     /// picker go under the words, never past the edge.
     private func instructions(_ store: BarItemsStore) -> some View {
-        BlockRowLayout(spacing: 12, least: 320) {
+        BlockRowLayout(spacing: 12, least: 480) {
             Text("Drag items between the tray and the bar, or along the bar to move them. To group an item, drop it on the Group's dotted outline. To take it out, drag it out or right-click it and pick Ungroup.")
                 .font(ink.ui(13)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

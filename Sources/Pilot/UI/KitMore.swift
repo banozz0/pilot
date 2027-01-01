@@ -21,7 +21,7 @@ struct KitMore<Content: View>: View {
     @State private var roomy = true
 
     /// The index and its inset.
-    static var index: CGFloat { 234 }
+    static var index: CGFloat { 242 }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -151,7 +151,7 @@ private struct MoreBlockTag: ViewModifier {
 }
 
 /// The index: "On More", then each block's name and control count, the one in view marked as the style marks a pick:
-/// Instrument's glyph and raised surface. 212 pt wide, level with the blocks.
+/// Instrument's glyph and raised surface. 220 pt wide, level with the blocks.
 private struct MoreIndex: View {
     @Environment(\.style) private var style
     @Environment(\.ink) private var ink
@@ -183,7 +183,7 @@ private struct MoreIndex: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .frame(width: 212, alignment: .leading)
+        .frame(width: 220, alignment: .leading)
         .padding(.leading, style.density.page - 6)
         .padding(.top, style.density.padding + 12)
         .accessibilityElement(children: .contain).accessibilityLabel("On More")
