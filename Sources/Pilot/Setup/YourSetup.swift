@@ -97,7 +97,7 @@ enum YourSetup {
             return try JSONDecoder().decode(JSONValue.self, from: answer)
         } catch {
             let said = (error as? ChildProcess.Failure).flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.message.utf8)) }?.fields["problem"]?.string
-            ylog.error("setup \(verb, privacy: .public): \(said ?? String(describing: error), privacy: .public)")
+            ylog.error("setup \(verb, privacy: .public): \(said ?? String(describing: error), privacy: .private)")
             throw ControlError(.badValue, said ?? "pilot-setup did not finish")
         }
     }

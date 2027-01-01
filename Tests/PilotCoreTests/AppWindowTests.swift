@@ -227,7 +227,9 @@ struct AppWindowTests {
                                                     // The clock and the workspaces item, on Menu bar's Items (pages-fill, M3).
                                                     "clock": .menuBarItems, "workspaces": .menuBarItems,
                                                     // Keep awake, a card of System's with words of its own (GitHub issue 4).
-                                                    "keep awake": .keepAwake, "caffeinate": .keepAwake, "sleep": .keepAwake]
+                                                    "keep awake": .keepAwake, "caffeinate": .keepAwake, "sleep": .keepAwake,
+                                                    // The whole setup as one file, a card of Pilot's.
+                                                    "second mac": .yourSetup]
 
     @Test("Every word that found a page before the cut finds where that page went, and its old title does too")
     func oldKeywordsFindTheirPlace() {
@@ -261,8 +263,8 @@ struct AppWindowTests {
         for word in ["um", "correct", "scratch that"] { #expect(AppPlace.search(word).contains(AppPlace(.voice, .voiceDictation)), "\(word)") }
         // The input is its own place on System's front.
         #expect(AppPlace.search("microphone").contains(AppPlace(.soundInput)))
-        // Setup was System's name; AI › Setup's title comes first now, System right after it.
-        #expect(AppPlace.search("setup").prefix(2) == [AppPlace(.ai, .aiSetup), AppPlace(.system)])
+        // Setup was System's name; the two titles with the word come first now, System right after them.
+        #expect(AppPlace.search("setup").prefix(3) == [AppPlace(.yourSetup), AppPlace(.ai, .aiSetup), AppPlace(.system)])
         #expect(AppPlace.search("  ").isEmpty && AppPlace.search("zzz").isEmpty)
         #expect(AppPlace.search("work").first == AppPlace(.workspaces))
         // Each old part is found by its old title, at its new place.

@@ -43,6 +43,8 @@ public enum SetupLeft: String, Sendable {
     case missing
     /// A value Pilot cannot read.
     case unread
+    /// A name with a colon or a control character in it: a folder's own icon is the file "Icon" and a return.
+    case oddName
 }
 
 /// Something that was there and did not go, by its name: said on this Mac, never in a file.
@@ -107,7 +109,9 @@ public final class SetupStore {
 
         subscript(_ place: SetupPlace) -> SetupValue? { values[place] }
 
-        mutating func leave(_ name: String, _ why: SetupLeft, _ place: String? = nil) { left.append(.init(name: name, why: why.rawValue, place: place)) }
+        mutating func leave(_ name: String, _ why: SetupLeft, _ place: String? = nil) {
+            left.append(.init(name: String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.value >= 32 && $0.value != 127 })), why: why.rawValue, place: place))
+        }
     }
 
     public func snapshot() throws -> Snapshot {
@@ -120,6 +124,11 @@ public final class SetupStore {
             }
         }
         for root in SetupRoot.allCases { try walk(root, into: &snapshot) }
+        // One that would not read back from a file stays here by name, and the rest is saved.
+        for place in snapshot.values.keys where SetupPlace(place.description) != place {
+            snapshot.values[place] = nil
+            if let (root, path) = place.path { snapshot.leave(path, .oddName, "file:\(root.rawValue)/\(path)") } else { snapshot.leave(place.description, .oddName, place.description) }
+        }
         return snapshot
     }
 

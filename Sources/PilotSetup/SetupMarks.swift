@@ -151,10 +151,11 @@ public struct SetupMarks: Codable, Sendable {
     /// Whether a folder (or link) at `parts` can hold something the pattern names.
     static func leads(_ glob: [String], _ parts: [String]) -> Bool {
         if glob.last == "**", parts.count >= glob.count { return matches(glob.joined(separator: "/"), parts) }
-        return parts.count <= glob.count && zip(glob, parts).allSatisfy { $0 == "**" || names($0, $1) }
+        return parts.count <= glob.count && zip(glob, parts).allSatisfy { $0 == "**" || fits($0, $1) }
     }
 
-    private static func fits(_ pattern: String, _ part: String) -> Bool { names(pattern, part) }
+    /// An ending counts in any spelling, as Pilot reads it: "LIST.MD" is a note.
+    private static func fits(_ pattern: String, _ part: String) -> Bool { names(pattern, part) || pattern.hasPrefix("*.") && names(pattern, part.lowercased()) }
 
     /// A path against `a/*/b` or `a/**`: `*` is one part or a piece of one, a closing `**` any file below.
     static func matches(_ glob: String, _ parts: [String]) -> Bool {
