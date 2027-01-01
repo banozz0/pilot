@@ -1426,7 +1426,7 @@ final class PilotMenu {
             if code == 45 { return .down }
             if code == 35 { return .up }
         }
-        // Line's ⌘1 to ⌘9 run the first nine rows (menu-morph T3); `numbers` is false in the Files view, which keeps them.
+        // ⌘1 to ⌘9 run the rows that wear them (MenuModel.numbersRun); `numbers` is false in the Files view, which keeps them.
         if numbers, flags.contains(.command), flags.isDisjoint(with: [.shift, .option, .control]), let n = Self.digits.firstIndex(of: code) {
             return .number(n + 1)
         }
@@ -1457,9 +1457,6 @@ final class PilotMenu {
     /// A key the panel's monitor offers first (HUD.searchKey): true when the menu takes it, false when it is the search
     /// field's.
     func handle(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String? = nil) -> Bool {
-        // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K; Hub
-        // draws no numbers.
-        let numbers = model.map { $0.look == .column && !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
         if let model, model.ask != nil { return MenuAsk.key(code, flags, in: model, panel: panel) { [weak self] in self?.close(restoreFocus: true) } }
         // An extension row's action key (To-do B) wins over the menu's own: ⌥↑ moves the row, never the selection.
         if let model, !flags.isDisjoint(with: [.command, .option, .control]), model.nav.actions == nil, let row = model.nav.selected,
@@ -1477,7 +1474,7 @@ final class PilotMenu {
             defineAct(act, model)
             return true
         }
-        guard let model, let key = Self.key(code, flags, numbers: numbers, controlMoves: model.look == .hub) else { return false }
+        guard let model, let key = Self.key(code, flags, numbers: model.numbersRun, controlMoves: model.look == .hub) else { return false }
         if model.nav.actions == nil, gridKey(model, key) { return true }
         // Shift+Tab flips these two-way and cycled lists as Tab does.
         let tab = key == .tab || key == .backTab
@@ -2337,7 +2334,7 @@ final class MenuModel {
     /// Line's (LineMenu): Classic's root at 431 wide, else a 750 list as tall as its rows, headings and an answer's card.
     private var lineSize: CGSize {
         if let paneSize { return paneSize }
-        if atRoot { return MenuPanelSize.lineRoot(rows: nav.rows.count, room: room) }
+        if atRoot { return MenuPanelSize.lineRoot(rows: nav.rows.count, headings: nav.homeHeadings.count, room: room) }
         let headings = headings
         let card = cardRoom(headed: headings[0] != nil, row: MenuPanelSize.lineRow)
         return MenuPanelSize.line(shape, rows: nav.rows.count, headings: headings.count, card: card, extra: noMatch ? Self.noMatchRoom : 0,
@@ -2496,8 +2493,12 @@ final class MenuModel {
 extension MenuModel {
     /// A root search: no branch, something typed or a kind Tab shows (Sven 2026-10-12), so the kind tabs show.
     var searchingRoot: Bool { ask == nil && nav.branch == nil && (!nav.query.isEmpty || nav.only != nil) }
-    /// The root as it opens: no branch, nothing typed, no kind shown, not a picker.
-    var atRoot: Bool { nav.branch == nil && !nav.isList && nav.query.isEmpty && nav.only == nil && nav.folder == nil }
+    var atRoot: Bool { nav.atRoot }
+    /// Whether ⌘1 to ⌘9 run the rows that wear them: the favourites as either look opens (launcher-best T13), and any list
+    /// of Column's but the Files view, whose filters they step; never over Cmd+K.
+    var numbersRun: Bool { numbered && nav.actions == nil }
+    /// Whether rows wear a ⌘ number (MenuNavigator.number(at:)).
+    var numbered: Bool { atRoot || look == .column && !nav.inFiles }
     /// A narrow list (the root's, Trigger's, Capture's) shows only the current row's count, key and chevron
     /// (mockup A); the wide ones keep each row's key.
     var quiet: Bool { look == .column && shape == .narrow }

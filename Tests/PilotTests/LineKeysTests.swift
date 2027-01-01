@@ -23,6 +23,25 @@ struct LineKeysTests {
         #expect(PilotMenu.key(18, [], numbers: true) == nil)
     }
 
+    @Test("⌘1 to ⌘9 run rows on the first screen in both looks; typed, in a list, in the Files view and over Cmd+K they are what they were")
+    func whereNumbersRun() {
+        let calendar = MenuEntry(title: "Calendar", target: .app("com.apple.iCal"), home: .apps)
+        func model(_ look: LauncherLook, _ change: (inout MenuNavigator) -> Void = { _ in }) -> MenuModel {
+            var nav = MenuNavigator(entries: [calendar], favourites: ["app:com.apple.iCal"], hub: look == .hub)
+            change(&nav)
+            let model = MenuModel(nav: nav)
+            model.look = look
+            return model
+        }
+        for look in LauncherLook.allCases {
+            #expect(model(look).numbersRun, "\(look)")
+            #expect(!model(look) { _ = $0.handle(.commandK) }.numbersRun, "\(look), Cmd+K")
+            #expect(!model(look) { $0.show(.file) }.numbersRun, "\(look), Files")
+            #expect(model(look) { $0.query = "cal" }.numbersRun == (look == .column), "\(look), typed")
+            #expect(model(look) { $0.show(.app) }.numbersRun == (look == .column), "\(look), a kind")
+        }
+    }
+
     /// One key through the panel's key monitor as Pilot runs it (HUD.searchKey with the menu's handle and beforeTyping),
     /// then to the window when the monitor passes it on, as AppKit would.
     func key(_ c: String, code: UInt16 = 8, flags: NSEvent.ModifierFlags = [], menu: PilotMenu, model: MenuModel, panel: NSPanel,

@@ -43,7 +43,7 @@ struct LineMenu: View {
                             .frame(width: size.width).transition(LineMorph.root(reduce: reduceMotion))
                     } else {
                         MenuBody(model: model, pointer: pointer, actionsFocused: actionsFocused, width: list,
-                                 rowHeight: MenuPanelSize.lineRow, numbered: !model.nav.inFiles)
+                                 rowHeight: MenuPanelSize.lineRow)
                             .frame(width: list).transition(LineMorph.results(reduce: reduceMotion))
                     }
                 }
