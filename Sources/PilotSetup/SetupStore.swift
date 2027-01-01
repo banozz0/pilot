@@ -25,7 +25,11 @@ public final class PreferencesSettings: SetupSettings {
         CFPreferencesSetValue(key as CFString, value as CFPropertyList?, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
     public func flush() throws {
-        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else { throw SetupError("macOS did not save the settings") }
+        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else { throw SetupError("macOS did not save the settings.") }
+        // macOS has written its file by now; this hands it on to the disk.
+        let name = domain as String, path = name.hasPrefix("/") ? name : NSHomeDirectory() + "/Library/Preferences/" + name
+        let file = open(path.hasSuffix(".plist") ? path : path + ".plist", O_RDONLY | O_CLOEXEC)
+        if file >= 0 { fsync(file); close(file) }
     }
 }
 

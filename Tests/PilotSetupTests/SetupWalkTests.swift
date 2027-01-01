@@ -96,7 +96,7 @@ import PilotCore
         let before = bert.state()
         let pressed = bert.twin()
         _ = try pressed.apply.prepare(file, kinds: Self.all, pilot: "1.2")
-        for stop in stride(from: part, to: try steps(), by: 8) {
+        for stop in stride(from: part, to: try steps() - 2, by: 8) {
             let mac = pressed.twin()
             stopping(mac, at: stop, with: SetupError("the disk is full"))
             let result = try #require(mac.apply.run())
@@ -108,18 +108,14 @@ import PilotCore
 
     /// The way back is stopped half way, then finished at the next start.
     @Test func aStopWhilePuttingBackIsFinishedToo() throws {
-        let before = bert.state(), count = try steps()
-        let mac = bert.twin()
+        let before = bert.state(), mac = bert.twin()
         _ = try mac.apply.prepare(file, kinds: Self.all, pilot: "1.2")
-        var taken = 0, undone = 0
+        var undone = 0
         mac.apply.halt = { step in
             if step.hasPrefix("undo ") {
                 undone += 1
                 if undone == 20 { throw SetupHalt() }
-            } else {
-                taken += 1
-                if taken == count { throw SetupError("the disk is full") }
-            }
+            } else if step == "taken" { throw SetupError("the disk is full") }
         }
         _ = mac.apply.run()
         #expect(undone == 20)
@@ -137,7 +133,7 @@ import PilotCore
         _ = mac.apply.run()
         mac.settings.crash()
         let second = SetupApply(mac.store, hasApp: { _ in true })
-        second.halt = { _ in throw SetupHalt() }
+        second.halt = { if !$0.hasPrefix("save ") { throw SetupHalt() } }
         _ = second.run()
         mac.settings.crash()
         #expect(MadeUpMac.differs(before, mac.state()) != [])
@@ -159,7 +155,8 @@ import PilotCore
     private func stopping(_ mac: MadeUpMac, at stop: Int, with error: any Error) {
         var count = 0
         mac.apply.halt = { step in
-            guard !step.hasPrefix("undo ") else { return }
+            // Once all of it is there, a result that cannot be written undoes nothing.
+            guard !step.hasPrefix("undo "), error is SetupHalt || !["save result.json", "clear"].contains(step) else { return }
             defer { count += 1 }
             if count == stop { throw error }
         }
