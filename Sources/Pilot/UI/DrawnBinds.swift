@@ -454,7 +454,7 @@ final class DrawnBindsView: DrawnPageView {
     private func boundKey(_ binds: HomeBinds, _ key: Int64, _ action: String, _ width: CGFloat) -> [Piece] {
         let kit = kit, colors = style.colors, store = engine.binds.store, room = width - 40
         let module = BindsKeyboard.modules[binds.module(action)], custom = store.isChanged(action)
-        let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Brings back the key from \(store.preset.title)") { [weak self] in
+        let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: BindsPage.resetTip(store: store, action: action)) { [weak self] in
             self?.writing { try self?.engine.binds.reset(action) }
         }
         let words = room - 52 - (custom ? reset.size.width + 8 : 0), picture: Piece = switch binds.glyph(action) {

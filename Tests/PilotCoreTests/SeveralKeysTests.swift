@@ -201,6 +201,25 @@ struct SeveralKeysTests {
         #expect(try here.plan(importing: file.json()).keys.isEmpty)
     }
 
+    @Test("Import of several keys for an action that has none that works here keeps every one of them")
+    func importingWithoutFirst() throws {
+        var file = BindStore(presets: Self.tables, actions: Self.actions)
+        for key in ["j", "k", "l"] { try file.add(Self.shell, Key(key)) }
+        try file.add("windows.close", Key("x"))
+        try file.add("windows.close", Key("y"))
+        // The file's first key for the shell command is taken here, and so is Close window's own.
+        var here = BindStore(presets: Self.tables, actions: Self.actions)
+        try here.set("apps.terminal", to: Key("j"))
+        here.replace("apps.browser", with: Key("w"))
+        let plan = try here.plan(importing: file.json())
+        #expect(plan.keys.count == 4)
+        here.apply(plan)
+        #expect(here.triggers(for: Self.shell) == [Key("k"), Key("l")] && here.isDisabled(Self.shell))
+        #expect(here.triggers(for: "windows.close") == [Key("x"), Key("y")] && here.trigger(for: "apps.terminal") == Key("j"))
+        let back = try Self.open(here.json())
+        #expect(back.triggers(for: Self.shell).count == 2 && back.triggers(for: "windows.close").count == 2)
+    }
+
     @Test("A key switched off stays off when it moves, and when its action's other key goes")
     func offStays() throws {
         var store = try Self.open(Self.file([Self.row("preset:easy", Self.shell, "L", off: true), Self.row("preset:easy", Self.shell, "K", off: true)]))

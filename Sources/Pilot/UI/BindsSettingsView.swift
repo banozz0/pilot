@@ -156,7 +156,7 @@ private struct BindsDialogs: ViewModifier {
             .confirmationDialog("Reset every bind to its default?", isPresented: $confirmingResetAll) {
                 Button("Reset all", role: .destructive) { engine.binds.resetAll(); refusal = nil }
             } message: {
-                Text("Every key you set goes back to the \(engine.binds.store.preset.title) layout's default.")
+                Text("Every key you set goes back to the \(engine.binds.store.preset.title) layout's default. The keys you added go away.")
             }
             .confirmationDialog("Switch layouts?", isPresented: Binding(get: { switchingTo != nil }, set: { if !$0 { switchingTo = nil } }),
                                 presenting: switchingTo) { target in

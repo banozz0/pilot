@@ -253,10 +253,12 @@ struct BindPlan: Equatable {
         let freed = key.flatMap { adds || has.count != 1 || has == [$0] ? nil : has.first }
         self.init(key: key, name: target.map(name), opens: target.flatMap(AppLink.init(id:)) != nil, holder: holder.map(name), freed: freed)
         (self.has, holderID) = (has, holder)
-        holderKeeps = holder.flatMap { store.triggers(for: $0).first { $0 != key }?.label }
-        already = key.map(has.contains) ?? false
+        holderKeeps = key.flatMap { key in holder.flatMap { store.triggers(for: $0, without: key, from: old, on: oldKey).first?.label } }
+        // Another key of the edited action's own: saving would only take the edited one away, which Unbind says it does.
+        let own = key.map { key in target == old && old.map { store.triggers(for: $0).contains(key) && key != oldKey ?? store.trigger(for: $0) } ?? false } ?? false
+        already = own || key.map(has.contains) ?? false
         // On it already: nothing to save, unless the edited bind gives its key up.
-        if already, old == nil { enabled = false }
+        if already, own || old == nil { enabled = false }
     }
 
     var holderID: String?

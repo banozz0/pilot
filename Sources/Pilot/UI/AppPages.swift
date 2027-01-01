@@ -110,7 +110,7 @@ struct ConflictsPage: View {
             if !refused.isEmpty {
                 PageSection(title: "Pilot actions without their key") {
                     Card {
-                        ForEach(refused, id: \.trigger) { r in
+                        ForEach(refused, id: \.self) { r in
                             CardRow {
                                 Text(engine.action(r.action)?.label ?? r.action)
                                 Spacer()

@@ -12,7 +12,7 @@ public struct BindStore: Equatable, Sendable {
     public enum LoadError: Error, Equatable { case newerVersion(Int), unreadable(String) }
 
     /// A bind the last load could not keep, because another held its trigger first.
-    public struct Refusal: Equatable, Sendable {
+    public struct Refusal: Hashable, Sendable {
         public var action: String, trigger: Key, takenBy: String
         public init(action: String, trigger: Key, takenBy: String) { self.action = action; self.trigger = trigger; self.takenBy = takenBy }
     }
@@ -574,7 +574,16 @@ public struct BindStore: Equatable, Sendable {
     public func isCustom(_ action: String) -> Bool { custom.keys.contains(action) }
 
     /// Anything about its keys was set by hand, a key beside its first included: what Reset puts back.
-    public func isChanged(_ action: String) -> Bool { isCustom(action) || more.values.contains { $0.action == action } }
+    public func isChanged(_ action: String) -> Bool { isCustom(action) || hasAdded(action) }
+
+    /// It has a key beside its first one, one another action holds included: what Reset takes off.
+    public func hasAdded(_ action: String) -> Bool { more.values.contains { $0.action == action } }
+
+    /// The keys `action` is left with once `key` goes to another action, and with it the key `on` (its first, unsaid) when it is
+    /// `old`, the bind the editor gives to that action.
+    public func triggers(for action: String, without key: Key, from old: String? = nil, on oldKey: Key? = nil) -> [Key] {
+        triggers(for: action).filter { $0 != key && !(action == old && $0 == oldKey ?? triggers[action]) }
+    }
 
     /// The key the active preset's layout gives `action`, whatever was set by hand: what Reset puts back.
     public func defaultTrigger(for action: String) -> Key? { defaults[action] }
@@ -817,7 +826,8 @@ public struct BindStore: Equatable, Sendable {
     public mutating func apply(_ plan: Import) {
         for r in plan.added + plan.changed { assign(r.action, r.trigger) }
         rebuild()
-        for r in plan.keys { if let key = r.trigger { put(r.action, key) } }
+        // Rebuilt after each: the next key goes beside this one only once this one runs.
+        for r in plan.keys { if let key = r.trigger { put(r.action, key); rebuild() } }
         disabled.formUnion(plan.switchedOff)
         for var b in plan.apps {
             b.disabled = b.action.map(Self.arrivesOff) ?? false

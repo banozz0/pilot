@@ -126,7 +126,9 @@ struct InstrumentBindsList: View {
                 if let warning = row.warning { Text(warning).styleText(\.caption).foregroundStyle(style.color(\.accentText)).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
-            if row.custom { Button("Reset") { reset(row.id) }.buttonStyle(InstrumentButtonStyle(kind: .ghost)) }
+            if row.custom {
+                Button("Reset") { reset(row.id) }.buttonStyle(InstrumentButtonStyle(kind: .ghost)).help(BindsPage.resetTip(store: engine.binds.store, action: row.id))
+            }
             Button(unbound ? "Bind" : "Change") { edit(row) }.buttonStyle(InstrumentButtonStyle())
         }
         .padding(.horizontal, 18).padding(.vertical, 9)

@@ -43,6 +43,19 @@ struct BindEditorTests {
         #expect(!third.offersMove && third.freed == nil && third.sentence == "Hyper+Y runs apps.terminal too.")
         #expect(plan("apps.files", Self.ret).taken?.rest == "Save gives it to apps.files. apps.terminal keeps Hyper+T.")
 
+        // The bind on Hyper+T goes to Files on Terminal's other key: Terminal is left with none.
+        func edit(_ target: String, _ key: Key, on oldKey: Key) -> BindPlan { BindPlan(store: store, key: key, target: target, editing: "apps.terminal", on: oldKey) { $0 } }
+        #expect(edit("apps.files", Self.ret, on: Self.t).taken?.rest == "Save gives it to apps.files. apps.terminal is left with no key.")
+        var after = store
+        try? BindWrite.save(edit("apps.files", Self.ret, on: Self.t), "apps.files", to: Self.ret, from: "apps.terminal", on: Self.t, in: &after)
+        #expect(after.triggers(for: "apps.terminal").isEmpty && after.triggers(for: "apps.files") == [Key("f"), Self.ret])
+        // A key changed to the action's other one is no save: it would take a key away unsaid.
+        for (key, oldKey) in [(Self.ret, Self.t), (Self.t, Self.ret)] {
+            let other = edit("apps.terminal", key, on: oldKey)
+            #expect(!other.enabled && other.taken == nil && other.sentence == "apps.terminal is on \(key.label) already.")
+        }
+        #expect(edit("apps.terminal", Self.t, on: Self.t).enabled)
+
         let runs = BindPlan(key: Key("e", .leftAlt, hyper: false), name: "Clipboard history", opens: false, holder: nil, freed: nil)
         #expect(runs.sentence == "Left Alt+E runs Clipboard history.")
     }
