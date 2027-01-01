@@ -107,7 +107,7 @@ final class Binds {
     /// The log line of a bind written: `action` on `key`, its other keys, the one of `had` it gave up for it, and `other`,
     /// which Replace took the key from.
     private func logBind(_ action: String, on key: Key?, left other: String? = nil, from old: String?, had: [Key] = []) {
-        let has = store.triggers(for: action), freed = key == nil ? nil : had.first { !has.contains($0) }
+        let has = store.triggers(for: action), freed = BindsPage.freed(store: store, action: action, on: key, had: had)
         log.notice("binds: \(BindsPage.bindLog(action, on: key, also: has.filter { $0 != key }, left: other, still: other.flatMap(self.store.trigger(for:)), from: old, freed: freed), privacy: .public)")
     }
 

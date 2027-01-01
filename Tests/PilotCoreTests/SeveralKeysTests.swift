@@ -272,6 +272,18 @@ struct SeveralKeysTests {
         #expect(try Self.open(store.json()).isDisabled(Self.shell))
     }
 
+    @Test("The log names the key a move freed: the one that moved, not the action's first")
+    func freedKey() throws {
+        var store = BindStore(presets: Self.tables, actions: Self.actions)
+        try store.add("apps.launcher", Key("l"))
+        let had = store.triggers(for: "apps.launcher")
+        try store.set("apps.launcher", to: Key("m"), from: "apps.launcher", on: Key("l"))
+        #expect(had == [Key("space"), Key("l")])
+        #expect(BindsPage.freed(store: store, action: "apps.launcher", on: Key("m"), had: had) == Key("l"))
+        try store.set("apps.launcher", to: nil)
+        #expect(BindsPage.freed(store: store, action: "apps.launcher", on: nil, had: had) == nil)
+    }
+
     @Test("A key set by hand is told from the preset's own, whichever is the action's first")
     func byHand() throws {
         var store = BindStore(presets: Self.tables, actions: Self.actions)

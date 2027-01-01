@@ -79,7 +79,7 @@ struct BindsPageTests {
         #expect(BindsPage.rows(store: store, actions: actions, tab: .unbound).map(\.id) == ["apps.open:com.apple.Notes"])
     }
 
-    @Test("Editing a bind's action: its own key is no clash, a third action's still is, and Replace leaves that one with no key")
+    @Test("Editing a bind's action with Replace leaves the action that had the key with none")
     func clashWhileMoving() {
         var store = BindStore(defaults: Self.defaults)
         let textEdit = "apps.open:com.apple.TextEdit"
