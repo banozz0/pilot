@@ -447,7 +447,7 @@ public enum SystemStats {
                     },
                     now.batteryPower.map {
                         Row(name: "Battery power", value: String(format: "%.1f °C · %.1f V · %.2f A · %.1f W", $0.celsius, $0.volts, $0.amps, $0.volts * $0.amps),
-                            explanation: "The battery's temperature, voltage, current and power. Current and power are negative while it drains.")
+                            explanation: "The battery's temperature, voltage, current and power. The last two are negative while it drains.")
                     }]
         } ?? []
         let devices = slow.bluetooth.map { Row(name: $0.name, value: $0.level, explanation: "Bluetooth battery.") }
@@ -472,7 +472,7 @@ public enum SystemStats {
                         explanation: "How much your apps and macOS use. The pressure tells you whether your Mac is running short."),
                     Row(name: "RAM use", value: "app \(binary(m.app, digits: 1)) · wired \(binary(m.wired * m.pageSize, digits: 1)) · compressed "
                             + "\(binary(m.compressed * m.pageSize, digits: 1)) · free \(binary(m.total > m.used ? m.total - m.used : 0, digits: 1)) GB",
-                        explanation: "App is what your apps use, and wired is what macOS keeps in place. Compressed is what it squeezed to make space, and free is what is left."),
+                        explanation: "What your apps use, what macOS keeps in place, what it compressed to save space, and what is free."),
                     Row(name: "Swap", value: m.swapTotal == 0 ? "none" : "\(binary(m.swapUsed, digits: 1)) of \(binary(m.swapTotal, digits: 1)) GB",
                         explanation: "Memory that macOS moved to the disk when it ran short. Your Mac gets slower while this grows.")]),
             (.disk, [Row(name: "Disk", value: slow.disk.map { "\(decimal(Double($0.available))) free of \(decimal(Double($0.total)))" } ?? "—",

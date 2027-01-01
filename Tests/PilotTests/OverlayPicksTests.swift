@@ -18,7 +18,7 @@ struct OverlayPicksTests {
         #expect(AppPlace.search("cheat sheet").first == AppPlace(.overlay))
         // Named in full: inside #expect's expansion a bare `.overlay` is not read as AppSection's.
         #expect(!InstrumentFrame.pageOwnsBar(.binds, section: AppSection.mouse))
-        #expect(OverlayPicksBlocks.intro(delay: HoldOverlay.delay).hasPrefix("Hold Hyper 0.4 s"), "the page says how to open the overlay")
+        #expect(OverlayPicksBlocks.intro(delay: HoldOverlay.delay).hasPrefix("Hold Hyper for 0.4 s"), "the page says how to open the overlay")
     }
 
     static let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))

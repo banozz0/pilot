@@ -297,7 +297,7 @@ struct GiphyTests {
         #expect(rows[0].kindWord == "GIF" && rows[0].returnLabel == "Paste" && rows[0].frecencyKey == "sticker:giphy:3o7abKhOpu0NwenH3O")
         let ask = Giphy.keyRow(refused: false, query: "")
         #expect(ask.title == "Add a GIPHY key to search the web" && ask.returnLabel == "Open" && ask.frecencyKey == nil)
-        #expect(Giphy.keyRow(refused: true, query: "").title.contains("refused"))
+        #expect(Giphy.keyRow(refused: true, query: "").title == "GIPHY didn't accept your key. Replace it")
         #expect(ask.target == .openPage(AppPlace(.menu, .abilities)) && ask.kind == .sticker, "listed with the stickers, so the next search replaces it")
         // The branch keeps every row GIPHY found, whatever its title, for the text it answered.
         var nav = MenuNavigator(entries: [], branch: .stickers)
