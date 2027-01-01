@@ -28,7 +28,7 @@ extension KeepAwake.Length {
     init?(word: String) {
         let word = word.trimmingCharacters(in: .whitespaces)
         if word == "until-off" || word == "∞" { self = .untilOff; return }
-        guard let seconds = Reminders.duration(word), seconds.truncatingRemainder(dividingBy: 60) == 0,
+        guard let seconds = Reminders.duration(word), seconds <= Double(Self.range.upperBound * 60), seconds.truncatingRemainder(dividingBy: 60) == 0,
               Self.range.contains(Int(seconds / 60)) else { return nil }
         self.init(minutes: Int(seconds / 60))
     }

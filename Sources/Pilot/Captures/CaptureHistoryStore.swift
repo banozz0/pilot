@@ -166,7 +166,7 @@ final class CaptureHistoryStore {
         let cap = capGB
         Task { @MainActor in
             defer { trimming = false }
-            let over = CaptureHistory.overCap(await entries(), capBytes: cap * 1_000_000_000)
+            let over = CaptureHistory.overCap(await entries(), capBytes: min(cap, Int.max / 1_000_000_000) * 1_000_000_000)
             var moved = 0
             for entry in over {
                 guard capGB == cap, !recording else { break }
