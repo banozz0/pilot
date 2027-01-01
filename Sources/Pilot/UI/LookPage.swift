@@ -865,26 +865,3 @@ struct AppsShowAsBlock: View {
         .moreBlock(.appsShowAs)
     }
 }
-
-/// Launcher's More: Hyper+Space look (`launcher.look`, launcher-familiar): Hub or Column for Hyper+Space. A new install starts on
-/// Hub, one from before keeps Column (DefaultsSnapshot); the settings window's pick reaches the main app as `set`
-/// (SettingsForwarder, ADR 0019).
-struct LauncherLookBlock: View {
-    @Environment(\.ink) private var ink
-    @Bindable var look: Look
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CalmHeading(title: AppSection.launcherLook.title) { InfoMark(text: LookPage.Info.launcherLook) }
-            HStack(spacing: 16) {
-                Text(look.launcherLook == .hub ? "Favourites, suggestions and every app under a big search box." : "Pilot's own: one line that grows as you type.")
-                    .foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Segments(selection: $look.launcherLook, options: LauncherLook.allCases.map { ($0, $0.label) }, label: "Hyper+Space look")
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .blockSurface()
-        }
-        .moreBlock(.launcherLook)
-    }
-}

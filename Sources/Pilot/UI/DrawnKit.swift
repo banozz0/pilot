@@ -114,9 +114,26 @@ struct DrawnSpot {
     var info: String?
     var twice: (() -> Void)?
     var pointed: ((Bool) -> Void)?
+    /// Dragged from here once the mouse moved 4 pt; less is a press.
+    var drag: DrawnDrag?
+    /// What VoiceOver offers beside the press ("Move up").
+    var actions: [(name: String, act: () -> Void)] = []
+    /// A switch, which VoiceOver says is on or off.
+    var switches = false
     var rect = CGRect.zero
     /// Its strokes in the sheet, for the press.
     var ops: Range<Int> = 0..<0
+}
+
+/// A drag, told with the mouse's place in the window. It goes on while its panel's sheet is written anew, and over other panels:
+/// who started it draws what is carried and decides where it lands.
+@MainActor
+struct DrawnDrag {
+    var began: (CGPoint) -> Void
+    var moved: (CGPoint) -> Void
+    var ended: (CGPoint) -> Void
+    /// Escape, or the window lost the mouse.
+    var cancelled: () -> Void
 }
 
 /// What a panel paints, back to front, what it says and what can be pressed.
@@ -128,7 +145,7 @@ final class DrawnSheet {
         case words(DrawnWords, CGPoint, Paint, CGFloat)
         /// In its own colours, or all in one.
         case image(NSImage, CGRect, CGFloat, Paint?)
-        case clip(CGRect), unclip
+        case clip(CGPath), unclip
         /// What is between, see-through as one.
         case fade(CGFloat, CGRect), unfade
         /// A fill only while the pointer is on the spot it is in.
@@ -169,8 +186,9 @@ final class DrawnSheet {
         if !inSpot { said.append((words.text, rect, heading)) }
     }
     func image(_ image: NSImage, _ rect: CGRect, _ opacity: CGFloat = 1, tint: Paint? = nil) { ops.append((.image(image, rect, opacity, tint), rect)) }
-    func clipped(_ rect: CGRect, _ body: () -> Void) {
-        ops.append((.clip(rect), .infinite)); body(); ops.append((.unclip, .infinite))
+    func clipped(_ rect: CGRect, _ radius: CGFloat = 0, _ body: () -> Void) { clipped(Self.round(rect, radius), body) }
+    func clipped(_ path: CGPath, _ body: () -> Void) {
+        ops.append((.clip(path), .infinite)); body(); ops.append((.unclip, .infinite))
     }
     /// `body`, all in `rect`, at `opacity` as one.
     func faded(_ opacity: CGFloat, _ rect: CGRect, _ body: () -> Void) {
@@ -178,12 +196,13 @@ final class DrawnSheet {
         ops.append((.fade(opacity, rect), rect)); body(); ops.append((.unfade, rect))
     }
     func hover(_ path: CGPath, _ paint: Paint) { ops.append((.hover(path, paint), path.boundingBox)) }
+    /// What can be pressed inside `body` lies over it, and comes after it for Tab.
     func press(_ spot: DrawnSpot, _ body: () -> Void) {
-        let start = ops.count
+        let start = ops.count, at = spots.count
         quietly(body)
         var spot = spot
         spot.ops = start..<ops.count
-        spots.append(spot)
+        spots.insert(spot, at: at)
     }
     /// Where spot `i` is in `next`, written after this; nil once it is gone, or when one of several alike is.
     func place(of i: Int, in next: DrawnSheet) -> Int? {
@@ -383,7 +402,7 @@ final class DrawnPanel: NSView {
                 context.fill(rect)
                 context.endTransparencyLayer()
                 context.restoreGState()
-            case .clip(let rect): context.saveGState(); context.clip(to: rect)
+            case .clip(let path): context.saveGState(); context.addPath(path); context.clip()
             case .unclip: context.restoreGState()
             case .fade(let opacity, let rect):
                 context.saveGState()
@@ -434,10 +453,48 @@ final class DrawnPanel: NSView {
         owner?.unring()
         guard let i = spot(at: convert(event.locationInWindow, from: nil)) else { return movesWindow ? window?.performDrag(with: event) ?? () : super.mouseDown(with: event) }
         held = i
+        (drag, downAt) = (sheet.spots[i].drag, event.locationInWindow)
         if sheet.spots[i].shrinks { setNeedsDisplay(sheet.spots[i].rect) }
         if event.clickCount == 2 { sheet.spots[i].twice?() }
     }
+    override func mouseDragged(with event: NSEvent) {
+        guard let drag else { return super.mouseDragged(with: event) }
+        let at = event.locationInWindow
+        if escape == nil {
+            guard hypot(at.x - downAt.x, at.y - downAt.y) >= 4 else { return }
+            held = nil
+            needsDisplay = true
+            // The keys go to the window's first view, not to this panel.
+            escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.keyCode == 53 else { return event }
+                self?.endDrag()?.cancelled()
+                return nil
+            }
+            lost = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.endDrag()?.cancelled() }
+            }
+            drag.began(downAt)
+        }
+        drag.moved(at)
+    }
+    /// The drag in hand, kept by itself: the sheet it began on may be gone.
+    private var drag: DrawnDrag?
+    private var downAt = CGPoint.zero
+    private var escape: Any?, lost: (any NSObjectProtocol)?
+    private func endDrag() -> DrawnDrag? {
+        defer { drag = nil }
+        guard let escape else { return nil }
+        NSEvent.removeMonitor(escape)
+        lost.map(NotificationCenter.default.removeObserver)
+        (self.escape, lost) = (nil, nil)
+        return drag
+    }
+    override func viewWillMove(toWindow next: NSWindow?) {
+        super.viewWillMove(toWindow: next)
+        if next !== window { endDrag()?.cancelled() }
+    }
     override func mouseUp(with event: NSEvent) {
+        if let drag = endDrag() { return drag.ended(event.locationInWindow) }
         guard let i = held, sheet.spots.indices.contains(i) else { return super.mouseUp(with: event) }
         held = nil
         let spot = sheet.spots[i]
@@ -492,7 +549,14 @@ final class DrawnPanel: NSView {
         }
         all += sheet.spots.enumerated().map { i, spot in
             let element = DrawnButtonElement()
-            element.setAccessibilityRole(.button)
+            element.setAccessibilityRole(spot.switches ? .checkBox : .button)
+            if spot.switches {
+                element.setAccessibilitySubrole(.switch)
+                element.setAccessibilityValue(spot.on ? 1 : 0)
+            }
+            if !spot.actions.isEmpty {
+                element.setAccessibilityCustomActions(spot.actions.map { action in NSAccessibilityCustomAction(name: action.name) { action.act(); return true } })
+            }
             element.setAccessibilityLabel(spot.label)
             element.setAccessibilityHelp(spot.tip)
             element.setAccessibilitySelected(spot.on)
@@ -625,6 +689,16 @@ struct DrawnParts {
         return remove == nil ? face.pressed(DrawnSpot(label: label ?? title, tip: tip, shrinks: true, act: act)) : face
     }
 
+    /// An on/off switch (InstrumentSwitchFace).
+    func toggle(_ label: String, on: Bool, enabled: Bool = true, tip: String? = nil, flip: @escaping () -> Void) -> Piece {
+        Piece(size: CGSize(width: 28, height: 16)) { sheet, at in
+            let box = CGRect(origin: at, size: CGSize(width: 28, height: 16))
+            sheet.fill(CGPath(roundedRect: box, cornerWidth: 8, cornerHeight: 8, transform: nil), dim(on ? colors.accent : colors.line3, enabled))
+            sheet.fill(CGPath(ellipseIn: CGRect(x: on ? box.maxX - 14 : box.minX + 2, y: box.minY + 2, width: 12, height: 12), transform: nil), dim(colors.knob, enabled))
+        }
+        .pressed(DrawnSpot(id: "switch \(label)", label: label, tip: tip, on: on, enabled: enabled, act: flip, switches: true))
+    }
+
     /// Choices on a sunk track (InstrumentSegments).
     func segments(_ options: [(title: String, on: Bool, act: () -> Void)]) -> Piece {
         Piece.row(options.map { option in
@@ -640,14 +714,48 @@ struct DrawnParts {
         }
     }
 
-    /// A card's face and ring, its lit top over glass (styleSurface(\.card)).
-    func card(_ sheet: DrawnSheet, _ box: CGRect, depth: StyleDepth, fill: Paint, radius: CGFloat) {
-        for shadow in depth.shadows { sheet.fill(box.offsetBy(dx: 0, dy: shadow.y), radius, shadow.color) }
-        sheet.fill(box, radius, fill)
+    /// A card's face and ring, its lit top over glass (styleSurface(\.card)). `hole` stays open to what lies under the panel (DrawnDesk).
+    func card(_ sheet: DrawnSheet, _ box: CGRect, depth: StyleDepth, fill: Paint, radius: CGFloat, hole: CGPath? = nil) {
+        func face(_ box: CGRect, _ paint: Paint) {
+            guard let hole else { return sheet.fill(box, radius, paint) }
+            if paint.alpha > 0 { sheet.fill(DrawnSheet.round(box, radius).subtracting(hole), paint) }
+        }
+        for shadow in depth.shadows { face(box.offsetBy(dx: 0, dy: shadow.y), shadow.color) }
+        face(box, fill)
         if let lit = depth.highlight {
             sheet.clipped(CGRect(x: box.minX, y: box.minY, width: box.width, height: 1.5)) { sheet.ring(box, radius, lit) }
         }
         if let ring = depth.ring { sheet.ring(box, radius, ring) }
+    }
+
+    /// Pilot's mark, its first box in `first` (InstrumentMark).
+    func mark(_ side: CGFloat, _ paint: Paint, _ first: Paint) -> Piece {
+        Piece(size: CGSize(width: side, height: side)) { sheet, at in
+            var move = CGAffineTransform(translationX: at.x, y: at.y)
+            for (boxes, paint) in [(1..<4, paint), (0..<1, first)] {
+                PilotMarkShape.path(side, flipped: true, boxes: boxes).normalized(using: .evenOdd).copy(using: &move).map { sheet.fill($0, paint) }
+            }
+        }
+    }
+
+    /// A card's head, and the room left and right in one.
+    var head: CGFloat { style.points(44) }
+    static let side: CGFloat = 18
+    /// What a card of `size` has under its head, inside its margins.
+    func room(in size: CGSize) -> CGRect {
+        CGRect(x: Self.side, y: head + 1 + Self.side, width: size.width - Self.side * 2, height: size.height - head - 1 - Self.side * 2)
+    }
+    /// A card of a set size with its head, at its panel's corner; `holes` in it show what lies under the panel (DrawnDesk).
+    func headed(_ size: CGSize, _ symbol: String, _ title: String, info: String? = nil, _ tail: [Piece] = [], holes: [CGPath] = [], _ inside: @escaping (DrawnSheet) -> Void) -> Piece {
+        let hole = holes.dropFirst().reduce(holes.first) { $0?.union($1) }
+        let start = Piece.row([icon(symbol, colors.text3).boxed(width: 20), text(title, \.title, colors.text, heading: true)] + (info.map { [self.info($0)] } ?? []), gap: 10)
+        let line = Piece.ends(start, .row(tail, gap: 2), width: size.width - Self.side * 2, height: head)
+        return Piece(size: size) { sheet, at in
+            card(sheet, CGRect(origin: at, size: size), depth: style.depth.card, fill: colors.panel, radius: style.radii.card, hole: hole)
+            line.put(sheet, CGPoint(x: at.x + Self.side, y: at.y))
+            sheet.rule(at.x, at.y + head, size.width)
+            inside(sheet)
+        }
     }
 
     /// `piece` on a card's face.

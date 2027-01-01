@@ -255,7 +255,7 @@ class DrawnPageView: DrawnView {
         scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = page
         addSubview(scroll)
-        add(top)
+        if hasBar { add(top) }
         scroll.contentView.postsBoundsChangedNotifications = true
         watch(.default, NSView.boundsDidChangeNotification, scroll.contentView) { [weak self] in self?.scrolled(); self?.furnish() }
         watch(.default, NSScroller.preferredScrollerStyleDidChangeNotification) { [weak self] in self?.redoAll() }
@@ -267,9 +267,13 @@ class DrawnPageView: DrawnView {
     var part: String { "" }
     /// The page's bar: its title and what the page keeps there.
     func bar() -> Piece { .space(width) }
+    /// Off where the window's own frame draws the page's bar.
+    var hasBar: Bool { true }
     /// Writes the page's own panels.
     func writeParts() {}
     var blocks: [DrawnBlock] { [] }
+    /// Where in the page the part `place` names stands, for a link to it; a block's is known.
+    func frame(of place: AppSection) -> CGRect? { nil }
     /// Stands the parts, then the blocks with `standBlocks`; how tall the page is.
     func stand() -> CGFloat { standBlocks(x: 0, y: 0, width: width - track) }
     /// The page shows or hides, or its window came or went.
@@ -284,11 +288,17 @@ class DrawnPageView: DrawnView {
     /// The room a scroll bar that always shows takes from the page.
     var track: CGFloat { NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0 }
 
+    /// The page's column, centred: where it starts, and how wide it is.
+    var middle: (x: CGFloat, width: CGFloat) {
+        let room = width - track, wide = min(room - InstrumentBindsPage.side(width, style) * 2, HomeGrid.most)
+        return (((room - wide) / 2).rounded(), wide)
+    }
+
     override final func compose() {
-        write(top) {
+        if hasBar { write(top) {
             let bar = self.bar(), width = width
             return Piece(size: CGSize(width: width, height: bar.size.height + 1)) { bar.put($0, $1); $0.rule($1.x, $1.y + bar.size.height, width) }
-        }
+        } }
         writeParts()
         if framed || landing != nil { writeBlocks(); return PageSwitchTiming.drew(part) }
         PageSwitchTiming.drawing.insert(part)
@@ -324,8 +334,8 @@ class DrawnPageView: DrawnView {
         scrolled()
         guard let landing, let place = landing.place else { return }
         self.landing = nil
-        if let block = standing.first(where: { $0.place == place }) {
-            scroll.contentView.scroll(to: CGPoint(x: 0, y: min(block.view.frame.minY, max(0, page.frame.height - scroll.contentView.bounds.height))))
+        if let at = standing.first(where: { $0.place == place })?.view.frame ?? frame(of: place) {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: min(at.minY, max(0, page.frame.height - scroll.contentView.bounds.height))))
             scroll.reflectScrolledClipView(scroll.contentView)
         }
         Task { landing.landed() }

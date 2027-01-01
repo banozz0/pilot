@@ -71,7 +71,7 @@ struct ClassicRoot: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ClassicHeading(title: "go to", height: MenuPanelSize.classicRootHeading)
+                    ClassicHeading(title: "go to")
                     ForEach(Array(nav.rows.enumerated()), id: \.element.id) { index, entry in
                         ClassicRootRow(row: entry, on: index == nav.selection, right: model.waitingNote(entry), height: row)
                             .pointerRow(pointing, index)
@@ -119,10 +119,9 @@ private struct ClassicRootRow: View {
 
 /// A heading as a rule with its name in it, `── windows ─────────`: lowercase, in the quiet colour, a terminal's way of
 /// dividing a list (Classic Shell, Q139).
-struct ClassicHeading: View {
+private struct ClassicHeading: View {
     @Environment(\.style) private var style
     let title: String
-    var height: CGFloat = MenuPanelSize.instrumentHeading
 
     var body: some View {
         HStack(spacing: 8) {
@@ -131,7 +130,7 @@ struct ClassicHeading: View {
             Rectangle().fill(style.color(\.line)).frame(height: 1)
         }
         .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+        .frame(maxWidth: .infinity, minHeight: MenuPanelSize.classicRootHeading, maxHeight: MenuPanelSize.classicRootHeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isHeader)

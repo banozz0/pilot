@@ -38,34 +38,27 @@ struct MenuRootSettingsTests {
         browsers.bookmarks = true
         #expect(mine.root.shownRows().last == .extra(marks))
     }
+}
 
-    @Test("The Menu block lists every root row with its switch, and Reset once changed")
-    func renders() throws {
-        let look = LookPageTests().look().0
-        let settings = MenuRootSettings(defaults: Self.defaults())
-        settings.root.move(.system, to: 0)
-        settings.root.show(.clean, false)
-        var text = "", rows = ""
-        let view = MenuRootBlock(settings: settings).padding(20)
-            .frame(width: 760, height: 560, alignment: .top).background(Theme.background).pilotTheme(look: look)
-        try LookPageTests().hosted(view, height: 560) { host in
-            let rep = try #require(snapshot(host, scale: 2))
-            if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
-                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "menu-root.png"))
+extension SharedLook {
+    @MainActor @Suite("Your menu drawn") struct YourMenuDrawn {
+        @Test("Your menu draws the look picked, its rows in order, and one taken off under More rows")
+        func draws() throws {
+            let settings = MenuRootSettings(defaults: MenuRootSettingsTests.defaults()), look = Look.shared, was = look.launcherLook
+            defer { look.launcherLook = was }
+            settings.root.move(.system, to: 0)
+            settings.root.show(.clean, false)
+            let model = AppWindowModel(defaults: MenuRootSettingsTests.defaults())
+            let view = DrawnLauncherView(engine: try HomeRenders.engine(), model: model, settings: settings, style: StyleTokens.of(look.style, theme: look.theme))
+            for (choice, heading) in [(LauncherLook.column, "go to"), (.hub, "Go to")] {
+                look.launcherLook = choice
+                view.frame = CGRect(x: 0, y: 0, width: 1650 + (choice == .hub ? 1 : 0), height: 1100)
+                view.layoutSubtreeIfNeeded()
+                let sheets = view.panels.map(\.sheet), spots = sheets.flatMap(\.spots)
+                #expect(sheets.flatMap(\.said).contains { $0.text == heading }, "\(choice) not drawn")
+                #expect(spots.compactMap(\.id).filter { $0.hasPrefix("row ") }.prefix(3) == ["row system", "row apps", "row learn"])
+                #expect(spots.contains { $0.label == "Add Clean" } && !spots.contains { $0.id == "row clean" })
             }
-            text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
-            // Read whole, Vision joins a row's icon to its label and, on a slightly different layout of the same page
-            // (the full run's), drops the row: "Install" went missing. So the labels are read in the column right of the
-            // icons, where each stands alone.
-            let cg = try #require(rep.cgImage)
-            let labels = try #require(cg.cropping(to: CGRect(x: 80 * 2, y: 0, width: cg.width - 80 * 2, height: cg.height)))
-            rows = try recognisedText(in: NSBitmapImageRep(cgImage: labels)).map(\.text).joined(separator: "\n")
-        }
-        for line in ["What the menu shows first", "Reset to default"] {
-            #expect(text.contains(line), "\(line) missing, read: \(text)")
-        }
-        for line in ["System", "Apps", "Learn", "Actions", "Install", "Remove", "Update", "Clean", "Extensions"] {
-            #expect(rows.contains(line), "\(line) missing, read: \(rows)")
         }
     }
 }
