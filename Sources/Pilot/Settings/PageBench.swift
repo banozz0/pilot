@@ -6,6 +6,7 @@ import SwiftUI
 /// Dev builds' bench (speed spec T30): in an offscreen settings process of a dev build, `PILOT_PAGE_BENCH=<out.json>` walks
 /// the pages of `PILOT_BENCH_PLAN` (`binds,upkeep,general,…`) `PILOT_BENCH_ROUNDS` times and writes each visit's times.
 /// `PILOT_BENCH_SAMPLE=1` samples the main thread a thousand times a second during the visits, its stacks beside the times.
+/// `PILOT_BENCH_SIZE=<width>x<height>` is the window's size, else the one it first opens with.
 /// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=0` shows the SwiftUI Binds; one build shows all.
 /// `PILOT_BENCH_FILM=<folder>` keeps a picture of the window after each redraw of a visit, named by its time in the visit.
 /// `PILOT_BENCH_CHECK=1` tries the drawn page's keys, mouse, search and VoiceOver.
@@ -18,6 +19,10 @@ enum PageBench {
     nonisolated static let kept: Int? = PilotStore.isDevBuild || isTestRun ? env["PILOT_KEPT"].flatMap(Int.init) : nil
     /// `PILOT_BENCH_BUILD`: `whole` builds a page in its first frame, `two` its first frame and then the rest in one go.
     nonisolated static let build: String? = isOn ? env["PILOT_BENCH_BUILD"] : nil
+    nonisolated static let size: NSSize? = {
+        let sides = isOn ? (env["PILOT_BENCH_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) } : []
+        return sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : nil
+    }()
 
     struct Visit: Codable {
         var page: String, first: Bool, drawn = 0.0, whole: Double? = nil

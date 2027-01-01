@@ -618,6 +618,7 @@ final class PageDeck: NSView {
                 stage.step = .max
                 host.layoutSubtreeIfNeeded()
                 half.turns.append(ContinuousClock.now - start)
+                PageBench.pass(ContinuousClock.now - start)
                 finish(key, half)
             }
             return
