@@ -81,6 +81,16 @@ struct SettingsLastChangeTests {
         #expect(atEnd.map { $0 > 24 } == true, "the store held \(atEnd ?? -1) as the process ended")
     }
 
+    @Test("A change already on its way to the main app is answered before the process ends")
+    func sendUnderwayAtTheClose() async throws {
+        let engine = Engine()
+        var answered = false
+        SettingsForwarder.begin { try? await Task.sleep(for: .milliseconds(50)); answered = true }
+        await SettingsForwarder.drain()
+        #expect(answered)
+        withExtendedLifetime(engine) {}
+    }
+
     @Test("An app's rule added and the window closed at once has reached the main app when the process ends")
     func ruleAddedAtTheClose() async throws {
         testApp()
