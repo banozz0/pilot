@@ -31,8 +31,16 @@ final class DrawnCursorView: DrawnPageView {
     /// Effect colour's well, a view of its own: its colour panel stays with it while the card is written again.
     private lazy var well = NSHostingView(rootView: EffectWell(look: look, effects: effects))
 
-    /// The setting a search result landed on wears the ring.
-    var ringed: String? { didSet { if ringed != oldValue { redo(around); if ringed?.hasPrefix("look.cursor") == true { Task { around.scrollToVisible(around.bounds) } } } } }
+    /// The setting a search result landed on: its card comes in sight, and one of the effects wears the ring.
+    var ringed: String? {
+        didSet {
+            guard ringed != oldValue else { return }
+            redo(around)
+            guard let ringed, ringed.hasPrefix("look.cursor") else { return }
+            let card = SmallTool.cursorEffects.settings.contains(ringed) ? around : drawing
+            Task { card.scrollToVisible(card.bounds) }
+        }
+    }
 
     private struct Shape: Equatable {
         var x: CGFloat = 0, column: CGFloat = 0, across = true, left: CGFloat = 0, right: CGFloat = 0, notice = false
@@ -111,7 +119,7 @@ final class DrawnCursorView: DrawnPageView {
         if now.notice { write(notice) { offer(column) } }
         write(around) { effectsCard(shape.right) }
         let top = gap + (now.notice ? notice.sheet.size.height + gap : 0), least = drawingLeast
-        let tall = across ? max(least + gap + around.sheet.size.height, scroll.bounds.height - top - gap, 560) : 480
+        let tall = across ? max(least + gap + around.sheet.size.height, bounds.height - top - gap, 560) : 480
         (now.stage, now.drawing) = (tall, across ? min(tall - gap - around.sheet.size.height, least + 90) : least)
         if now != shape { shape = now; for panel in [stage, drawing, sample, paper] { panel.stale = true } }
         write(stage) { stageCard(CGSize(width: shape.left, height: shape.stage)) }
@@ -167,61 +175,63 @@ final class DrawnCursorView: DrawnPageView {
         let called = drawn ? "\(set.title) cursor, \(self.size.title.lowercased())" : "macOS's own cursor"
         var texts: [CGRect] = [], links: [CGRect] = []
         let card = kit.headed(size, "cursorarrow", "Try it", status, holes: [path]) { [style] sheet in
-            @MainActor func words(_ text: String, _ role: KeyPath<StyleTypography, TypeRole>, _ points: CGFloat, _ rgb: UInt32) -> Piece {
-                var face = style.type[keyPath: role]
-                face.size = points * k
-                return kit.plain(text, face, Paint(rgb))
-            }
-            @MainActor func window(_ at: CGRect, _ title: String, _ ground: UInt32, bar: UInt32, line: UInt32, ink: UInt32) {
-                let box = at.offsetBy(dx: hole.minX, dy: hole.minY), head = CGRect(x: box.minX, y: box.minY, width: box.width, height: 38 * k)
-                sheet.clipped(box, 11 * k) {
-                    sheet.fill(box, 0, Paint(ground))
-                    sheet.fill(head, 0, Paint(bar))
-                    sheet.fill(CGRect(x: box.minX, y: head.maxY - 1, width: box.width, height: 1), 0, Paint(line))
+            sheet.quietly {
+                @MainActor func words(_ text: String, _ role: KeyPath<StyleTypography, TypeRole>, _ points: CGFloat, _ rgb: UInt32) -> Piece {
+                    var face = style.type[keyPath: role]
+                    face.size = points * k
+                    return kit.plain(text, face, Paint(rgb))
                 }
-                sheet.ring(box, 11 * k, Paint(0x000000, 0.3))
-                for (i, light) in [UInt32(0xFF5F57), 0xFEBC2E, 0x28C840].enumerated() {
-                    sheet.fill(CGRect(x: box.minX + (13 + 20 * CGFloat(i)) * k, y: head.midY - 6 * k, width: 12 * k, height: 12 * k), 6 * k, Paint(light))
+                @MainActor func window(_ at: CGRect, _ title: String, _ ground: UInt32, bar: UInt32, line: UInt32, ink: UInt32) {
+                    let box = at.offsetBy(dx: hole.minX, dy: hole.minY), head = CGRect(x: box.minX, y: box.minY, width: box.width, height: 38 * k)
+                    sheet.clipped(box, 11 * k) {
+                        sheet.fill(box, 0, Paint(ground))
+                        sheet.fill(head, 0, Paint(bar))
+                        sheet.fill(CGRect(x: box.minX, y: head.maxY - 1, width: box.width, height: 1), 0, Paint(line))
+                    }
+                    sheet.ring(box, 11 * k, Paint(0x000000, 0.3))
+                    for (i, light) in [UInt32(0xFF5F57), 0xFEBC2E, 0x28C840].enumerated() {
+                        sheet.fill(CGRect(x: box.minX + (13 + 20 * CGFloat(i)) * k, y: head.midY - 6 * k, width: 12 * k, height: 12 * k), 6 * k, Paint(light))
+                    }
+                    let name = words(title, \.strong, 13, ink)
+                    name.put(sheet, CGPoint(x: box.midX - name.size.width / 2, y: head.midY - name.size.height / 2))
                 }
-                let name = words(title, \.strong, 13, ink)
-                name.put(sheet, CGPoint(x: box.midX - name.size.width / 2, y: head.midY - name.size.height / 2))
-            }
-            @MainActor func link(_ piece: Piece, _ at: CGPoint, _ rgb: UInt32) {
-                piece.put(sheet, at)
-                sheet.fill(CGRect(x: at.x, y: at.y + piece.size.height + 1, width: piece.size.width, height: 1), 0, Paint(rgb))
-                links.append(CGRect(origin: at, size: piece.size).insetBy(dx: -3, dy: -4))
-            }
-            window(notes, "Notes", 0xFFFFFF, bar: 0xEEF0F4, line: 0xD9DCE4, ink: 0x22232B)
-            var at = CGPoint(x: hole.minX + notes.minX + 40 * k, y: hole.minY + notes.minY + 72 * k)
-            let day = words("Saturday", \.strong, 27, 0x22232B), line = words("Coffee with Sam at four. The new site is up: ", \.body, 17, 0x22232B)
-            day.put(sheet, at)
-            texts.append(CGRect(x: at.x - 6, y: at.y, width: notes.width - 68 * k, height: notes.height - 90 * k))
-            at.y += day.size.height + 20 * k
-            line.put(sheet, at)
-            link(words("pilot.banozz.dev", \.body, 17, 0x5B3FB0), CGPoint(x: at.x + line.size.width, y: at.y), 0x5B3FB0)
+                @MainActor func link(_ piece: Piece, _ at: CGPoint, _ rgb: UInt32) {
+                    piece.put(sheet, at)
+                    sheet.fill(CGRect(x: at.x, y: at.y + piece.size.height + 1, width: piece.size.width, height: 1), 0, Paint(rgb))
+                    links.append(CGRect(origin: at, size: piece.size).insetBy(dx: -3, dy: -4))
+                }
+                window(notes, "Notes", 0xFFFFFF, bar: 0xEEF0F4, line: 0xD9DCE4, ink: 0x22232B)
+                var at = CGPoint(x: hole.minX + notes.minX + 40 * k, y: hole.minY + notes.minY + 72 * k)
+                let day = words("Saturday", \.strong, 27, 0x22232B), line = words("Coffee with Sam at four. The new site is up: ", \.body, 17, 0x22232B)
+                day.put(sheet, at)
+                texts.append(CGRect(x: at.x - 6, y: at.y, width: notes.width - 68 * k, height: notes.height - 90 * k))
+                at.y += day.size.height + 20 * k
+                line.put(sheet, at)
+                link(words("pilot.banozz.dev", \.body, 17, 0x5B3FB0), CGPoint(x: at.x + line.size.width, y: at.y), 0x5B3FB0)
 
-            window(export, "Export", 0x1B1C24, bar: 0x23242E, line: 0x34353F, ink: 0xF8F8F2)
-            let (left, wide) = (hole.minX + export.minX + 40 * k, export.width - 80 * k)
-            var y = hole.minY + export.minY + 116 * k
-            let light = Paint(0xF8F8F2), busy = words("Exporting…", \.body, 17, 0xF8F8F2), wheel = CGPoint(x: left + 12 * k, y: y + busy.size.height / 2)
-            for (from, to, alpha) in [(0.0, 2 * Double.pi, 0.18), (-Double.pi / 2, 0, 1)] {
-                let arc = CGMutablePath()
-                arc.addArc(center: wheel, radius: 10 * k, startAngle: from, endAngle: to, clockwise: false)
-                sheet.line(arc, Paint(light.rgb, alpha), 2 * k)
+                window(export, "Export", 0x1B1C24, bar: 0x23242E, line: 0x34353F, ink: 0xF8F8F2)
+                let (left, wide) = (hole.minX + export.minX + 40 * k, export.width - 80 * k)
+                var y = hole.minY + export.minY + 116 * k
+                let light = Paint(0xF8F8F2), busy = words("Exporting…", \.body, 17, 0xF8F8F2), wheel = CGPoint(x: left + 12 * k, y: y + busy.size.height / 2)
+                for (from, to, alpha) in [(0.0, 2 * Double.pi, 0.18), (-Double.pi / 2, 0, 1)] {
+                    let arc = CGMutablePath()
+                    arc.addArc(center: wheel, radius: 10 * k, startAngle: from, endAngle: to, clockwise: false)
+                    sheet.line(arc, Paint(light.rgb, alpha), 2 * k)
+                }
+                busy.put(sheet, CGPoint(x: left + 38 * k, y: y))
+                y += busy.size.height + 20 * k
+                sheet.fill(CGRect(x: left, y: y, width: wide, height: 6 * k), 3 * k, Paint(light.rgb, 0.14))
+                sheet.fill(CGRect(x: left, y: y, width: wide * 0.58, height: 6 * k), 3 * k, light)
+                y += 24 * k
+                link(words("Show in Finder", \.body, 15, 0xF8F8F2), CGPoint(x: left, y: y), 0xF8F8F2)
+                let cancel = words("Cancel", \.strong, 14, 0xF8F8F2), button = CGRect(x: left + wide - cancel.size.width - 24 * k, y: y - 5 * k, width: cancel.size.width + 24 * k, height: 30 * k)
+                sheet.ring(button, 6 * k, Paint(0x616372))
+                cancel.put(sheet, CGPoint(x: button.midX - cancel.size.width / 2, y: button.midY - cancel.size.height / 2))
             }
-            busy.put(sheet, CGPoint(x: left + 38 * k, y: y))
-            y += busy.size.height + 20 * k
-            sheet.fill(CGRect(x: left, y: y, width: wide, height: 6 * k), 3 * k, Paint(light.rgb, 0.14))
-            sheet.fill(CGRect(x: left, y: y, width: wide * 0.58, height: 6 * k), 3 * k, light)
-            y += 24 * k
-            link(words("Show in Finder", \.body, 15, 0xF8F8F2), CGPoint(x: left, y: y), 0xF8F8F2)
-            let cancel = words("Cancel", \.strong, 14, 0xF8F8F2), button = CGRect(x: left + wide - cancel.size.width - 24 * k, y: y - 5 * k, width: cancel.size.width + 24 * k, height: 30 * k)
-            sheet.ring(button, 6 * k, Paint(0x616372))
-            cancel.put(sheet, CGPoint(x: button.midX - cancel.size.width / 2, y: button.midY - cancel.size.height / 2))
+            sheet.said.append((called, hole, false))
         }
         return Piece(size: size) { [area] sheet, at in
-            sheet.quietly { card.put(sheet, at) }
-            sheet.said.append((called, hole, false))
+            card.put(sheet, at)
             area.texts = texts.map { $0.offsetBy(dx: -hole.minX, dy: -hole.minY) }
             area.links = links.map { $0.offsetBy(dx: -hole.minX, dy: -hole.minY) }
         }
@@ -255,8 +265,9 @@ final class DrawnCursorView: DrawnPageView {
 
     /// Where the file was dropped, from where it first stands.
     private var dropped = CGSize.zero
+    private var fileHome: CGPoint { CGPoint(x: 130 * k, y: deskRect.height - 190 * k - paper.sheet.size.height) }
     private func standFile() {
-        let size = paper.sheet.size, home = CGPoint(x: 130 * k + dropped.width, y: deskRect.height - 190 * k - size.height + dropped.height)
+        let size = paper.sheet.size, home = CGPoint(x: fileHome.x + dropped.width, y: fileHome.y + dropped.height)
         put(paper, CGRect(origin: CGPoint(x: min(max(0, home.x), max(0, deskRect.width - size.width)), y: min(max(0, home.y), max(0, deskRect.height - size.height))), size: size))
         area.file = paper.frame
     }
@@ -264,6 +275,8 @@ final class DrawnCursorView: DrawnPageView {
         dropped = CGSize(width: dropped.width + by.width, height: dropped.height + by.height)
         standFile()
     }
+    /// Let go: it is where it shows, not where the mouse went past an edge.
+    func letGo() { dropped = CGSize(width: paper.frame.minX - fileHome.x, height: paper.frame.minY - fileHome.y) }
     func pointer(inside: Bool) { sample.isHidden = inside }
 
     // MARK: The cards
@@ -463,10 +476,18 @@ final class CursorTryArea: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        owner?.touched()
         dragging = file.contains(convert(event.locationInWindow, from: nil))
         if dragging { NSCursor.closedHand.push() }
     }
     override func mouseDragged(with event: NSEvent) { if dragging { owner?.drag(CGSize(width: event.deltaX, height: event.deltaY)) } }
-    override func mouseUp(with event: NSEvent) { if dragging { NSCursor.pop(); dragging = false } }
+    override func mouseUp(with event: NSEvent) { letGo() }
+    /// The page may go away under the drag.
+    override func viewDidHide() { super.viewDidHide(); letGo() }
+    override func viewWillMove(toWindow window: NSWindow?) { super.viewWillMove(toWindow: window); if window == nil { letGo() } }
+    private func letGo() {
+        guard dragging else { return }
+        NSCursor.pop()
+        dragging = false
+        owner?.letGo()
+    }
 }

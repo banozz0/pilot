@@ -58,6 +58,38 @@ extension SharedLook {
             #expect(window.firstResponder === view)
         }
 
+        func cursorPage(_ size: CGSize) throws -> DrawnCursorView {
+            let look = Look(defaults: MenuRootSettingsTests.defaults())
+            let view = DrawnCursorView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), look: look,
+                                       cursors: .of(look), effects: .of(look), state: CursorPageState(), style: StyleTokens.of(look.style, theme: look.theme))
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layoutSubtreeIfNeeded()
+            return view
+        }
+
+        @Test("The Cursor page's desktop fills a window made taller in one step")
+        func cursorDesktopFills() throws {
+            let view = try cursorPage(CGSize(width: 1650, height: 1100))
+            view.frame.size.height = 1500
+            view.layoutSubtreeIfNeeded()
+            let area = try #require(view.page.subviews.first { $0 is CursorTryArea })
+            #expect(abs(area.frame.maxY - (1500 - 18)) <= 2)
+        }
+
+        @Test("A link to one of the cursor's own settings shows its card, one to an effect shows Effects")
+        func cursorLinks() async throws {
+            let view = try cursorPage(CGSize(width: 780, height: 700))
+            var seen: CGRect { view.scroll.contentView.bounds }
+            let effects = try #require(view.frame(of: .cursorEffects)).minY
+            view.ringed = "look.cursorShape"
+            for _ in 0..<100 where seen.minY == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(seen.minY > 0 && seen.maxY <= effects + 1)
+            let first = seen.minY
+            view.ringed = "look.cursorRing"
+            for _ in 0..<100 where seen.minY == first { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(seen.maxY > effects + 100)
+        }
+
         @Test("The two Macs stay inside Your setup's card at every width", arguments: [780.0, 960, 1100, 1257, 1650])
         func macsFit(width: Double) throws {
             let view = DrawnPilotView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), state: PilotPageState(),

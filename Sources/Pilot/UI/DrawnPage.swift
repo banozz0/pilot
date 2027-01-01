@@ -242,6 +242,12 @@ class DrawnPageView: DrawnView {
     /// used, so it never moves under a hand.
     private var landed: (place: AppSection, y: CGFloat)?
     override func touched() { landed = nil }
+    /// Any press inside counts, the system's own controls and hosted blocks too.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit != nil, [.leftMouseDown, .rightMouseDown].contains(NSApp.currentEvent?.type) { touched() }
+        return hit
+    }
 
     let scroll = NSScrollView()
     /// What scrolls.
