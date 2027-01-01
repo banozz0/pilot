@@ -45,15 +45,13 @@ struct HomeBinds {
         return (symbol, .symbol(symbol))
     }
 
-    /// The pictures of the binds on `codes`, by key code, leaving out any two keys share: a picture on two keys says
-    /// nothing, so neither shows it (card agent-bo-95423023).
+    /// The pictures of the binds on `codes`, by key code, leaving out any two actions share: a picture of two things
+    /// says nothing, so neither shows it (card agent-bo-95423023). An action's several keys each show its own (W16).
     func pictures(on codes: Set<Int64>) -> [Int64: BoardKey.Glyph] {
-        Self.unique(bound.filter { codes.contains($0.key) }.compactMapValues { $0.first.map(picture) })
-    }
-
-    static func unique(_ pictures: [Int64: (id: String, glyph: BoardKey.Glyph)]) -> [Int64: BoardKey.Glyph] {
+        let shown = bound.filter { codes.contains($0.key) }.compactMapValues(\.first)
+        let pictures = Dictionary(Set(shown.values).map { ($0, picture($0)) }, uniquingKeysWith: { a, _ in a })
         let counts = Dictionary(pictures.values.map { ($0.id, 1) }, uniquingKeysWith: +)
-        return pictures.compactMapValues { counts[$0.id] == 1 ? $0.glyph : nil }
+        return shown.compactMapValues { pictures[$0].flatMap { counts[$0.id] == 1 ? $0.glyph : nil } }
     }
 
     /// Built-in actions' symbols, the mockup's Tabler icons in SF Symbols.

@@ -110,11 +110,13 @@ struct ConflictsPage: View {
             if !refused.isEmpty {
                 PageSection(title: "Pilot actions without their key") {
                     Card {
-                        ForEach(refused, id: \.action) { r in
+                        ForEach(refused, id: \.self) { r in
                             CardRow {
                                 Text(engine.action(r.action)?.label ?? r.action)
                                 Spacer()
-                                BindKey(action: r.action)
+                                // One of its several keys: the others work, so what it lacks is said, not its first key.
+                                if engine.binds.store.trigger(for: r.action) != nil { Text(BindKey.taken(r, engine: engine)).foregroundStyle(ink.muted) }
+                                else { BindKey(action: r.action) }
                             }
                         }
                     }

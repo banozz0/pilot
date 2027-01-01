@@ -179,7 +179,8 @@ extension SetupStore {
         var found: Set<String> = []
         for path in ["binds.json", "rings.json"] {
             guard let data = try? setup.values[.file(.support, path)]?.data(), let json = try? SetupJSON.read(data) else { continue }
-            for row in json.fields["apps"]?.items ?? [] { if let app = row.fields["app"]?.string { found.insert(app) } }
+            // A preset's further keys are rows here too, and name no app (BindStore.keysID).
+            for row in json.fields["apps"]?.items ?? [] { if let app = row.fields["app"]?.string, !BindStore.isPresetKeys(app) { found.insert(app) } }
             _ = SetupJSON.map(json) { text in
                 switch AppLink(id: text) {
                 case .open(let bundle)?, .url(let bundle, _)?, .privateWindow(let bundle)?: found.insert(bundle)

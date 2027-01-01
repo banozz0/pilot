@@ -56,12 +56,14 @@ struct InstrumentOverlay: View {
         .frame(minWidth: 420, alignment: .leading)
     }
 
-    /// A bind: its key as chips, then what it does.
+    /// A bind: its keys as chips, then what it does.
     private func bind(_ row: BindsPage.Row) -> some View {
         GridRow {
             Group {
                 if let key = row.key {
-                    InstrumentKeys(caps: InstrumentBindKeys.caps(key, layerKeys: layerKeys).map(\.text), hyper: false)
+                    HStack(spacing: 8) {
+                        ForEach([key] + row.also, id: \.self) { InstrumentKeys(caps: InstrumentBindKeys.caps($0, layerKeys: layerKeys).map(\.text), hyper: false) }
+                    }
                 } else {
                     Text("—").styleText(\.key).foregroundStyle(style.color(\.text4))
                 }

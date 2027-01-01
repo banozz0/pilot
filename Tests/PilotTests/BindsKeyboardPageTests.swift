@@ -80,13 +80,9 @@ struct BindsKeyboardPageTests {
 
     @Test("A plain combo that shadows macOS says so on the Plain tab; a Hyper bind never does")
     func plainWarning() {
-        var store = BindStore(defaults: [:])
-        try! store.set("system.missionControl", to: Key("up", .ctrl, hyper: false))
-        try! store.set("clipboard.history", to: Key("v", .leftAlt, hyper: false))
-        try! store.set("windows.close", to: Key("w"))
-        #expect(InstrumentBindsPage.warning(for: "system.missionControl", store: store, layerKeys: [.capsLock])?.contains("Mission Control") == true)
-        #expect(InstrumentBindsPage.warning(for: "clipboard.history", store: store, layerKeys: [.capsLock]) != nil)
-        #expect(InstrumentBindsPage.warning(for: "windows.close", store: store, layerKeys: [.capsLock]) == nil)
+        #expect(InstrumentBindsPage.warning(for: Key("up", .ctrl, hyper: false), layerKeys: [.capsLock])?.contains("Mission Control") == true)
+        #expect(InstrumentBindsPage.warning(for: Key("v", .leftAlt, hyper: false), layerKeys: [.capsLock]) != nil)
+        #expect(InstrumentBindsPage.warning(for: Key("w"), layerKeys: [.capsLock]) == nil)
     }
 
     /// Home's names on the main block, the longest Pilot draws among them, and names on the function row, the nav keys

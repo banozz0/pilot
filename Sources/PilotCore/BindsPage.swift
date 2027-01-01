@@ -56,7 +56,7 @@ public enum BindsPage {
         /// is, with two (card agent-bo-95422786). A section with one shows even when empty, so the page can say it.
         public var explanation: String? {
             guard self == .plain else { return nil }
-            return "A plain combo is a bind without Hyper: hold Cmd, Ctrl or Alt and press a key, such as "
+            return "A plain combo is a bind without Hyper. You hold Cmd, Ctrl or Alt and press a key, like "
                 + "\(Key("h", .leftAlt, hyper: false).label) or \(Key("x", [.cmd, .ctrl], hyper: false).label). "
                 + "A left and a right key make different combos, and Pilot takes the combo in every app."
         }
@@ -97,13 +97,15 @@ public enum BindsPage {
         public var id: String
         /// The key alone, "T", where the heading names the modifiers; elsewhere the whole trigger, "Left Alt+V".
         public var key: String?
+        /// Its further keys there, and its mouse buttons where the page lists those ("Mouse 4").
+        public var also: [String]
         public var label: String, module: String
         /// Sven set it, so it can be reset.
         public var custom: Bool
         /// What a plain combo takes from macOS or from typing (PlainComboShadow).
         public var warning: String?
-        public init(id: String, key: String?, label: String, module: String, custom: Bool, warning: String? = nil) {
-            self.id = id; self.key = key; self.label = label; self.module = module; self.custom = custom; self.warning = warning
+        public init(id: String, key: String?, also: [String] = [], label: String, module: String, custom: Bool, warning: String? = nil) {
+            self.id = id; self.key = key; self.also = also; self.label = label; self.module = module; self.custom = custom; self.warning = warning
         }
     }
 
@@ -125,11 +127,11 @@ public enum BindsPage {
     /// where the heading names its modifiers.
     private static func rows(store: BindStore, actions: [ActionInfo], tab: Tab, test: ([String]) -> Bool) -> [Row] {
         actions.compactMap { a -> Row? in
-            let key = store.trigger(for: a.id)
-            guard tab.holds(key) else { return nil }
-            if !test([a.label, a.module, key?.label ?? ""]) { return nil }
-            return Row(id: a.id, key: key.map { tab.keysAlone ? KeyNames.name(for: $0.keyCode) : $0.label }, label: a.label,
-                       module: a.module, custom: store.isCustom(a.id), warning: key.flatMap(PlainComboShadow.warning))
+            let all = store.triggers(for: a.id), keys = all.filter(tab.holds)
+            guard !keys.isEmpty || all.isEmpty && tab.holds(nil), test([a.label, a.module] + keys.map(\.label)) else { return nil }
+            let names = keys.map { tab.keysAlone ? KeyNames.name(for: $0.keyCode) : $0.label }
+            return Row(id: a.id, key: names.first, also: Array(names.dropFirst()), label: a.label,
+                       module: a.module, custom: store.isChanged(a.id), warning: keys.lazy.compactMap(PlainComboShadow.warning).first)
         }
         .sorted { ($0.module, $0.label) < ($1.module, $1.label) }
     }
@@ -141,8 +143,8 @@ public enum BindsPage {
         public var id: Tab { tab }
     }
 
-    /// The page as one list (card agent-bo-95422785): a section per layer, in Tab.sections order, so every action is in
-    /// exactly one. `only` narrows it to one section; a search ignores `only` and keeps each hit under its own layer. A
+    /// The page as one list (card agent-bo-95422785): a section per layer, in Tab.sections order; an action is in
+    /// each it has a key on. `only` narrows it to one section; a search ignores `only` and keeps each hit under its own layer. A
     /// section with no rows is left out, except one with an explanation when nothing is searched, so the page can say it.
     /// Keys show alone under a sublayer's heading and whole where the heading does not name the modifiers.
     public static func sections(store: BindStore, actions: [ActionInfo], only: Tab? = nil, search: String = "") -> [Section] {
@@ -168,18 +170,18 @@ public enum BindsPage {
     }
 
     /// Binds › All actions (Sven, 2026-11-27): every bound action under its group in the keyboard's order (Apps, Windows,
-    /// Workspaces, …), each with its whole key, then Not bound. A search keeps each hit in its group; a group with no rows
+    /// Workspaces, …), each with all its keys and mouse buttons, then Not bound. A search keeps each hit in its group; a group with no rows
     /// is left out.
     public static func groups(store: BindStore, actions: [ActionInfo], search: String = "") -> [Group] {
         let filter = FuzzyRanker.Filter(search.trimmingCharacters(in: .whitespaces).lowercased())
         func found(_ test: ([String]) -> Bool) -> [Group] {
             var bound = Array(repeating: [Row](), count: BindsKeyboard.modules.count), free: [Row] = []
             for a in actions {
-                let key = store.trigger(for: a.id)
-                guard test([a.label, a.module, key?.label ?? ""]) else { continue }
-                let row = Row(id: a.id, key: key?.label, label: a.label, module: a.module, custom: store.isCustom(a.id),
-                              warning: key.flatMap(PlainComboShadow.warning))
-                if key == nil { free.append(row) } else { bound[BindsKeyboard.module(a.module)].append(row) }
+                let keys = store.triggers(for: a.id), names = keys.map(\.label) + store.mouseKeys(for: a.id).map(\.label)
+                guard test([a.label, a.module] + names) else { continue }
+                let row = Row(id: a.id, key: names.first, also: Array(names.dropFirst()), label: a.label, module: a.module, custom: store.isChanged(a.id),
+                              warning: keys.lazy.compactMap(PlainComboShadow.warning).first)
+                if names.isEmpty { free.append(row) } else { bound[BindsKeyboard.module(a.module)].append(row) }
             }
             let byLabel = { (a: Row, b: Row) in a.label.localizedStandardCompare(b.label) == .orderedAscending }
             let groups = zip(BindsKeyboard.modules, bound).map { Group(title: $0, rows: $1.sorted(by: byLabel), unbound: false) }
@@ -197,16 +199,26 @@ public enum BindsPage {
         return "\(key.label) already runs \(name). If you press Replace, \(name) has no key any more."
     }
 
-    /// The key `action` gives up when it is bound to `key`: one action holds one key (BindStore.assign), so binding one
-    /// that already has a key frees that key, which the editor's Move here names. Nil when it has none or is on `key`.
+    /// What Reset does to `action`, its tooltip.
+    public static func resetTip(store: BindStore, action: String) -> String {
+        let preset = store.preset.title, keys = store.triggers(for: action).count + store.takenKeys(for: action).count
+        guard store.defaultTrigger(for: action) != nil else {
+            return "\(preset) has no key for it" + (keys == 0 ? "." : keys == 1 ? ", so its key goes away." : ", so its keys go away.")
+        }
+        return "Brings back the key from \(preset)." + (store.hasAdded(action) ? " The keys you added go away." : "")
+    }
+
+    /// The first key `action` gives up when it moves to `key`, which the editor's Move here names; any key beside it stays
+    /// (BindStore.set). Nil when it has none or is on `key`.
     public static func moving(store: BindStore, action: String, to key: Key) -> Key? {
         store.trigger(for: action).flatMap { $0 == key ? nil : $0 }
     }
 
-    /// The log line for a bind written to binds.json, token redacted: the action on its key, the action Replace left with
-    /// no key, the bind the editor took it from (`old`), and the key the move freed (`moving`).
-    public static func bindLog(_ action: String, on key: Key?, left other: String? = nil, from old: String? = nil, freed: Key? = nil) -> String {
-        let left = other.map { ", \($0) left with no key" } ?? ""
+    /// The log line for a bind written to binds.json, token redacted: the action on its key, `also` its others, the action
+    /// Replace took it from and the first key that one has still, the bind the editor took it from (`old`), and the key the
+    /// move freed (`moving`).
+    public static func bindLog(_ action: String, on key: Key?, also: [Key] = [], left other: String? = nil, still: Key? = nil, from old: String? = nil, freed: Key? = nil) -> String {
+        let left = (also.isEmpty ? "" : ", also on \(also.map(\.label).joined(separator: ", "))") + (other.map { ", \($0) left with \(still?.label ?? "no key")" } ?? "")
         let moved = old.map { $0 == action ? "" : ", moved from \($0)" } ?? ""
         let off = freed.map { ", moved off \($0.label)" } ?? ""
         return LinkToken.redact("\(action) on \(key?.label ?? "no key")\(left)\(moved)\(off)")

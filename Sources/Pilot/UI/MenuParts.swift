@@ -513,7 +513,7 @@ struct InstrumentBindKeys: View {
     var body: some View {
         let caps = Self.caps(label, layerKeys: layerKeys)
         HStack(spacing: 3) {
-            ForEach(Array(caps.enumerated()), id: \.offset) { InstrumentKey(text: $1.text, hyper: $1.hyper) }
+            ForEach(Array(caps.enumerated()), id: \.offset) { InstrumentKey(text: $1.text, hyper: $1.hyper, symbol: $1.text.hasPrefix("Mouse ") ? "computermouse" : nil) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label.replacingOccurrences(of: "+", with: " "))

@@ -205,7 +205,7 @@ extension SharedLook {
     @MainActor
     @Suite("Drawn Binds")
     struct DrawnBindsTests {
-        @Test("A double-click opens what Return opens (Bind editor T3): a bound key's bind, a free key a new bind on it with the tab's sublayer, a free Plain key a new bind with no keys preset")
+        @Test("A double-click opens what Return opens (Bind editor T3): a bound key's bind on that key, a free key a new bind on it with the tab's sublayer, a free Plain key a new bind with no keys preset")
         func opens() throws {
             let engine = try HomeRenders.engine(), state = DrawnBindsState(.hyper), look = Look.shared
             let view = DrawnBindsView(engine: engine, model: AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite()))), state: state,
@@ -222,7 +222,7 @@ extension SharedLook {
                 return state.editing
             }
             let bound = HomeBinds(engine: engine, layer: .hyper).bound, b = try #require(KeyNames.code(for: "B")), action = try #require(bound[b]?.first)
-            #expect(try open(b, on: .hyper) == .init(action: action))
+            #expect(try open(b, on: .hyper) == .init(action: action, on: Key(keyCode: b, modifiers: [], hyper: true)))
             for tab in [BindsKeyboard.Layer.hyper, .shift, .plain] {
                 let held = HomeBinds(engine: engine, layer: tab).bound
                 let codes = BindsKeyboard.Board(.ansi, compact: true).spots.filter { $0.modifier == nil }.compactMap(\.code)

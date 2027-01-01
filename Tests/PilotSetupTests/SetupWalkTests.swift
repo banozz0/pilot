@@ -370,6 +370,10 @@ import PilotCore
         // hyper+b is on both: the file's.
         #expect(actions.contains("apps.open:com.apple.Safari.anna") && !actions.contains("apps.open:com.apple.Safari.bert"))
         #expect(binds.appBinds.count == 2)
+        #expect(binds.triggers(for: "scripts.run:anna.sh") == [Key("k"), Key("m")])
+        // Her saved setup names the apps her keys open, the one with a key of its own too, and never the preset (W16).
+        let apps = try SetupFile.read(file).contents.apps.map(\.id)
+        #expect(apps.contains("com.apple.Safari") && apps.contains("com.example.anna") && !apps.contains { $0.hasPrefix("preset:") })
         #expect(bert.text("notes/Inbox.md")?.contains("Inbox of bert") == true)
         #expect(bert.text("notes/Inbox 2.md") == "# Inbox of anna\n![a](attachments/shot%201%202.png)\n")
         #expect(bert.text("notes/attachments/shot 1.png") == "picture of bert" && bert.text("notes/attachments/shot 1 2.png") == "picture of anna")

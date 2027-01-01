@@ -206,9 +206,9 @@ final class BindFinder {
 }
 
 /// What Save will do, worked out from the keys, the pick and the store before anything is written (stories 6 to 8): the
-/// primary button's word, the footer's sentence and the two conflicts the sheet shows where they happen.
+/// primary button's word, the footer's sentence, the keys the action has already and the conflict the sheet shows.
 struct BindPlan: Equatable {
-    enum Verb: String { case save = "Save", replace = "Replace", move = "Move here" }
+    enum Verb: String { case save = "Save", replace = "Replace" }
 
     /// A conflict row: its bold lead, then the rest.
     struct Warning: Equatable {
@@ -224,25 +224,43 @@ struct BindPlan: Equatable {
     var opens: Bool
     /// The action the key is taken from (Replace).
     var holder: String?
-    /// The key the move frees (Move here).
+    /// The key `holder` has still, after it gave this one up.
+    var holderKeeps: String?
+    /// The keys the picked action has already, when it is not the bind being edited; they stay, or the one goes free (Move here).
+    var has: [Key] = []
+    /// The key Move here frees.
     var freed: String?
+    /// The picked action runs on these keys already.
+    var already = false
+    /// It is the edited action's other key: Save is off, and the line under the keys says why, as the foot has Unbind there.
+    var own = false
+    /// Whether Add key and Move here are offered: for an action with one key. One with more gets another.
+    var offersMove: Bool { has.count == 1 && !already && keys != nil }
 
     /// `holder` holds `key` today; `freed` is the key the picked action gives up (BindsPage.moving).
     init(key: Key?, name: String?, opens: Bool, holder: String?, freed: Key?) {
         keys = key?.label
         self.name = name; self.opens = opens; self.holder = holder; self.freed = freed?.label
         enabled = key != nil && name != nil
-        verb = holder != nil ? .replace : freed != nil ? .move : .save
+        verb = holder != nil ? .replace : .save
     }
 
-    /// The plan for binding `target` to `key` in `store`, from `old`, the bind being edited (nil for a new one): the
-    /// action holding the key other than those two, and the key `target` gives up when it is not the bind being edited.
-    /// `name` names an action; `holderID` is the holder's id, for the caption.
-    init(store: BindStore, key: Key?, target: String?, editing old: String?, name: (String) -> String) {
-        let holder = key.flatMap { store.clash($0, for: target ?? old ?? "", from: old) }
-        let freed = key.flatMap { key in target.flatMap { $0 == old ? nil : BindsPage.moving(store: store, action: $0, to: key) } }
+    /// The plan for binding `target` to `key` in `store`, from `old`, the bind being edited on its key `on` (nil for a new
+    /// one): the action holding the key other than those two, and the keys `target` has when it is not the bind being
+    /// edited, which stay while `adds`; else its only one goes free. `name` names an action; `holderID` is the holder's id,
+    /// for the caption.
+    init(store: BindStore, key: Key?, target: String?, editing old: String?, on oldKey: Key? = nil, adds: Bool = true, name: (String) -> String) {
+        let holder = key.flatMap { store.clash($0, for: target ?? old ?? "", from: old, on: oldKey) }
+        let has = target.flatMap { $0 == old ? nil : store.triggers(for: $0) } ?? []
+        let freed = key.flatMap { adds || has.count != 1 || has == [$0] ? nil : has.first }
         self.init(key: key, name: target.map(name), opens: target.flatMap(AppLink.init(id:)) != nil, holder: holder.map(name), freed: freed)
-        holderID = holder
+        (self.has, holderID) = (has, holder)
+        holderKeeps = key.flatMap { key in holder.flatMap { store.triggers(for: $0, without: key, from: old, on: oldKey).first?.label } }
+        // Another key of the edited action's own: saving would only take the edited one away, which Unbind says it does.
+        own = key.map { key in target == old && old.map { store.triggers(for: $0).contains(key) && key != oldKey ?? store.trigger(for: $0) } ?? false } ?? false
+        already = own || key.map(has.contains) ?? false
+        // On it already: nothing to save, unless the edited bind gives its key up.
+        if already, own || old == nil { enabled = false }
     }
 
     var holderID: String?
@@ -251,52 +269,62 @@ struct BindPlan: Equatable {
     var sentence: String {
         guard let keys else { return "Press the keys first." }
         guard let name else { return "Pick what \(keys) does." }
-        return "\(keys) \(opens ? "opens" : "runs") \(name)\(holder.map { ", not \($0)" } ?? "")."
+        if !enabled { return "\(name) is on \(keys) already." }
+        return "\(keys) \(opens ? "opens" : "runs") \(name)\(too)\(holder.map { ", not \($0)" } ?? "").\(rest.map { " \($0.key) \($0.does)" } ?? "")"
     }
 
-    /// Conflict 1, under the keys: the key is taken.
+    /// " too" while the action keeps the keys it has.
+    var too: String { has.isEmpty || already || freed != nil ? "" : " too" }
+
+    /// What becomes of the action's one key; an action with more keeps them all, unsaid.
+    var rest: (key: String, does: String)? {
+        guard !already, has.count == 1, let key = has.first?.label else { return nil }
+        return (key, freed == nil ? "stays." : "goes free.")
+    }
+
+    /// The key is taken, said under the keys.
     var taken: Warning? {
         guard let keys, let holder else { return nil }
-        return Warning(lead: "\(keys) runs \(holder) now.", rest: "Save gives it to \(name ?? "your pick"); \(holder) is left with no key.")
-    }
-
-    /// Conflict 2, under the pick: the action already holds another key, which saving frees.
-    var moving: Warning? {
-        guard let keys, let name, let freed else { return nil }
-        return Warning(lead: "\(name) is on \(freed) now.", rest: "One action holds one key: saving moves it to \(keys) and frees \(freed).")
+        return Warning(lead: "\(keys) runs \(holder) now.", rest: "Save gives it to \(name ?? "your pick"). \(holder) \(holderKeeps.map { "keeps \($0)" } ?? "is left with no key").")
     }
 }
 
 /// What binds as BindStore does: the store itself, and Binds, which writes binds.json and logs each change.
 @MainActor
 protocol BindWriting {
-    mutating func setBind(_ action: String, to key: Key?, from old: String?) throws(BindStore.BindError)
-    mutating func replaceBind(_ action: String, with key: Key, from old: String?)
+    mutating func setBind(_ action: String, to key: Key, from old: String?, on oldKey: Key?) throws(BindStore.BindError)
+    mutating func replaceBind(_ action: String, with key: Key, from old: String?, on oldKey: Key?)
+    mutating func addBind(_ action: String, _ key: Key, from old: String?, on oldKey: Key?, replacing: Bool) throws(BindStore.BindError)
 }
 
 extension BindStore: BindWriting {
-    mutating func setBind(_ action: String, to key: Key?, from old: String?) throws(BindStore.BindError) { try set(action, to: key, from: old) }
-    mutating func replaceBind(_ action: String, with key: Key, from old: String?) { replace(action, with: key, from: old) }
+    mutating func setBind(_ action: String, to key: Key, from old: String?, on oldKey: Key?) throws(BindStore.BindError) { try set(action, to: key, from: old, on: oldKey) }
+    mutating func replaceBind(_ action: String, with key: Key, from old: String?, on oldKey: Key?) { replace(action, with: key, from: old, on: oldKey) }
+    mutating func addBind(_ action: String, _ key: Key, from old: String?, on oldKey: Key?, replacing: Bool) throws(BindStore.BindError) {
+        if replacing { addReplacing(action, key, from: old, on: oldKey) } else { try add(action, key, from: old, on: oldKey) }
+    }
 }
 
 extension Binds: BindWriting {
-    func setBind(_ action: String, to key: Key?, from old: String?) throws(BindStore.BindError) { try set(action, to: key, from: old) }
-    func replaceBind(_ action: String, with key: Key, from old: String?) { replace(action, with: key, from: old) }
+    func setBind(_ action: String, to key: Key, from old: String?, on oldKey: Key?) throws(BindStore.BindError) { try set(action, to: key, from: old, on: oldKey) }
+    func replaceBind(_ action: String, with key: Key, from old: String?, on oldKey: Key?) { replace(action, with: key, from: old, on: oldKey) }
+    func addBind(_ action: String, _ key: Key, from old: String?, on oldKey: Key?, replacing: Bool) throws(BindStore.BindError) {
+        try add(action, key, from: old, on: oldKey, replacing: replacing)
+    }
 }
 
-/// The editor's writes, as its plan says: nothing while Save is off; Replace leaves the key's holder with no key; Save
-/// and Move here set the bind, which frees a keyed action's old key (one action holds one key). Remove leaves the bind
-/// with no key.
+/// The editor's writes, as its plan says: nothing while Save is off; Replace takes the key from its holder, which keeps
+/// its others; the edited bind moves off the key being changed, and another action gets the key beside the ones it has,
+/// or moves to it (Move here).
 @MainActor
 enum BindWrite {
-    static func save<W: BindWriting>(_ plan: BindPlan, _ target: String, to key: Key, from old: String?, in binds: inout W)
+    static func save<W: BindWriting>(_ plan: BindPlan, _ target: String, to key: Key, from old: String?, on oldKey: Key? = nil, in binds: inout W)
         throws(BindStore.BindError) {
         guard plan.enabled else { return }
-        if plan.verb == .replace { binds.replaceBind(target, with: key, from: old) } else { try binds.setBind(target, to: key, from: old) }
-    }
-
-    static func remove<W: BindWriting>(_ action: String, in binds: inout W) throws(BindStore.BindError) {
-        try binds.setBind(action, to: nil, from: nil)
+        let replacing = plan.verb == .replace
+        if target != old, plan.freed == nil { try binds.addBind(target, key, from: old, on: oldKey, replacing: replacing) }
+        else if replacing { binds.replaceBind(target, with: key, from: old, on: oldKey) }
+        else { try binds.setBind(target, to: key, from: old, on: oldKey) }
     }
 
     /// What Esc does next: stop Record, stop the AI's ask, clear the search, drop the kind's token, else cancel. None of
@@ -320,7 +348,7 @@ extension BindEditor {
         return target == nil || finder.scope != nil ? .list : .card
     }
 
-    var plan: BindPlan { mouse.map(mousePlan) ?? BindPlan(store: engine.binds.store, key: key, target: target, editing: action, name: name(of:)) }
+    var plan: BindPlan { mouse.map(mousePlan) ?? BindPlan(store: engine.binds.store, key: key, target: target, editing: action, on: editedKey, adds: adds, name: name(of:)) }
 
     /// An action's name: an app's own, the list's label, else the engine's.
     func name(of id: String) -> String {
@@ -341,16 +369,17 @@ extension BindEditor {
     /// The line under the keys: Record's prompt, a plain combo's cost, whose the key is.
     func keyCaption(_ plan: BindPlan) -> String {
         if let mouse { return mouseCaption(mouse) }
-        if recording { return "Press a Hyper key or a plain combo (Cmd, Ctrl or Alt + a key). esc stops." }
-        guard let key else { return "Record the keys, or Choose key." }
-        if !key.hyper { return "A plain combo: no Hyper. Pilot takes it in every app." }
+        if recording { return "Press Hyper and a key, or a plain combo (Cmd, Ctrl or Alt and a key). Press esc to stop." }
+        guard let key else { return "Press Record and then the keys, or use Choose key." }
+        if plan.own { return plan.sentence }
+        if !key.hyper { return "A plain combo, without Hyper. Pilot uses it in every app, so the apps don't get it." }
         let store = engine.binds.store
-        if let action, store.trigger(for: action) == key, store.isCustom(action) {
+        if let action, store.triggers(for: action).contains(key), store.isChanged(action) {
             return "Bound by you · " + (store.defaultTrigger(for: action).map { "\(store.preset.name)'s default is \($0.label)." } ?? "no default.")
         }
         let layer = BindsPage.Sublayer(modifiers: key.modifiers)?.title ?? key.label.components(separatedBy: "+").dropLast().joined(separator: "+")
-        let state = "\(plan.holderID == nil ? "Free" : "Taken") on \(layer)."
-        return target == nil && plan.holderID == nil ? state + " Click the keys or Record to change them." : state
+        let state = "\(plan.holderID == nil && !plan.already ? "Free" : "Taken") on \(layer)."
+        return target == nil && plan.holderID == nil ? state + " To change them, click the keys or press Record." : state
     }
 
     /// The list's rows for the window: 7 at 1000×660, 4 at the 760×520 least window.
@@ -455,7 +484,7 @@ extension BindEditor {
     /// As the sheet opens (Instrument): the search read, then from a key the search focused, from New bind Record.
     func open() {
         finder.open(apps: apps, actions: actions, addable: engine.addableBindActions)
-        if key == nil && target == nil { record() } else { Task { searchFocused = true } }
+        if key == nil && (target == nil || adding != nil) { record() } else { Task { searchFocused = true } }
     }
 
     /// Choose key's pick: a key on a Hyper layer.

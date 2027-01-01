@@ -5,6 +5,10 @@ import SwiftUI
 struct BindEditing: Identifiable, Hashable {
     var action: String?
     var startKey: Key?
+    /// The key being changed, one of the action's several (W16); its first, unsaid. A mouse button's opens the mouse editor.
+    var on: Key?
+    /// Add key: a key beside the ones `action` has.
+    var adding = false
     var id: Self { self }
 }
 
@@ -12,6 +16,8 @@ struct BindEditing: Identifiable, Hashable {
 enum BindsList {
     /// The keys' column of a list row, so every row's words line up (Instrument's list).
     static let keyColumn: CGFloat = 150
+    /// The column once a row has several keys (W16) and the page has the room; more keys than fit go on a second line.
+    static let wideKeyColumn: CGFloat = 250
 }
 
 extension View {
@@ -93,7 +99,7 @@ private struct PresetDialogs: ViewModifier {
                     asks.ask = nil
                 }
             } message: {
-                Text("Its keys go with it.")
+                Text("This deletes its keys too.")
             }
     }
 
@@ -108,7 +114,7 @@ private struct PresetDialogs: ViewModifier {
 
     private var message: String {
         switch asks.ask {
-        case .new(false)?: "Starts empty but Hyper+Space, the Pilot menu."
+        case .new(false)?: "Starts with only Hyper+Space, which opens the Pilot menu."
         case .new(true)?: "Starts with every key \(engine.binds.store.preset.title) has."
         default: ""
         }
@@ -141,21 +147,22 @@ private struct BindsDialogs: ViewModifier {
             .sheet(isPresented: Binding { imports.setup != nil } set: { if !$0 { imports.setup = nil } }) {
                 if let setup = imports.setup { SetupPreview(choice: setup, kinds: ["keys"]) { imports.setup = nil } }
             }
-            .sheet(item: $editing) {
+            .sheet(item: $editing) { edit in
+                let mouse = edit.on.flatMap { MouseTrigger($0, in: engine.binds.store) }
                 // The window behind the sheet stays main while the sheet is key: its height caps the sheet's.
-                BindEditor(action: $0.action, actions: engine.bindActions(including: $0.action), startKey: $0.startKey,
-                           windowHeight: NSApp.mainWindow?.contentLayoutRect.height ?? 660)
+                BindEditor(action: edit.adding || mouse != nil ? nil : edit.action, actions: engine.bindActions(including: edit.action), startKey: edit.startKey,
+                           on: edit.on, adding: edit.adding ? edit.action : nil, windowHeight: NSApp.mainWindow?.contentLayoutRect.height ?? 660, mouse: mouse)
             }
             .confirmationDialog("Reset every bind to its default?", isPresented: $confirmingResetAll) {
                 Button("Reset all", role: .destructive) { engine.binds.resetAll(); refusal = nil }
             } message: {
-                Text("Every key you set goes back to the \(engine.binds.store.preset.title) layout's default.")
+                Text("Every key you set goes back to the \(engine.binds.store.preset.title) layout's default. The keys you added go away.")
             }
             .confirmationDialog("Switch layouts?", isPresented: Binding(get: { switchingTo != nil }, set: { if !$0 { switchingTo = nil } }),
                                 presenting: switchingTo) { target in
                 Button("Switch to \(target.title)") { engine.binds.use(target); refusal = nil }
             } message: { target in
-                Text("Every key changes to the \(target.title) preset's. The keys you set in this one stay with it, and you can switch back here.")
+                Text("Your keys change to the ones in \(target.title). The keys you set in this preset stay in it, and you can switch back here.")
             }
     }
 }
@@ -175,6 +182,12 @@ struct BindEditor: View {
     let actions: [BindsPage.ActionInfo]
     /// A new bind's keys to start from: the free key clicked on Binds' keyboard (card agent-bo-95422894).
     var startKey: Key?
+    /// The key of `action` being changed; its first, unsaid.
+    var on: Key?
+    /// Add key's action: the sheet opens on it, waiting for the key.
+    var adding: String?
+    /// A key for an action that has one: beside it, or in its place (Move here).
+    @State var adds = true
     /// The window the sheet hangs on: Instrument's sheet is at most its height less 60, its list rows fitted to it.
     var windowHeight: CGFloat = 660
     /// Binds › Mouse's button in place of the keys (BindEditorMouse); nil for a key.
@@ -261,14 +274,15 @@ struct BindEditor: View {
     var body: some View {
         instrument
             .onAppear {
-                inOverlay = action.map(engine.settings.overlayPicks.contains) ?? false
+                inOverlay = (adding ?? action).map(engine.settings.overlayPicks.contains) ?? false
                 apps = AppsModule.installedApps()
                 if let mouse {
                     openMouse(mouse)
                 } else if let action {
-                    if let key = engine.binds.store.trigger(for: action) { show(key) }
+                    if let key = editedKey { show(key) }
                     pick(action)
                 } else if let startKey { show(startKey) }
+                if let adding { pick(adding) }
                 if style.kind == .instrument { open() }
             }
             .onDisappear { engine.recordKey(nil) }
@@ -288,14 +302,14 @@ struct BindEditor: View {
             }
     }
 
-    /// The editor's Remove: the bind loses its key.
+    /// The key being changed.
+    var editedKey: Key? { action.flatMap { on ?? engine.binds.store.trigger(for: $0) } }
+
+    /// The editor's Remove: the bind loses the key being changed, and keeps its others.
     var removal: (title: String, run: () -> Void)? {
         if let mouse { return mouseRemoval(mouse) }
-        guard let action, engine.binds.store.trigger(for: action) != nil else { return nil }
-        return ("Remove key", {
-            var binds = engine.binds
-            do throws(BindStore.BindError) { try BindWrite.remove(action, in: &binds); dismiss() } catch { refusal = BindsPage.refusal(error, actions: actions) }
-        })
+        guard let action, let key = editedKey else { return nil }
+        return ("Remove key", { engine.binds.remove(key, of: action); dismiss() })
     }
 
     func record() {
@@ -354,13 +368,14 @@ struct BindEditor: View {
     func save(_ key: Key) {
         guard ready, let target else { return }
         if let mouse { return saveMouse(mouse) }
-        guard key.canBePressed else { return refusal = "Right Control is a key with Hyper alone. Pick Hyper on its own, or another key." }
+        guard key.canBePressed else { return refusal = "Right Control only works with Hyper and no other key held. Pick just Hyper, or pick another key." }
         var binds = engine.binds
-        do { try BindWrite.save(plan, target, to: key, from: action, in: &binds) } catch {
+        do { try BindWrite.save(plan, target, to: key, from: action, on: editedKey, in: &binds) } catch {
             return refusal = BindsPage.refusal(error, actions: actions)
         }
         var picks = engine.settings.overlayPicks
-        if let action { picks.remove(action) }
+        // An action that gave this key away keeps its place while it has another.
+        if let edited = adding ?? action, edited == target || binds.store.trigger(for: edited) == nil { picks.remove(edited) }
         if inOverlay { picks.insert(target) }
         engine.settings.editPicks(picks)
         dismiss()

@@ -155,7 +155,7 @@ struct InstrumentHyperCap: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(on ? "Hyper is on (\(engine.settings.layerKeys.label)): turn it off" : "Hyper is off: turn it on")
+        .help(on ? "Hyper is on (\(engine.settings.layerKeys.label)). Click to turn it off" : "Hyper is off. Click to turn it on")
         .accessibilityLabel("Hyper key").accessibilityValue(on ? "On" : "Off")
     }
 }
@@ -436,7 +436,8 @@ struct SearchHits {
             groups.append(Group(id: page.rawValue, title: found.path(count: PanelTabs.count), rows: rows))
         }
         let sections = BindsPage.sections(store: engine.binds.store, actions: engine.bindActions, search: trimmed)
-        let bound = sections.flatMap(\.rows).filter { $0.key != nil }
+        var seen: Set<String> = []
+        let bound = sections.flatMap(\.rows).filter { $0.key != nil && seen.insert($0.id).inserted }
         if !bound.isEmpty {
             groups.append(Group(id: "binds", title: AppPlace(.binds).tabPath(count: PanelTabs.count),
                                 rows: bound.prefix(Self.binds).map { Hit(id: "bind:" + $0.id, title: $0.label, value: $0.key.map(Value.keys) ?? .none, target: .bind($0.id)) }))

@@ -70,18 +70,8 @@ struct BindsPartTabs: View {
     }
 
     /// A plain combo's macOS-shadow warning (section 7: it stays on the row); nil for a Hyper bind.
-    static func warning(for action: String, store: BindStore, layerKeys: [LayerKey]) -> String? {
-        store.trigger(for: action).flatMap { PlainComboShadow.warning(for: $0) ?? RightControlTap.warning(for: $0, layerKeys: layerKeys) }
-    }
-
-    /// A bind's keys after Hyper's, as Instrument's big caps show them: the tab's modifiers and the key as `board`
-    /// prints it; a plain combo's own modifiers and the key.
-    static func capParts(_ key: Int64, action: String?, layer: BindsKeyboard.Layer, store: BindStore, board: BindsKeyboard.Board) -> [String] {
-        let name = board.caption(key)
-        guard layer != .plain else {
-            return (action.flatMap { store.trigger(for: $0) }.map { Array($0.label.split(separator: "+").map(String.init).dropLast()) } ?? []) + [name]
-        }
-        return (layer.sublayer.map { $0.title.split(separator: "+").dropFirst().map(String.init) } ?? []) + [name]
+    static func warning(for key: Key, layerKeys: [LayerKey]) -> String? {
+        PlainComboShadow.warning(for: key) ?? RightControlTap.warning(for: key, layerKeys: layerKeys)
     }
 
     static let inputSourceChanged = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)

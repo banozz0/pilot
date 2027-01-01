@@ -210,8 +210,10 @@ final class MadeUpMac {
         let own = [("apps.open:com.example.\(name)", anna ? "j" : "u"), ("apps.open:com.apple.Safari.\(name)", "b"), ("scripts.run:\(name).sh", anna ? "k" : "i")]
         let rows = own.map { #"{"action":"\#($0.0)","custom":true,"trigger":\#(key($0.1))}"# }.joined(separator: ",")
         let inApp = #"{"app":"com.apple.Safari","action":"apps.open:com.example.\#(name)","custom":true,"trigger":\#(key(anna ? "p" : "o"))}"#
+        // A second key of Anna's (W16): a row of her preset's among those of apps.
+        let second = anna ? #",{"app":"preset:myBinds","action":"scripts.run:anna.sh","custom":true,"trigger":\#(key("m"))}"# : ""
         let presets = #"{"id":"myBinds","name":"My binds","base":"myBinds","binds":[\#(rows)]},{"id":"own-\#(name)","name":"\#(name)","base":"scratch","binds":[]}"#
-        return #"{"version":3,"preset":"myBinds","presets":[\#(presets)],"binds":[\#(rows)],"apps":[\#(inApp)],"mouse":[],"holds":[]}"#
+        return #"{"version":3,"preset":"myBinds","presets":[\#(presets)],"binds":[\#(rows)],"apps":[\#(inApp)\#(second)],"mouse":[],"holds":[]}"#
     }
 
     // MARK: Looking

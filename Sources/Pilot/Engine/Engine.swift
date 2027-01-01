@@ -1285,7 +1285,12 @@ final class Engine {
         }
     }
 
-    /// Leaves `id` with no key, as pilot://bind's &unbind=1: a page's × on a bound key (Abilities, an extension's command).
+    /// Takes the key a page shows off `id`: its × on a bound key (Abilities, an extension's command). Its other keys stay.
+    func clearShownKey(_ id: String) {
+        if let key = binds.store.trigger(for: id) { binds.remove(key, of: id) }
+    }
+
+    /// Leaves `id` with no key, as pilot://bind's &unbind=1.
     func clearKey(_ id: String) {
         do { try binds.set(id, to: nil) } catch {
             // Binds logged the refusal.

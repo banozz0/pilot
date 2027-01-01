@@ -32,12 +32,12 @@ keys that are held (as the arrows), use them anyway: say which action each one t
 `--replace`. An app opens with `apps.open:<bundle id>`, a web page with `apps.web:<https url>`.
 
 To make them (at once, or on the user's yes to your list):
-1. `pilot bind <action> <key> --plan` for each one (add `--mods shift` for Hyper+Shift, `--replace` for a held key).
+1. `pilot bind <action> <key> --plan` for each one (add `--mods shift` for Hyper+Shift, `--replace` for a held key, `--add` for one more key on an action that keeps the ones it has).
    Nothing changes yet.
 2. `pilot plan apply`: Pilot shows every row on one card and the user allows them once.
 3. Report each row from apply's answer: key, action, and any row that failed with its reason.
 
-Other changes plan the same way: `pilot unbind <action> --plan`, `pilot bind <action> --reset --plan`.
+Other changes plan the same way: `pilot unbind <action> --plan` (every key; name one to take that one alone), `pilot bind <action> --reset --plan`.
 `pilot plan` shows what waits; `pilot plan clear` drops it. To check one key: `pilot key hyper+k`.
 If the user wants the binds back as they were, `pilot undo` puts the last applied plan back after one Allow.
 

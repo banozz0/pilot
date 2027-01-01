@@ -4,8 +4,8 @@ import SwiftUI
 /// The bind editor in Instrument, design A (spec bind-editor, Sven 2026-10-12; Binds' sheet, drawn in `.page(.binds)`'s
 /// style): the trigger strip (the keys as big caps, Hyper's in the signal colour, Record and Choose key, one caption line,
 /// a taken key's or a plain combo's warning); then one search over everything a key can run, its kinds listed while it is
-/// empty, its rows under their groups with scope chips once typed; a pick folds the list to one card, an already keyed
-/// action's move warned under it; the foot says in one sentence what Save does, or why it is off. On the window's ground
+/// empty, its rows under their groups with scope chips once typed; a pick folds the list to one card, which names the keys
+/// an action has already and asks whether this one joins them or takes the place of the one (W16); the foot says in one sentence what Save does, or why it is off. On the window's ground
 /// (sheetGround), no popup menus; 560 pt wide, at most the window's height less 60, the list scrolling in a fixed area.
 /// Drawn in BindEditor's own body, so its state redraws it.
 extension BindEditor {
@@ -139,7 +139,7 @@ extension BindEditor {
                         .disabled(layer != .hyper && plain == nil && keyCode.map { KeyNames.tapped[$0] != nil } ?? false)
                 }
             }
-            Text("A plain combo needs its own keys held: Record it.").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("For a plain combo, press Record and then hold its keys.").styleText(\.caption).foregroundStyle(style.color(\.text3))
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
                     ForEach(BindEditor.keys, id: \.key) { k in
@@ -212,7 +212,7 @@ extension BindEditor {
 
     private var searchPrompt: String {
         if finder.scope == .menu { return "Which app's menu?" }
-        return "What should \(triggerName ?? "it") do? An app, an action, a URL, a command"
+        return "What should \(triggerName ?? "it") do? Pick an app, an action, a URL or a command"
     }
 
     private func chipRow(_ chips: [BindFinder.Chip]) -> some View {
@@ -300,24 +300,44 @@ extension BindEditor {
         let name = plan.name ?? id
         let shape = RoundedRectangle(cornerRadius: style.radii.card, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                if let bundle = Self.bundle(of: id) { AppIcon(name: name, bundle: bundle, size: 34) } else { glyph(Self.symbol(id), size: 34) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).styleText(\.strong).lineLimit(1)
-                    Text(Abilities.what(id, label: name)).styleText(\.caption).foregroundStyle(style.color(\.text3)).lineLimit(2)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    if let bundle = Self.bundle(of: id) { AppIcon(name: name, bundle: bundle, size: 34) } else { glyph(Self.symbol(id), size: 34) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).styleText(\.strong).lineLimit(1)
+                        Text(Abilities.what(id, label: name)).styleText(\.caption).foregroundStyle(style.color(\.text3)).lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Change") { change() }.buttonStyle(InstrumentButtonStyle(kind: .ghost))
                 }
-                Spacer(minLength: 8)
-                Button("Change") { change() }.buttonStyle(InstrumentButtonStyle(kind: .ghost))
+                .padding(14)
+                if !plan.has.isEmpty {
+                    InstrumentRule()
+                    alreadyOn(plan)
+                }
             }
-            .padding(14)
             .background(style.color(\.panel), in: shape)
             .overlay { shape.strokeBorder(style.color(\.line2)) }
-            if let moving = plan.moving { attention(moving) }
             if finder.suggested { suggestedCaption }
             if mouse == nil, engine.settings.overlayMode == .pick {
                 Toggle("List it in the Hold-Hyper overlay", isOn: $inOverlay).toggleStyle(.checkbox).foregroundStyle(style.color(\.text2))
             }
         }
+    }
+
+    /// The keys the picked action has already; with one, whether this key joins it or takes its place.
+    private func alreadyOn(_ plan: BindPlan) -> some View {
+        HStack(spacing: 9) {
+            Text("Already on").foregroundStyle(style.color(\.text2)).fixedSize()
+            Flow(spacing: 10, lineSpacing: 6) {
+                ForEach(plan.has, id: \.self) { InstrumentBindKeys(label: $0.label, layerKeys: engine.settings.layerKeys) }
+            }
+            .accessibilityElement(children: .combine)
+            if plan.offersMove {
+                InstrumentSegments(options: [(true, "Add key"), (false, "Move here")], selection: $adds).fixedSize().accessibilityLabel("Keep its key or move it")
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     /// A conflict where it happens: the signal's triangle, the bold lead, the rest, an optional way out.
@@ -346,8 +366,9 @@ extension BindEditor {
                     .buttonStyle(InstrumentButtonStyle(kind: .ghost))
                     // In the search or a form's field Cmd+Delete deletes to the line's start; it removes the key only outside them.
                     .keyboardShortcut(searchFocused || formField != nil ? nil : KeyboardShortcut(.delete, modifiers: .command))
-                if let action, engine.binds.store.isCustom(action) {
+                if let action, engine.binds.store.isChanged(action) {
                     Button { reset() } label: { Label("Reset", systemImage: "arrow.counterclockwise") }.buttonStyle(InstrumentButtonStyle(kind: .ghost))
+                        .help(BindsPage.resetTip(store: engine.binds.store, action: action))
                 }
                 if let refusal { Text(refusal).styleText(\.caption).foregroundStyle(style.color(\.text2)).lineLimit(2) }
             } else if let refusal {
@@ -365,16 +386,16 @@ extension BindEditor {
         .padding(.horizontal, 22).padding(.vertical, 14)
     }
 
-    /// The foot's sentence: what Save does, its keys and pick in the strong face, a freed key in the signal colour; while a
+    /// The foot's sentence: what Save does and what becomes of the key the action has, the keys and the pick in the strong face; while a
     /// typed search lists rows, what Return picks.
     @ViewBuilder private func footSentence(_ plan: BindPlan, lines: [BindFinder.Line]) -> some View {
         Group {
             if lines.indices.contains(finder.highlighted) {
-                Text("↵ picks \(Text(lines[finder.highlighted].title).foregroundStyle(style.color(\.text))). ↑↓ moves.")
-            } else if let keys = plan.keys, let name = plan.name {
+                Text("Press ↵ to pick \(Text(lines[finder.highlighted].title).foregroundStyle(style.color(\.text))), or ↑↓ to move.")
+            } else if plan.enabled, let keys = plan.keys, let name = plan.name {
                 let holder = plan.holder.map { ", not \($0)" } ?? ""
-                let freed = plan.freed.map { Text(" \($0) goes free.").foregroundStyle(style.color(\.accent)) } ?? Text("")
-                Text("\(Text(keys).foregroundStyle(style.color(\.text))) \(plan.opens ? "opens" : "runs") \(Text(name).foregroundStyle(style.color(\.text)))\(holder).\(freed)")
+                let rest = plan.rest.map { Text(" \(Text($0.key).foregroundStyle(style.color(\.text))) \($0.does)") } ?? Text("")
+                Text("\(Text(keys).foregroundStyle(style.color(\.text))) \(plan.opens ? "opens" : "runs") \(Text(name).foregroundStyle(style.color(\.text)))\(plan.too)\(holder).\(rest)")
             } else {
                 Text(plan.sentence)
             }

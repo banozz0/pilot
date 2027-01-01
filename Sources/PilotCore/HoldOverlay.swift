@@ -113,8 +113,9 @@ public enum OverlayPage {
         let rows = BindsPage.sections(store: store, actions: actions, search: search)
             .filter { if case .layer = $0.tab { true } else { false } }
             .flatMap(\.rows).sorted { ($0.module, $0.label) < ($1.module, $1.label) }
-        var groups: [Group] = []
-        for row in rows {
+        var groups: [Group] = [], seen: Set<String> = []
+        // An action with keys on two layers is one switch.
+        for row in rows where seen.insert(row.id).inserted {
             let choice = Choice(id: row.id, label: row.label, key: store.trigger(for: row.id)?.label ?? "", shown: shown.contains(row.id))
             if groups.last?.module == row.module { groups[groups.count - 1].choices.append(choice) }
             else { groups.append(Group(module: row.module, choices: [choice])) }
