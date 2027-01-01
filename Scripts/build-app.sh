@@ -83,6 +83,7 @@ cp "$BINDIR/PilotText" "$APP/Contents/Helpers/pilot-text"  # the clipboard's ima
 # Contents/MacOS/pilot is Pilot itself.
 cp "$BINDIR/PilotCLI" "$APP/Contents/Helpers/pilot"
 cp "$BINDIR/PilotMCP" "$APP/Contents/Helpers/pilot-mcp"  # Codex's one tool in Ask Pilot: one gated pilot call (AIChat.Agent.codexLock)
+cp "$BINDIR/PilotSetupTool" "$APP/Contents/Helpers/pilot-setup"  # the whole setup as one file (YourSetup)
 cp "$DICTATEBIN/pilot-dictate" "$APP/Contents/Helpers/pilot-dictate"  # Whisper while dictating (PilotDictation), Kokoro for Read aloud (KokoroSpeaker); the models are downloaded
 cp "$ROOT/.build/pilot-media/pilot-media.dylib" "$APP/Contents/Helpers/"  # Pause media while dictating
 cp "$ROOT/Helpers/pilot-media/pilot-media.pl" "$APP/Contents/Resources/"  # a script in Helpers is unsigned code: codesign refuses the bundle
@@ -103,10 +104,10 @@ fi
 # nothing reads them at run time. Their debug symbols stay beside the bundle, build/<name>.dSYM made from the very binary
 # (same UUID, about 2 s), so a crash log still symbolicates (atos -o build/Pilot.dSYM/Contents/Resources/DWARF/Pilot).
 if [[ $CONFIG == release ]]; then
-  for name in Pilot PilotWebApp PilotText PilotCLI PilotMCP; do rm -rf "$ROOT/build/$name.dSYM"; dsymutil "$BINDIR/$name" -o "$ROOT/build/$name.dSYM"; done
+  for name in Pilot PilotWebApp PilotText PilotCLI PilotMCP PilotSetupTool; do rm -rf "$ROOT/build/$name.dSYM"; dsymutil "$BINDIR/$name" -o "$ROOT/build/$name.dSYM"; done
   rm -rf "$ROOT/build/pilot-dictate.dSYM"; dsymutil "$DICTATEBIN/pilot-dictate" -o "$ROOT/build/pilot-dictate.dSYM"
   strip -u -r -T "$APP/Contents/MacOS/Pilot" "$APP/Contents/Helpers/PilotWebApp" "$APP/Contents/Helpers/pilot-text" "$APP/Contents/Helpers/pilot" \
-    "$APP/Contents/Helpers/pilot-mcp" "$APP/Contents/Helpers/pilot-dictate"
+    "$APP/Contents/Helpers/pilot-mcp" "$APP/Contents/Helpers/pilot-setup" "$APP/Contents/Helpers/pilot-dictate"
 fi
 cp "$ROOT/Helpers/pilot-files/target/release/pilot-files" "$APP/Contents/Helpers/pilot-files"
 cp "$ROOT/Helpers/pilot-files/vendor/cardinal/LICENSE" "$APP/Contents/Resources/Cardinal-LICENSE.txt"  # MIT keeps its notice
@@ -165,6 +166,7 @@ if [[ $ID != - && -n ${PACK:-} ]]; then
 fi
 /usr/libexec/PlistBuddy "${PLIST[@]}" "$APP/Contents/Info.plist"
 cp "$ROOT/Packaging/drive-catalogue.json" "$APP/Contents/Resources/"  # the drive catalogue (DriveModule.catalogue)
+cp "$ROOT/Packaging/setup-items.json" "$APP/Contents/Resources/"  # what of a setup goes along to another Mac (pilot-setup)
 cp "$ROOT/Packaging/themes.json" "$APP/Contents/Resources/"  # Omarchy's theme palettes (OmarchyThemes)
 cp -R "$ROOT/Packaging/ThemePacks" "$APP/Contents/Resources/ThemePacks"  # immutable local factory packs and asset provenance
 cp -R "$ROOT/Packaging/Cursors" "$APP/Contents/Resources/Cursors"  # the cursor sets' grey atlases (lossless WebP) and palettes (CursorSets, P84)
@@ -234,6 +236,7 @@ codesign $SIGN --identifier dev.banozz.pilot.text "$APP/Contents/Helpers/pilot-t
 codesign $SIGN $DICTATE_ENTITLE --identifier dev.banozz.pilot.dictate "$APP/Contents/Helpers/pilot-dictate"
 codesign $SIGN --identifier dev.banozz.pilot.cli "$APP/Contents/Helpers/pilot"
 codesign $SIGN --identifier dev.banozz.pilot.mcp "$APP/Contents/Helpers/pilot-mcp"
+codesign $SIGN --identifier dev.banozz.pilot.setup "$APP/Contents/Helpers/pilot-setup"
 codesign $SIGN --identifier dev.banozz.pilot.agent-shell "$APP/Contents/Helpers/pilot-agent-shell"
 codesign $SIGN --identifier dev.banozz.pilot.media "$APP/Contents/Helpers/pilot-media.dylib"
 # Sparkle inside out, in its own documented order: the installer, its progress app, then the framework.

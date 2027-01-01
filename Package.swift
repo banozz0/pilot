@@ -58,6 +58,11 @@ let package = Package(
         // Clipboard history, the store half: polls the pasteboard into SQLite (story 89).
         .target(name: "Clipboard"),
         .testTarget(name: "ClipboardTests", dependencies: ["Clipboard", "TestRunLoop"]),
+        // Your setup (spec setup-on-every-mac): one file with everything set up, the copy kept before a change, the change and
+        // the way back. In a program of its own, Contents/Helpers/pilot-setup, which Pilot runs while it is shut; Pilot never links it.
+        .target(name: "PilotSetup", dependencies: ["PilotCore"]),
+        .executableTarget(name: "PilotSetupTool", dependencies: ["PilotSetup"]),
+        .testTarget(name: "PilotSetupTests", dependencies: ["PilotSetup", "TestRunLoop"]),
         // The own tiler (card agent-bo-95422996): AeroSpace's engine (MIT, 74a1bf17), lifted per the spike's code review.
         // Pilot's only tiler since 2026-10-10 (ADR 0011), driven through TilerService.
         .target(name: "PilotTilerPrivateApi", exclude: ["LICENSE"]),

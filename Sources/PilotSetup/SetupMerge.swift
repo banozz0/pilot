@@ -1,0 +1,275 @@
+import Foundation
+import PilotCore
+
+/// How one list of this Mac takes in another Mac's: the file's item wins where both have it, what only this Mac has stays.
+enum SetupMerge {
+    typealias Value = JSONValue
+
+    struct Counts: Equatable { var added = 0, replaced = 0, twice = 0 }
+
+    struct List: Sendable {
+        /// The list with the other Mac's taken in, and what that did.
+        var merge: @Sendable (_ here: Value?, _ file: Value) throws -> (Value, Counts)
+        /// Pilot reads the result, or nothing is taken.
+        var reads: @Sendable (Data) throws -> Void
+    }
+
+    /// Every list in Pilot's folder, by its path. A file there that is no list travels as a file.
+    static let lists: [String: List] = [
+        "binds.json": List(merge: { try binds($0, $1) }) { _ = try BindStore(json: $0, presets: Dictionary(uniqueKeysWithValues: BindStore.Base.allCases.map { ($0, [:]) })) },
+        "rings.json": List(merge: { here, file in try object(here, file, list: "rings", by: "id") }) { _ = try Rings(json: $0) },
+        "snippets.json": list(by: "id", reads: [Snippet].self),
+        "quicklinks.json": list(by: "id", reads: [Quicklink].self),
+        "aliases.json": List(merge: { try aliases($0, $1) }) { _ = try decoder.decode([Alias].self, from: $0) },
+        "ai-commands.json": list(by: "id", reads: [AICommandRow].self),
+        "Speech/vocabulary.json": List(merge: { try words($0, $1) }) { _ = try decoder.decode(DictationWords.self, from: $0) },
+        "favourites.json": List(merge: { union($0, $1) }) { _ = try decoder.decode([String].self, from: $0) },
+        "workspace-presets.json": List(merge: { here, file in try fields(here, file, inside: ["presets", "workspaces"]) }) {
+            _ = try decoder.decode(WorkspacePresetStore.Contents.self, from: $0)
+        },
+        "reminders.json": List(merge: { here, file in try object(here, file, list: "upcoming", by: "id") }) { _ = try decoder.decode(ReminderList.self, from: $0) },
+        "note-reminders.json": List(merge: { here, file in try fields(here, file, inside: []) }) { _ = try decoder.decode([String: Value].self, from: $0) },
+        "widgets.json": list(by: "id", reads: [Widget.Placement].self),
+        "Your folder designs/designs.json": list(by: "id", reads: [DesignRow].self),
+    ]
+
+    private struct AICommandRow: Decodable { var id: String, title: String, prompt: String, provider: String?, output: String }
+    private struct DesignRow: Decodable { var id: String, title: String, file: String }
+
+    /// The stores' own dates.
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    private static func list<T: Decodable & Sendable>(by key: String, reads: [T].Type) -> List {
+        List(merge: { try rows($0, $1, by: key) }) { _ = try decoder.decode(reads, from: $0) }
+    }
+
+    /// The tiling's setting (PilotBlock), and the room its bars keep on each screen of one Mac.
+    static let tiling = "pilotBlock"
+    private static let rooms = ["topBar", "dock", "notesColumn"]
+
+    static func withoutRooms(_ block: Data) throws -> Data {
+        guard case .object(var fields) = try SetupJSON.read(block) else { throw SetupError("the tiling's settings do not read") }
+        for room in rooms { fields[room] = nil }
+        return try SetupJSON.line(.object(fields))
+    }
+
+    /// The file's tiling over this Mac's: its rule for an app both have, both Macs' apps and titles that float, its gaps and
+    /// widths, and this Mac's own rooms.
+    static func tiling(_ here: Data?, _ file: Data) throws -> Data {
+        guard case .object(var merged) = try SetupJSON.read(withoutRooms(file)) else { throw SetupError("the tiling's settings do not read") }
+        let mine = try here.map { try SetupJSON.read($0) }?.fields ?? [:]
+        func byApp(_ coming: Value?, _ old: Value?) -> Value {
+            let coming = coming?.items ?? [], apps = Set(coming.compactMap { $0.fields["appId"]?.string })
+            return .array(coming + (old?.items ?? []).filter { !apps.contains($0.fields["appId"]?.string ?? "") })
+        }
+        merged["rules"] = byApp(merged["rules"], mine["rules"])
+        for list in ["floatAppIds", "floatApps", "floatTitles"] { merged[list] = union(mine[list], merged[list] ?? .array([])).0 }
+        if case .object(var scrolling)? = merged["scrolling"] {
+            scrolling["apps"] = byApp(scrolling["apps"], mine["scrolling"]?.fields["apps"])
+            merged["scrolling"] = .object(scrolling)
+        }
+        for (name, value) in mine where merged[name] == nil { merged[name] = value }
+        let data = try SetupJSON.line(.object(merged))
+        guard (try? decoder.decode(PilotBlock.self, from: data)) != nil else { throw SetupError("does not read in this Pilot") }
+        return data
+    }
+
+    static func withoutScreens(_ data: Data) throws -> Data {
+        let rows = try SetupJSON.read(data).items.map { row -> Value in
+            var fields = row.fields
+            fields["screen"] = nil
+            fields["screenIdentity"] = nil
+            return .object(fields)
+        }
+        return try SetupJSON.file(.array(rows))
+    }
+
+    // MARK: Lists
+
+    /// Rows told apart by `key`: this Mac's order, the file's new ones after.
+    private static func rows(_ here: Value?, _ file: Value, by key: String) throws -> (Value, Counts) {
+        guard case .array(let coming) = file else { throw SetupError("is not a list") }
+        guard here == nil || here?.isList == true else { throw SetupError("does not read on this Mac") }
+        var rows = here?.items ?? [], counts = Counts()
+        for row in coming {
+            guard let id = row.fields[key]?.string else { throw SetupError("has an item without a name") }
+            if let i = rows.firstIndex(where: { $0.fields[key]?.string?.lowercased() == id.lowercased() }) {
+                if rows[i] != row { rows[i] = row; counts.replaced += 1 }
+            } else { rows.append(row); counts.added += 1 }
+        }
+        return (.array(rows), counts)
+    }
+
+    /// One short name per row and none shared: this Mac's row gives up a name the file's has.
+    private static func aliases(_ here: Value?, _ file: Value) throws -> (Value, Counts) {
+        var (merged, counts) = try rows(here, file, by: "key")
+        let coming = Dictionary(file.items.compactMap { row in row.fields["alias"]?.string.map { ($0.lowercased(), row.fields["key"]?.string) } }) { a, _ in a }
+        let kept = merged.items.filter { row in
+            guard let alias = row.fields["alias"]?.string, let owner = coming[alias.lowercased()] else { return true }
+            return owner == row.fields["key"]?.string
+        }
+        counts.replaced += merged.items.count - kept.count
+        merged = .array(kept)
+        return (merged, counts)
+    }
+
+    static func union(_ here: Value?, _ file: Value) -> (Value, Counts) {
+        let mine = here?.items ?? [], new = file.items.filter { !mine.contains($0) }
+        return (.array(mine + new), Counts(added: new.count))
+    }
+
+    /// An object whose own fields come from the file and whose `list` is merged by row.
+    private static func object(_ here: Value?, _ file: Value, list: String, by key: String) throws -> (Value, Counts) {
+        guard case .object(var merged) = file else { throw SetupError("is not what Pilot saves") }
+        guard let here else { return (file, Counts(added: file.fields[list]?.items.count ?? 0)) }
+        guard case .object(let mine) = here else { throw SetupError("does not read on this Mac") }
+        try sameVersion(mine, merged)
+        let (rows, counts) = try rows(mine[list] ?? .array([]), file.fields[list] ?? .array([]), by: key)
+        merged[list] = rows
+        for (name, value) in mine where merged[name] == nil { merged[name] = value }
+        return (.object(merged), counts)
+    }
+
+    /// Fields merged one level down in each object named in `inside`, or at the top when none is.
+    private static func fields(_ here: Value?, _ file: Value, inside: [String]) throws -> (Value, Counts) {
+        guard case .object(let coming) = file else { throw SetupError("is not what Pilot saves") }
+        guard here == nil || here?.isObject == true else { throw SetupError("does not read on this Mac") }
+        var merged = here?.fields ?? [:], counts = Counts()
+        func take(_ new: [String: Value], into old: inout [String: Value], counting: Bool) {
+            for (name, value) in new where old[name] != value {
+                if counting { if old[name] == nil { counts.added += 1 } else { counts.replaced += 1 } }
+                old[name] = value
+            }
+        }
+        if inside.isEmpty { take(coming, into: &merged, counting: true); return (.object(merged), counts) }
+        for (name, value) in coming {
+            guard inside.contains(name) else { merged[name] = value; continue }
+            var old = merged[name]?.fields ?? [:]
+            take(value.fields, into: &old, counting: name == inside[0])
+            merged[name] = .object(old)
+        }
+        return (.object(merged), counts)
+    }
+
+    private static func words(_ here: Value?, _ file: Value) throws -> (Value, Counts) {
+        guard case .object(let coming) = file else { throw SetupError("is not what Pilot saves") }
+        let (words, added) = union(here?.fields["words"], coming["words"] ?? .array([]))
+        let (replacements, counts) = try rows(here?.fields["replacements"] ?? .array([]), coming["replacements"] ?? .array([]), by: "heard")
+        return (.object(["words": words, "replacements": replacements]), Counts(added: added.added + counts.added, replaced: counts.replaced))
+    }
+
+    // MARK: Keys
+
+    private static func sameVersion(_ here: [String: Value], _ file: [String: Value]) throws {
+        guard here["version"] == file["version"] else { throw SetupError("was saved by another version of Pilot: update both Macs") }
+    }
+
+    /// The file's keys over this Mac's, preset by preset: a key both use goes to the file's action, and what only this Mac
+    /// has stays. Pilot builds the whole table (`binds`) again from the presets when it reads the file.
+    private static func binds(_ here: Value?, _ file: Value) throws -> (Value, Counts) {
+        guard case .object(var merged) = file, case .array(let presets)? = merged["presets"] else { throw SetupError("was saved by an older Pilot") }
+        guard let here else { return (file, Counts(added: custom(file).count)) }
+        guard case .object(let mine) = here, case .array(let mineOnes)? = mine["presets"] else { throw SetupError("was saved by an older Pilot on this Mac") }
+        try sameVersion(mine, merged)
+        var counts = Counts()
+        /// The file's rows, then this Mac's that share neither their name nor their key with one.
+        func over(_ coming: [Value], _ mine: [Value], name: (Value) -> String?, key: (Value) -> Value?, counting: Bool) -> [Value] {
+            let names = Set(coming.compactMap(name)), keys = Set(coming.compactMap { key($0).flatMap(spelling) })
+            let kept = mine.filter { row in
+                let taken = key(row).flatMap(spelling).map(keys.contains) ?? false
+                return !(name(row).map(names.contains) ?? false) && !taken
+            }
+            if counting {
+                for row in coming where !mine.contains(row) {
+                    let replaces = mine.contains { (name($0) != nil && name($0) == name(row)) || (key($0).flatMap(spelling) != nil && key($0).flatMap(spelling) == key(row).flatMap(spelling)) }
+                    if replaces { counts.replaced += 1 } else { counts.added += 1 }
+                }
+            }
+            return coming + kept
+        }
+        let action = { (row: Value) in row.fields["action"]?.string }, trigger = { (row: Value) -> Value? in row.fields["trigger"] == .null ? nil : row.fields["trigger"] }
+        var next = presets.map { preset -> Value in
+            guard let old = mineOnes.first(where: { $0.fields["id"] == preset.fields["id"] }) else {
+                if preset.fields["id"] == merged["preset"] { counts.added += preset.fields["binds"]?.items.count ?? 0 }
+                return preset
+            }
+            var fields = preset.fields
+            fields["binds"] = .array(over(preset.fields["binds"]?.items ?? [], old.fields["binds"]?.items ?? [], name: action, key: trigger,
+                                          counting: preset.fields["id"] == merged["preset"]))
+            return .object(fields)
+        }
+        next += mineOnes.filter { old in !presets.contains { $0.fields["id"] == old.fields["id"] } }
+        merged["presets"] = .array(next)
+        // An app's own key is told apart by its app and key together.
+        func inApp(_ row: Value) -> Value? { .array([row.fields["app"] ?? .null, row.fields["trigger"] ?? .null]) }
+        merged["apps"] = .array(over(merged["apps"]?.items ?? [], mine["apps"]?.items ?? [], name: { _ in nil }, key: inApp, counting: true))
+        for list in ["mouse", "holds"] where merged[list] != nil || mine[list] != nil {
+            merged[list] = .array(over(merged[list]?.items ?? [], mine[list]?.items ?? [], name: { _ in nil }, key: trigger, counting: true))
+        }
+        return (.object(merged), counts)
+    }
+
+    private static func spelling(_ value: Value) -> String? { (try? SetupJSON.line(value)).map { String(decoding: $0, as: UTF8.self) } }
+
+    /// The active preset's own rows.
+    static func custom(_ binds: Value) -> [Value] {
+        binds.fields["presets"]?.items.first { $0.fields["id"] == binds.fields["preset"] }?.fields["binds"]?.items ?? []
+    }
+
+    /// The actions a keys file names, in every preset, app, mouse button and hold; `on` leaves out those switched off.
+    static func actions(_ binds: Value?, on: Bool) -> Set<String> {
+        guard let binds else { return [] }
+        let rows = (binds.fields["presets"]?.items ?? []).flatMap { $0.fields["binds"]?.items ?? [] } + ["apps", "mouse", "holds"].flatMap { binds.fields[$0]?.items ?? [] }
+        return Set(rows.filter { !on || $0.fields["disabled"] != .bool(true) }.compactMap { $0.fields["action"]?.string })
+    }
+
+    /// The keys file with the switched-off keys of `ids` on.
+    static func turnedOn(_ binds: Value, _ ids: Set<String>) -> Value {
+        func on(_ rows: Value?) -> Value? {
+            rows.map { .array($0.items.map { row in
+                guard case .object(var fields) = row, let action = fields["action"]?.string, ids.contains(action) else { return row }
+                fields["disabled"] = nil
+                return .object(fields)
+            }) }
+        }
+        guard case .object(var merged) = binds else { return binds }
+        for list in ["binds", "apps"] { merged[list] = on(merged[list]) }
+        merged["presets"] = merged["presets"].map { .array($0.items.map { preset in
+            var fields = preset.fields
+            fields["binds"] = on(fields["binds"])
+            return .object(fields)
+        }) }
+        return .object(merged)
+    }
+
+    /// `file` with each of its keys that runs a command switched off, but one this Mac already has on.
+    static func commandsOff(_ file: Value, here: Value?) -> (Value, off: [String]) {
+        let on = actions(here, on: true)
+        var off: [String] = []
+        func switched(_ row: Value) -> Value {
+            guard let action = row.fields["action"]?.string, BindStore.arrivesOff(action), !on.contains(action) else { return row }
+            off.append(action)
+            var fields = row.fields
+            fields["disabled"] = .bool(true)
+            return .object(fields)
+        }
+        guard case .object(var merged) = file else { return (file, []) }
+        merged["presets"] = merged["presets"].map { .array($0.items.map { preset in
+            var fields = preset.fields
+            fields["binds"] = fields["binds"].map { .array($0.items.map(switched)) }
+            return .object(fields)
+        }) }
+        merged["apps"] = merged["apps"].map { .array($0.items.map(switched)) }
+        merged["binds"] = merged["binds"].map { .array($0.items.map { $0.fields["custom"] == .bool(true) ? switched($0) : $0 }) }
+        return (.object(merged), Array(Set(off)).sorted())
+    }
+}
+
+extension JSONValue {
+    var isList: Bool { if case .array = self { true } else { false } }
+    var isObject: Bool { if case .object = self { true } else { false } }
+}

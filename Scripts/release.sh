@@ -85,7 +85,7 @@ keep_symbols() {
   stage=$(mktemp -d "$keep/.new.XXXXXX")
   {
     mkdir "$stage/$version"
-    for name in Pilot PilotWebApp PilotText PilotCLI PilotMCP pilot-dictate; do ditto "$from/$name.dSYM" "$stage/$version/$name.dSYM" || return 1; done
+    for name in Pilot PilotWebApp PilotText PilotCLI PilotMCP PilotSetupTool pilot-dictate; do ditto "$from/$name.dSYM" "$stage/$version/$name.dSYM" || return 1; done
     ditto -c -k --keepParent "$stage/$version" "$stage/$version.zip" || return 1
     mv -f "$stage/$version.zip" "$keep/$version.zip" || return 1
   } always { rm -rf "$stage" }

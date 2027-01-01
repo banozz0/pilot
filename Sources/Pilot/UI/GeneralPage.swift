@@ -50,6 +50,7 @@ struct GeneralPage: View {
             KitPage {
                 header
                 if !granted { needsYou.pageWide() }
+                YourSetupCard().pageWide().id(AppSection.yourSetup)
                 // The blocks flow into the page's columns (KitPage's PageFlow), each at its own height.
                 hyperKeys.id(AppSection.hyperKey)
                 startup
