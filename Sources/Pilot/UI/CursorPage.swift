@@ -2,27 +2,36 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Desktop › Cursor (P84, spec §6; a page of its own since Sven, 2026-12-29, Q868): the switch in the bar is Pilot drawing
-/// it, in place of macOS's; under it a wide preview of the cursor on a light and a dark window with its trail and halos,
-/// then its shape, size and colours beside its effects, which draw whether or not Pilot draws the cursor. While
-/// Accessibility's own pointer colours are on, turning it on or a new shape first offers Reset Colors there, or the set
-/// would revert outside the front window.
+/// What Desktop › Cursor asks for and shows on its own.
+@MainActor @Observable
+final class CursorPageState {
+    /// The shape waiting on the Accessibility offer.
+    var offered: CursorSetID?
+    var customising = false
+    /// The shapes whose big pictures are read: until then Large and Huge show the small ones, drawn bigger.
+    var sharp: Set<CursorSetID> = []
+    @ObservationIgnored let samples = CursorSamples()
+
+    func sharpen(_ shape: CursorSetID) {
+        guard !sharp.contains(shape) else { return }
+        samples.read(shape, scale: 5) { [weak self] in self?.sharp.insert(shape) }
+    }
+}
+
+/// Desktop › Cursor (P84, spec §6; a page of its own since Sven, 2026-12-29, Q868; drawn since his pick of 2027-01-01, Q918):
+/// a desktop to try the cursor on, and beside it Pilot drawing it in place of macOS's, in a shape, a size and colours, over
+/// its effects, which draw whether or not Pilot draws the cursor. While Accessibility's own pointer colours are on, turning
+/// it on or a new shape first offers Reset Colors there, or the set would revert outside the front window.
 struct CursorPage: View {
-    @Environment(\.ink) private var ink
+    @Environment(\.landingRing) private var ringed
     let look: Look
     let cursors: CursorSets
     let effects: CursorEffects
-    /// The shape waiting on the Accessibility offer.
-    @State private var offered: CursorSetID?
-    /// The pictures, made while the page shows.
-    @State private var samples = CursorSamples()
-    /// The preview's width: what it is drawn at.
-    @State private var width: CGFloat = 0
+    @State private var state = CursorPageState()
 
     /// The light window the samples sit on, and the ground the weak-pair check was drawn for (the designer's).
     static let lightGround: UInt32 = 0xEEF1F5
     static let darkGround: UInt32 = 0x14161C
-    static let previewHeight: CGFloat = 132
 
     /// The shared look's stores, or in-memory ones for a render's own look.
     init(look: Look = .shared, cursors: CursorSets? = nil, effects: CursorEffects? = nil) {
@@ -31,142 +40,48 @@ struct CursorPage: View {
         self.effects = effects ?? .of(look)
     }
 
-    /// The preview's height: 132 pt up to Medium, taller with a bigger Size so the cursors along its foot stay whole.
-    private var previewHeight: CGFloat {
-        Self.previewHeight * max(1, (cursors.drawn || offered != nil ? cursors.size.scale(offered ?? cursors.shape) : 1) / 1.5)
+    var body: some View {
+        DrawnCursorHost(look: look, cursors: cursors, effects: effects, state: state, ringed: ringed)
+            .sheet(isPresented: $state.customising) { CursorColoursPopup(look: look, cursors: cursors, samples: state.samples).pilotSheet() }
     }
+}
+
+/// Custom's fill and outline, on a light window and a dark one, and the pair's contrast.
+struct CursorColoursPopup: View {
+    @Environment(\.ink) private var ink
+    let look: Look
+    let cursors: CursorSets
+    let samples: CursorSamples
 
     var body: some View {
-        @Bindable var cursors = cursors
-        KitLanding { KitPage {
-            VStack(alignment: .leading, spacing: 12) {
-                preview
-                if let offered { offer(offered) }
-            }
-            .padding(.top, ink.style.density.padding)
-            InstrumentPair {
-                KitBlock(title: "Shape", symbol: "cursorarrow", fill: true) {
-                    BlockRow(first: true) {
-                        name("Shape")
-                        Picker("Cursor shape", selection: Binding(get: { offered ?? cursors.shape }, set: { pick($0) })) {
-                            ForEach(CursorSetID.shapes, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .labelsHidden().fixedSize()
+        let (fill, outline) = pair, ratio = Contrast.ratio(fill, outline), weak = ratio < CursorCustom.weakRatio
+        SettingsPopup(title: "Custom colours", size: CGSize(width: 560, height: 330)) { EmptyView() } content: {
+            VStack(spacing: 16) {
+                HStack(spacing: 0) {
+                    ForEach([CursorPage.lightGround, CursorPage.darkGround], id: \.self) { ground in
+                        HStack { ForEach(CursorSamples.shown, id: \.self) { name in picture(name).frame(maxWidth: .infinity) } }
+                            .padding(.horizontal, 10).frame(maxHeight: .infinity).background(Color(hex: ground))
                     }
-                    BlockRow {
-                        name("Size")
-                        Picker("Cursor size", selection: Binding(get: { cursors.size.fits(cursors.shape) ? cursors.size : .large }, set: { cursors.size = $0 })) {
-                            ForEach(CursorSize.allCases.filter { $0.fits(cursors.shape) }, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .labelsHidden().fixedSize()
-                        .help("Small is macOS's own size. Medium is one and a half times that, Large twice and Huge two and a half.")
-                    }
-                    BlockRow {
-                        name("Colours")
-                        Segments(selection: $cursors.colours, options: CursorColours.allCases.map { ($0, $0.title) }, label: "Cursor colours")
-                            .disabled(look.themePressing)
-                    }
-                    if cursors.colours == .custom { custom }
+                }
+                .frame(height: 158).clipShape(.rect(cornerRadius: 10))
+                .accessibilityElement().accessibilityLabel("\(cursors.shape.title) cursor in your colours")
+                HStack(spacing: 12) {
+                    well("Fill", fill) { cursors.fill = .custom($0) }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button { (cursors.fill, cursors.outline) = (.custom(outline), .custom(fill)) } label: { Image(systemName: "arrow.left.arrow.right") }
+                        .buttonStyle(.pilot).help("Swap fill and outline").accessibilityLabel("Swap fill and outline")
+                    well("Outline", outline) { cursors.outline = .custom($0) }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(!cursors.drawn || cursors.working)
-            } right: {
-                KitBlock(title: "Effects", symbol: "sparkles", fill: true) { CursorEffectRows(look: look, effects: effects) }
-                    .id(AppSection.cursorEffects)
             }
-        } }
-        .pageBar { drawnSwitch }
-    }
-
-    private func name(_ title: String) -> some View { Text(title).frame(maxWidth: .infinity, alignment: .leading) }
-
-    // MARK: Pilot draws it
-
-    /// The bar's switch: on, Pilot draws the cursor; off, macOS's comes back.
-    private var drawnSwitch: some View {
-        Toggle("Pilot draws the cursor", isOn: Binding(get: { cursors.drawn || offered != nil }, set: { turn($0) }))
-            .toggleStyle(.pilotSwitch).labelsHidden().disabled(cursors.working)
-            .help("Pilot draws every cursor in the shape, size and colours below. Turn it off and macOS's own cursor is back; if any part stays, a restart clears it.")
-    }
-
-    private func turn(_ on: Bool) {
-        if on && !cursors.drawn && CursorSets.accessibilityColoursOn { offered = cursors.shape; return }
-        offered = nil
-        cursors.drawn = on
-    }
-
-    private func pick(_ shape: CursorSetID) {
-        if cursors.drawn && shape != cursors.shape && CursorSets.accessibilityColoursOn {
-            offered = shape
-        } else {
-            offered = nil
-            cursors.shape = shape
+        } foot: {
+            Text("Fill and outline \(String(format: "%.1f", ratio)):1. " + (weak ? "Below 2:1, the cursor can be hard to see on some windows. Pilot still uses your colours." : "It is easy to see on light and dark windows."))
+                .foregroundStyle(weak ? ink.yellow : ink.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// Accessibility's pointer colours are on: Reset Colors first, or the set shows only in the front window.
-    private func offer(_ shape: CursorSetID) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Accessibility's pointer colours are on, so \(shape.title) would show only in the front window. Reset Colors in Pointer settings first.")
-                .foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Open Pointer settings") { NSWorkspace.shared.open(CursorSets.pointerSettings) }.buttonStyle(.pilotPrimary)
-                Button("Use it anyway") { offered = nil; cursors.set = shape }.buttonStyle(.pilot)
-                Button("Cancel") { offered = nil }.buttonStyle(.pilotSoft)
-            }
-        }
-    }
-
-    // MARK: Preview
-
-    /// The cursor on a light window and a dark one, at its size, with its trail, Ring and a ripple from the hand's click;
-    /// macOS's own while Pilot draws none. Under it the last apply's line, the one place a failed apply shows.
-    private var preview: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // The picture is an overlay on a flexible frame, so its width never feeds back into the layout.
-            Color.clear.frame(maxWidth: .infinity).frame(height: previewHeight)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .overlay { if width > 0, let image = stage(width: width) { Image(decorative: image, scale: 2) } }
-                .clipShape(.rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink.line) }
-            .accessibilityElement().accessibilityLabel(cursors.drawn ? "\(cursors.shape.title) cursor, \(cursors.size.title.lowercased())" : "macOS's own cursor")
-            if let status = cursors.status {
-                Text(status).font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func stage(width: CGFloat) -> CGImage? {
-        let shape = offered ?? cursors.shape, drawn = cursors.drawn || offered != nil
-        let key = "\(shape) \(drawn) \(cursors.size) \(cursors.colours) \(cursors.fill.rawValue) \(cursors.outline.rawValue) \(look.themeID) "
-            + "\(look.paletteRevision) \(effects.trail) \(effects.ring) \(effects.ripple) \(effects.colour.rawValue) \(width)"
-        return samples.preview(key) { draw(shape, drawn: drawn, width: width) }
-    }
-
-    private func draw(_ shape: CursorSetID, drawn: Bool, width: CGFloat) -> CGImage? {
-        let scale = drawn ? cursors.size.scale(shape) : 1
-        let palette = samples.palette(shape, cursors.colours, theme: look.themeID, custom: cursors.custom(shape), resolved: look.packAppearance)
-        let effect = CursorEffectColours.of(look.themeID, colour: effects.colour, resolved: look.packAppearance)
-        let shown: [String: CursorPreview.Picture] = drawn
-            ? Dictionary(uniqueKeysWithValues: CursorSamples.shown.compactMap { name in
-                samples.picture(shape, name, palette: palette, side: Int(32 * scale * 2)).map { (name, $0) } })
-            : CursorPreview.macOS
-        return CursorPreview.stage(shown, scale: scale, pixelated: drawn && shape == .classic,
-                                   trail: effects.trail, ring: effects.ring, ripple: effects.ripple, effect: effect,
-                                   size: CGSize(width: width, height: previewHeight))
-    }
-
-    // MARK: Custom
-
-    /// The fill and outline wells under Colours, and the pair's contrast.
-    @ViewBuilder private var custom: some View {
-        BlockRow { Spacer(); wells }
-        let (fill, outline) = pair
-        let ratio = Contrast.ratio(fill, outline), weak = ratio < CursorCustom.weakRatio
-        Text("Fill and outline \(String(format: "%.1f", ratio)):1 · "
-             + (weak ? "under 2:1, the shape may not read on every window. Your colours stay." : "reads on light and dark windows."))
-            .font(ink.ui(12)).foregroundStyle(weak ? ink.yellow : ink.muted).multilineTextAlignment(.trailing)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, 10)
+    @ViewBuilder private func picture(_ name: String) -> some View {
+        let palette = samples.palette(cursors.shape, .custom, theme: look.themeID, custom: cursors.custom(cursors.shape), resolved: look.packAppearance)
+        if let image = samples.art(cursors.shape, name, palette: palette, scale: cursors.shape == .classic ? 1 : 1.5, side: 64) { Image(nsImage: image) }
     }
 
     /// Custom's fill and outline on the shape: each picked one, or the theme's.
@@ -175,41 +90,40 @@ struct CursorPage: View {
         return custom.colours(samples.palette(cursors.shape, .theme, theme: look.themeID, custom: custom, resolved: look.packAppearance))
     }
 
-    /// Fill and outline with a swap.
-    @ViewBuilder private var wells: some View {
-        let (fill, outline) = pair
-        well("Fill", fill) { cursors.fill = .custom($0) }
-        well("Outline", outline) { cursors.outline = .custom($0) }
-        Button { (cursors.fill, cursors.outline) = (.custom(outline), .custom(fill)) } label: { Image(systemName: "arrow.left.arrow.right") }
-            .buttonStyle(.pilot).help("Swap fill and outline").accessibilityLabel("Swap fill and outline")
-    }
-
-    /// A colour well and its hex, as the page's other wells close their panel (`ColourPanelCloser`).
     private func well(_ name: String, _ rgb: UInt32, set: @escaping (UInt32) -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text(name).foregroundStyle(ink.text2).fixedSize()
-            ColorPicker(name, selection: Binding(get: { Color(hex: rgb) }, set: { set($0.rgb) }), supportsOpacity: false)
-                .labelsHidden()
-                .onAppear { ColourPanelCloser.shared.wellAppeared() }
-                .onHover { if $0 { ColourPanelCloser.shared.pointerOnWell() } }
-                .onDisappear { ColourPanelCloser.shared.wellDisappeared() }
-            Text(ColourAnswer.hex(rgb)).font(ink.mono(11.5)).foregroundStyle(ink.text2).fixedSize()
+        HStack(spacing: 10) {
+            CursorWell(name: name, rgb: rgb, set: set)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(ink.ui(12)).foregroundStyle(ink.text2)
+                Text(ColourAnswer.hex(rgb)).font(ink.mono(12)).foregroundStyle(ink.text)
+            }
+            .fixedSize()
         }
     }
 }
 
-/// Cursor's preview, drawn from the shapes' first frames: a light window and a dark one side by side, the arrow
-/// just past the seam with a trail sweeping in from the light side, the Ring on it and a ripple from the hand's click,
-/// the I-beam, hand and spinning wheel along the foot. Pure, so a render draws the same picture.
+/// A colour well whose panel closes as the page's other wells do (`ColourPanelCloser`).
+struct CursorWell: View {
+    let name: String, rgb: UInt32
+    let set: (UInt32) -> Void
+
+    var body: some View {
+        ColorPicker(name, selection: Binding(get: { Color(hex: rgb) }, set: { set($0.rgb) }), supportsOpacity: false)
+            .labelsHidden()
+            .onAppear { ColourPanelCloser.shared.wellAppeared() }
+            .onHover { if $0 { ColourPanelCloser.shared.pointerOnWell() } }
+            .onDisappear { ColourPanelCloser.shared.wellDisappeared() }
+    }
+}
+
+/// The cursor as it looks in use, its trail and halos with it, for the page's pictures. Pure.
 enum CursorPreview {
     /// A cursor's first frame, its hotspot from its top left and its size, in points: the shapes' 32 pt canvas.
     struct Picture { let image: CGImage; let hotspot: CGPoint; var size = CGSize(width: 32, height: 32) }
 
-    static let others = ["ibeam", "pointing-hand", "busy"]
-
-    /// macOS's own arrow, I-beam and hand, as AppKit has them: no spinning wheel.
+    /// macOS's own arrow and hand, as AppKit has them.
     @MainActor static let macOS: [String: Picture] = {
-        let cursors: [(String, NSCursor)] = [("arrow", .arrow), ("ibeam", .iBeam), ("pointing-hand", .pointingHand)]
+        let cursors: [(String, NSCursor)] = [("arrow", .arrow), ("pointing-hand", .pointingHand)]
         return Dictionary(uniqueKeysWithValues: cursors.compactMap { name, cursor in
             var rect = CGRect(origin: .zero, size: cursor.image.size)
             return cursor.image.cgImage(forProposedRect: &rect, context: nil, hints: nil).map {
@@ -218,82 +132,35 @@ enum CursorPreview {
         })
     }()
 
-    /// The preview `size` points, drawn at 2x; each picture `scale` times its size.
-    static func stage(_ shown: [String: Picture], scale: CGFloat, pixelated: Bool, trail: CursorTrail, ring: Bool, ripple: Bool,
-                      effect: CursorEffectColours, size: CGSize) -> CGImage? {
+    /// The arrow at the end of a wave across `size`, or in its middle with `still`, `scale` times its size, drawn at 2x.
+    static func image(_ arrow: Picture?, scale: CGFloat = 1, pixelated: Bool = false, trail: CursorTrail = .off, ring: Bool = false, ripple: Bool = false,
+                      effect: CursorEffectColours, size: CGSize, still: Bool) -> NSImage? {
         let s: CGFloat = 2, (w, h) = (size.width, size.height)
-        guard w > 0, let ctx = CGContext(data: nil, width: Int(w * s), height: Int(h * s), bitsPerComponent: 8, bytesPerRow: 0,
-                                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: Int(w * s), height: Int(h * s), bitsPerComponent: 8, bytesPerRow: 0,
+                                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.scaleBy(x: s, y: s)
-        ctx.setFillColor(CursorArt.colour(CursorPage.lightGround)); ctx.fill(CGRect(x: 0, y: 0, width: w / 2, height: h))
-        ctx.setFillColor(CursorArt.colour(CursorPage.darkGround)); ctx.fill(CGRect(x: w / 2, y: 0, width: w / 2, height: h))
         // y counts up, as the painter draws.
-        let pointer = CGPoint(x: w * 0.55, y: h * 0.62), start = CGPoint(x: w * 0.14, y: pointer.y - 10)
+        func wave(_ t: CGFloat) -> CGPoint {
+            let u = 1 - t, (a, b, c, d) = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
+            return CGPoint(x: w * (0.06 * a + 0.28 * b + 0.56 * c + 0.84 * d), y: h * (0.24 * a + 1.06 * b + 0.02 * c + 0.78 * d))
+        }
         var state = CursorEffectState()
-        state.trail = trail; state.ring = ring; state.ripple = ripple; state.ringScale = scale
-        let n = 25, length = trail.length
-        state.samples = (0..<n).map { i in
-            let k = CGFloat(i) / CGFloat(n - 1)
-            return .init(point: CGPoint(x: start.x + (pointer.x - start.x) * k, y: start.y + (pointer.y - start.y) * k + 14 * sin(k * .pi)),
-                         time: 1 - length * (1 - Double(k)))
+        (state.trail, state.ring, state.ripple, state.ringScale) = (trail, ring, ripple, scale)
+        state.pointer = still ? CGPoint(x: w / 2 - 4, y: h / 2 + 5) : wave(1)
+        let n = trail == .dots ? 9 : 41
+        state.samples = still || trail == .off ? [] : (0..<n).map { i in
+            let t = CGFloat(i) / CGFloat(n - 1)
+            return .init(point: wave(t), time: 1 - trail.length * (1 - Double(t)))
         }
-        state.pointer = pointer
         state.ringFade.go(1, 0, instant: true)
-        // The I-beam and hand on the light window, the wheel far right on the dark one, clear of the arrow at any Size.
-        let spots = [0.12, 0.36, 0.84].map { CGPoint(x: w * $0, y: h * 0.32) }
-        if ripple, let hand = others.firstIndex(of: "pointing-hand") {
-            state.ripples = [.init(point: spots[hand], time: 1 - 0.15, right: false)]
-        }
+        if ripple { state.ripples = [.init(point: state.pointer, time: 1 - 0.15, right: false)] }
         CursorEffectPainter.draw(state, effect, now: 1, in: ctx)
         ctx.interpolationQuality = pixelated ? .none : .high
-        func put(_ name: String, at p: CGPoint) {
-            guard let c = shown[name] else { return }
-            let (pw, ph) = (c.size.width * scale, c.size.height * scale)
+        if let arrow {
+            let (pw, ph) = (arrow.size.width * scale, arrow.size.height * scale), at = state.pointer
             // The hotspot is from the picture's top left; the context counts up from the bottom.
-            ctx.draw(c.image, in: CGRect(x: p.x - c.hotspot.x * scale, y: p.y - ph + c.hotspot.y * scale, width: pw, height: ph))
+            ctx.draw(arrow.image, in: CGRect(x: at.x - arrow.hotspot.x * scale, y: at.y - ph + arrow.hotspot.y * scale, width: pw, height: ph))
         }
-        put("arrow", at: pointer)
-        for (i, name) in others.enumerated() { put(name, at: spots[i]) }
-        return ctx.makeImage()
-    }
-}
-
-/// The cursor's effects beside its shape (Sven, 2026-12-27; in Extras until then): the trail, the three halos and their
-/// colour, each row its own switch.
-private struct CursorEffectRows: View {
-    let look: Look
-    @Bindable var effects: CursorEffects
-
-    var body: some View {
-        BlockRow(first: true) {
-            Text("Trail").frame(maxWidth: .infinity, alignment: .leading)
-            Picker("Cursor trail", selection: $effects.trail) { ForEach(CursorTrail.allCases, id: \.self) { Text($0.title).tag($0) } }
-                .labelsHidden().fixedSize()
-        }
-        .landingRing("look.cursorTrail")
-        .help("A fading line follows the pointer while it moves. It stays off while Reduce motion is on.")
-        switchRow("Ring", key: "look.cursorRing", isOn: $effects.ring,
-                  help: "A ring stays around the pointer and squeezes when you click. It hides once the pointer has been still for 3 seconds.")
-        switchRow("Click ripple", key: "look.cursorRipple", isOn: $effects.ripple,
-                  help: "A ring spreads out from each click. A right click uses the theme's second colour.")
-        BlockRow {
-            Text("Effect colour").frame(maxWidth: .infinity, alignment: .leading)
-            ColourChoicePicker(choice: $effects.colour, theme: ColourChoicePicker.effectTheme(look.themeID, resolved: look.packAppearance),
-                               label: "Effect colour")
-        }
-        .landingRing("look.cursorEffectColour")
-        .help("The trail, the ring and the ripple take this colour.")
-        BlockRow {
-            Text("Spotlight").frame(maxWidth: .infinity, alignment: .leading)
-            BindKey(action: CursorEffects.spotlightID)
-            Toggle("Spotlight", isOn: $effects.spotlight).toggleStyle(.pilotSwitch).labelsHidden()
-        }
-        .landingRing("look.cursorSpotlight")
-        .help("The screen dims around the pointer while you hold its key.")
-    }
-
-    private func switchRow(_ title: String, key: String, isOn: Binding<Bool>, help: String) -> some View {
-        BlockRow { Toggle(title, isOn: isOn).toggleStyle(.pilotSwitchRow) }.landingRing(key).help(help)
+        return ctx.makeImage().map { NSImage(cgImage: $0, size: size) }
     }
 }

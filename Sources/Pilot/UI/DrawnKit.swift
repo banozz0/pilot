@@ -450,6 +450,7 @@ final class DrawnPanel: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
     override func mouseDown(with event: NSEvent) {
+        owner?.touched()
         owner?.unring()
         guard let i = spot(at: convert(event.locationInWindow, from: nil)) else { return movesWindow ? window?.performDrag(with: event) ?? () : super.mouseDown(with: event) }
         held = i
@@ -506,6 +507,7 @@ final class DrawnPanel: NSView {
     func press(_ i: Int) {
         guard sheet.spots.indices.contains(i), sheet.spots[i].enabled else { return }
         let spot = sheet.spots[i]
+        owner?.touched()
         if let text = spot.info { show(text, spot.rect) } else if let opens = spot.opens { opens(self, spot.rect) } else { spot.act() }
     }
 
@@ -555,7 +557,7 @@ final class DrawnPanel: NSView {
                 element.setAccessibilityValue(spot.on ? 1 : 0)
             }
             if !spot.actions.isEmpty {
-                element.setAccessibilityCustomActions(spot.actions.map { action in NSAccessibilityCustomAction(name: action.name) { action.act(); return true } })
+                element.setAccessibilityCustomActions(spot.actions.map { action in NSAccessibilityCustomAction(name: action.name) { [weak owner] in owner?.touched(); action.act(); return true } })
             }
             element.setAccessibilityLabel(spot.label)
             element.setAccessibilityHelp(spot.tip)

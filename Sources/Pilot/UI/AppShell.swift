@@ -192,7 +192,7 @@ private struct PagePart: View {
     /// 171 ms, Menu bar 160, Voice 133, Tiling 125). Home too: the window full at 72 ms, not 105, in build 4268. Not where the
     /// second step would hold the window longer than any frame does now (Pilot 104 ms against 35, Dock 70 against 51, System 37
     /// against 21), nor where nothing is won (Themes, Menu, Wallpapers, Workspaces).
-    private static let inTwo: Set<AppPage> = [.home, .captures, .clipboard, .menuBar, .voice, .tiling, .files, .cursor, .upkeep]
+    private static let inTwo: Set<AppPage> = [.home, .captures, .clipboard, .menuBar, .voice, .tiling, .files, .upkeep]
 
     var body: some View {
         if Self.inTwo.contains(page) { stage?.inTwo = true }
