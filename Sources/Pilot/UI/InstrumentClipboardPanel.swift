@@ -18,9 +18,9 @@ struct InstrumentClipboardPanel: View {
 
     private var model: PanelModel { panel.model }
 
-    /// The panel's face, and the list's share of it. As large as pictures need to be recognised (Sven, 2026-12-31) and
-    /// still inside a 1280 x 800 screen.
-    static let size = CGSize(width: 960, height: 600), list: CGFloat = 400
+    /// The panel's face, and the list's share of it. Not larger for pictures' sake: text looked off in a larger one (Sven,
+    /// 2027-01-01).
+    static let size = CGSize(width: 800, height: 480), list: CGFloat = 400
 
     var body: some View {
         VStack(spacing: 0) {
@@ -520,7 +520,7 @@ private struct InstrumentClipPreview: View {
 /// A copied colour (menu Rail and Classic T10, as a typed hex answers in the menu): the colour across the preview's width
 /// with its hex and rgb on it, as tall as the room under the facts allows (56 to 132 pt), its seven-step ramp, then the
 /// five formats (StoredClip.colourValues) two by two with SwiftUI's across, each name beside its value and selectable. The menu card's stacked list
-/// would push the panel's search line and foot out of it.
+/// would push the panel's search line and foot out of its 480 pt.
 private struct ClipColour: View {
     @Environment(\.style) private var style
     let colour: UInt32
