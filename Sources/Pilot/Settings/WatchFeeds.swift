@@ -81,6 +81,11 @@ enum WatchFeeds {
 
     /// A followed kind's last fields, for a new watcher.
     static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
+        // The dock may have changed between the window's copy of the settings and its watch.
+        if kind == .store {
+            guard let dock = Engine.shared?.dock, let data = try? JSONEncoder().encode(dock.stored) else { return nil }
+            return StoreSync.fields(DockController.settingsKey, data)
+        }
         if case .object(let fields)? = last[kind] { fields } else { nil }
     }
 

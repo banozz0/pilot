@@ -112,10 +112,12 @@ enum StoreSync {
     /// The main app's: a blob changed here, so the settings window takes it before its next edit, which goes back whole.
     /// `itsOwn`: the change came from that window, which holds it already.
     static func changed(_ key: String, _ data: Data, itsOwn: Bool) {
-        if !itsOwn { ControlWatch.shared.emit(.store, ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())]) }
+        if !itsOwn { ControlWatch.shared.emit(.store, fields(key, data)) }
         // The spare copied the old one at its start, as with a file. A test run has none to start.
         if !isTestRun { SettingsProcess.shared.changed("\(key) changed") }
     }
+
+    static func fields(_ key: String, _ data: Data) -> [String: JSONValue] { ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())] }
 
     /// The child's: the dock as the main app holds it now. An edit here not sent yet wins, as it is the newer one.
     static func adopt(_ name: String, _ data: Data) {

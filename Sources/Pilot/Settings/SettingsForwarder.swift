@@ -53,8 +53,8 @@ enum SettingsForwarder {
         sending = Task { await before?.value; await now.value }
     }
 
-    /// A page saved this blob and it has not been looked at yet.
-    static func isUnsent(_ key: String) -> Bool { UserDefaults.runStore?.data(forKey: key) != blobs[key] }
+    /// A page saved this blob and it has not been looked at yet. Before `start` nothing is sent, so nothing waits.
+    static func isUnsent(_ key: String) -> Bool { observer != nil && UserDefaults.runStore?.data(forKey: key) != blobs[key] }
     /// What the suite holds for it now came from the main app: nothing to send, and the next change there is taken at once.
     static func took(_ key: String) { blobs[key] = UserDefaults.runStore?.data(forKey: key) }
 

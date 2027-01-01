@@ -37,8 +37,8 @@ final class ControlWatch {
         /// agent's own `pilot` may not read either.
         var spawnedOnly: Bool { self == .chat || self == .dock }
         /// Goes to a new watcher once, after its answer: a settings process that started before an apply holds the old
-        /// wallpapers, and the AI page shows the conversation so far at once.
-        var pushedOnStart: Bool { self == .wallpaper || self == .chat }
+        /// wallpapers, or the dock as it was a moment before, and the AI page shows the conversation so far at once.
+        var pushedOnStart: Bool { self == .wallpaper || self == .chat || self == .store }
     }
 
     /// A watcher's own writer, which writes on its connection's queue and never on the main actor.
