@@ -696,7 +696,7 @@ def review_fixes(passed):
         assert run.returncode == 0, run.stderr
         outputs = [json.loads(line) for line in run.stdout.splitlines()]
         for answer, text in zip([result, variant], outputs):
-            assert ('could not put everything back' if answer['recovery']['status'] in ('recovery retained', 'kept as yours') else 'went back as it was') in text, text
+            assert ('could not put everything back' if answer['recovery']['status'] in ('recovery retained', 'kept as yours') else 'Everything is back to how it was') in text, text
             for row in answer['recovery']['rows']:
                 assert row['path'] in text and row['rollback'] in text, text
         # Look's press keeps its answer on Look (Look.themeAnswered), which calls the proven formatter.
