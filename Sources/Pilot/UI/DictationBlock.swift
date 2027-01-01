@@ -456,7 +456,7 @@ struct MicrophoneRow: View {
     var body: some View {
         BlockRow {
             Text("Microphone")
-            InfoMark(text: "Dictation needs it to hear you, and so does a screen recording with your voice.")
+            InfoMark(text: "Pilot uses it to hear you when you dictate, and to record your voice in a screen recording.")
             Spacer()
             switch microphone.status {
             case .authorized: Chip(text: "granted")

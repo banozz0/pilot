@@ -175,7 +175,7 @@ final class PilotGrants {
     }
 
     static func access(_ engine: Engine) -> Row {
-        Row(symbol: "hand.raised", name: AccessPage.current.name, info: "Keys and windows: the Hyper key, every bind and the tiler run on it, so Pilot asks it first.",
+        Row(symbol: "hand.raised", name: AccessPage.current.name, info: "Pilot needs this one first. The Hyper key, your binds and tiling all work through it.",
             grant: engine.gate.isTrusted ? .granted : .ask) { engine.gate.request() }
     }
 
@@ -183,21 +183,21 @@ final class PilotGrants {
         let microphone: Grant? = switch MicrophoneGrant.shared.status { case .authorized: .granted; case .notDetermined: .ask; case nil: nil; default: .openSettings }
         return [
             Self.access(engine),
-            Row(symbol: "internaldrive", name: "Full Disk Access", info: "The file index: it lets the menu find files anywhere. macOS has no prompt for it: switch Pilot on in the pane.",
+            Row(symbol: "internaldrive", name: "Full Disk Access", info: "Lets Hyper+Space find files anywhere on your Mac. macOS doesn't ask for this one, so turn Pilot on yourself in the window that opens.",
                 grant: fullDisk.map { $0 ? .granted : .openSettings }) { SystemModule.openFullDiskAccess() },
-            Row(symbol: "mic", name: "Microphone", info: "Dictation needs it to hear you, and so does a screen recording with your voice.", grant: microphone) {
+            Row(symbol: "mic", name: "Microphone", info: "Pilot uses it to hear you when you dictate, and to record your voice in a screen recording.", grant: microphone) {
                 Task { await MicrophoneGrant.shared.ask() }
             },
-            Row(symbol: "display", name: "Screen Recording", info: "Menu bar › Other apps › Show exact menu bar items draws other apps' items with it, and "
-                + "\(AppPlace(.windowShelf).path)'s pictures (Stills by default) show your shelved windows. Pilot reads it only for those, once a Stage workspace shows.",
+            Row(symbol: "display", name: "Screen Recording", info: "Pilot needs this for captures, screen recordings and pictures of your windows, like the ones in "
+                + "\(AppPlace(.windowShelf).path). Menu bar › Other apps › Show exact menu bar items uses it too.",
                 grant: screenRecording) { PermissionDragPanel.openScreenRecording() },
-            Row(symbol: "computermouse", name: "Input Monitoring", info: "\(AppPlace(.mouse).path) needs it to tell a media key a mouse sends from your keyboard's.",
+            Row(symbol: "computermouse", name: "Input Monitoring", info: "\(AppPlace(.mouse).path) needs it to tell a media key on your mouse from the same key on your keyboard.",
                 grant: inputMonitoring) {
                 engine.mouseButtons.requestAccess()
                 self.inputMonitoring = Self.inputMonitoring(engine.mouseButtons.access)
             },
-            Row(symbol: "chevron.left.forwardslash.chevron.right", name: "Automation: System Events", info: "Sleep, restart, shut down and log out go through System Events, the one app Pilot automates. "
-                + "While it is idle macOS may not say, so Allow can show though it is allowed.", grant: systemEvents, sure: answered) {
+            Row(symbol: "chevron.left.forwardslash.chevron.right", name: "Automation: System Events", info: "Pilot uses System Events to put your Mac to sleep, restart it, shut it down or log you out. It is the only app Pilot controls. "
+                + "macOS can't always tell if it is allowed, so you can see Allow here when it already is.", grant: systemEvents, sure: answered) {
                 Task {
                     await ControlPermits.allow(.automation, engine: engine)
                     // The answer is there once System Events has run.

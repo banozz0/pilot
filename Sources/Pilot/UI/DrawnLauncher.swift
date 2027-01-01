@@ -264,7 +264,7 @@ final class DrawnLauncherView: DrawnPageView {
             used += gap + least(face.1)
         }
         let body: CGFloat = lines.isEmpty ? 24 : CGFloat(lines.count) * (tall + gap) - gap, top = kit.head + 1 + DrawnParts.side
-        let none = kit.text("Hyper+Space lists every row there is.", \.body, colors.text3)
+        let none = kit.text("Every row is already in Hyper+Space.", \.body, colors.text3)
         return kit.headed(CGSize(width: width, height: top + body + DrawnParts.side), "plus.circle", "More rows", off.isEmpty ? [] : [kit.text("\(off.count)", \.mono, colors.text3)]) { [weak self] sheet in
             if lines.isEmpty { none.put(sheet, CGPoint(x: DrawnParts.side, y: top + (body - none.size.height) / 2)) }
             for (i, line) in lines.enumerated() {
@@ -273,7 +273,7 @@ final class DrawnLauncherView: DrawnPageView {
                 var x = DrawnParts.side
                 for (row, face) in line {
                     let box = CGRect(x: x, y: top + CGFloat(i) * (tall + gap), width: least(face) + each, height: tall).integral
-                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Show it before you type", act: { settings.root.show(row, true); self?.pick(row.id, .rows) }, rect: box)) {
+                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Shows this row before you type anything", act: { settings.root.show(row, true); self?.pick(row.id, .rows) }, rect: box)) {
                         sheet.fill(box, 8, Paint(colors.raised.rgb, colors.raised.alpha * 0.5))
                         sheet.hover(DrawnSheet.round(box, 8), colors.raised)
                         sheet.ring(box, 8, colors.line)

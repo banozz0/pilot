@@ -167,8 +167,8 @@ struct TerminalPackRow: View {
         let state = downloads.terminal.flatMap { $0 == .ready ? nil : $0 } ?? (installed ? .ready : .absent)
         BlockRow {
             TitledText(title: "Terminal", detail: failure.map { "Not removed: \($0)" }
-                ?? (installed ? "On this Mac; Hyper+T opens it" : "Ghostty for Hyper+T, downloaded on its first press")).padding(.vertical, 4)
-            InfoMark(text: "Remove ends its shell and deletes it; its memory comes back when Pilot quits.")
+                ?? (installed ? "On this Mac. Hyper+T opens it" : "Pilot downloads Ghostty the first time you press Hyper+T")).padding(.vertical, 4)
+            InfoMark(text: "Remove closes the terminal and deletes the download. Pilot gives its memory back when it quits.")
             Spacer()
             ModelStateControls(state: state, name: "the terminal", size: "\(TerminalPack.pin.megabytes) MB",
                                download: downloads.fetchTerminal, cancel: downloads.cancelTerminal) {
