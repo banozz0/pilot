@@ -48,7 +48,7 @@ struct OpenSetupSheet: View {
                         KitBlock(title: "Kept on this Mac", symbol: "clock.arrow.circlepath") {
                             ForEach(Array(kept.enumerated()), id: \.offset) { i, copy in
                                 BlockRow(first: i == 0) {
-                                    TitledText(title: Text(SetupWords.before(copy.fields["before"]?.string ?? "")), detail: SetupWords.day(copy.fields["saved"])).padding(.vertical, 4)
+                                    TitledText(title: Text(SetupWords.before(copy.fields["before"]?.string ?? "")), detail: SetupWords.day(copy.fields["saved"], today: "Today")).padding(.vertical, 4)
                                     Spacer()
                                     Button("Put it back") { picked = .back(copy.fields["name"]?.string ?? "") }.buttonStyle(.pilot)
                                 }
@@ -67,17 +67,18 @@ struct OpenSetupSheet: View {
     private func last(_ result: [String: JSONValue]) -> some View {
         let after = result["after"]?.fields ?? [:], done = result["end"]?.string == "done"
         let missing = ["widgets", "extensions"].map { SetupWords.count(list["install"]?.fields[$0]) }.reduce(0, +), stayed = list["stayed"]?.items.compactMap(\.string) ?? []
+        let rows = (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0)
         return KitBlock(title: SetupWords.came(result), symbol: done ? "checkmark" : "exclamationmark.triangle") {
-            SetupRows(rows: (result["why"]?.string).map { [("info.circle", $0, "")] } ?? SetupWords.waits(after, left: result["left"], off: 0))
+            SetupRows(rows: rows)
             if !stayed.isEmpty {
-                BlockRow {
+                BlockRow(first: rows.isEmpty) {
                     SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed), detail: SetupWords.files(stayed))
                     Spacer()
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot)
                 }
             }
             if missing > 0 {
-                BlockRow {
+                BlockRow(first: rows.isEmpty && stayed.isEmpty) {
                     SetupLine(symbol: "puzzlepiece.extension", title: "\(missing) not installed yet", detail: "Extensions, widgets and web apps")
                     Spacer()
                     Button(busy ? "Trying…" : "Try again") { Task { busy = true; await read(["again"]); busy = false } }.buttonStyle(.pilot).disabled(busy)
@@ -327,10 +328,10 @@ enum SetupWords {
     /// What came into the notes stays there after going back.
     static func stayed(_ files: [String]) -> String { files.count == 1 ? "1 note, canvas or picture stays" : "\(files.count) notes, canvases and pictures stay" }
 
-    static func day(_ saved: JSONValue?) -> String {
+    static func day(_ saved: JSONValue?, today: String = "today") -> String {
         guard let seconds = saved?.number else { return "" }
         let date = Date(timeIntervalSinceReferenceDate: seconds), time = date.formatted(date: .omitted, time: .shortened)
-        return Calendar.current.isDateInToday(date) ? "today, \(time)" : "\(date.formatted(.dateTime.day().month(.wide))), \(time)"
+        return Calendar.current.isDateInToday(date) ? "\(today), \(time)" : "\(date.formatted(.dateTime.day().month(.wide))), \(time)"
     }
 
     /// The last change as a headline.
