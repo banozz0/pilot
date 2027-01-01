@@ -9,7 +9,7 @@ enum SmallToolEffects {
         switch tool {
         case .desktopWidgets: WidgetDesk.shared.switched(on: on)
         case .webApps: InstallModule.followWebApps(on)
-        case .shakeToDim, .cursorEffects, .rings, .dictation, .readAloud, .canvas, .terminalDrop, .diskImages, .zoomBox: break
+        case .shakeToDim, .cursorEffects, .rings, .dictation, .readAloud, .canvas, .terminalDrop, .diskImages, .zoomBox, .finderCut: break
         }
     }
 }

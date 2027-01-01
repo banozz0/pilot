@@ -92,8 +92,8 @@ enum DefaultsSnapshot {
     }
 
     /// A new Mac starts with the small tools that only open hidden (spec extras-page T12): Extras offers them, and one that
-    /// gets a key, from a preset or by hand, is offered again (SmallToolSettings.keyed). The others are off by their own
-    /// setting. A Mac where Pilot ran before gets no list, which hides nothing.
+    /// gets a key, from a preset or by hand, is offered again (SmallToolSettings.keyed). The others follow their own
+    /// setting: off at first, but for Finder cut and paste. A Mac where Pilot ran before gets no list, which hides nothing.
     static func startLight(_ defaults: UserDefaults) {
         guard defaults.object(forKey: SmallToolSettings.hiddenKey) == nil else { return }
         defaults.set(SmallTool.allCases.filter { $0.kind == .hidden }.map(\.id).sorted(), forKey: SmallToolSettings.hiddenKey)
