@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview, store, wallpaper, chat, open, progress
+        case setting, binds, look, status, workspace, reading, preview, store, wallpaper, chat, open, progress, dock
 
         var help: String {
             switch self {
@@ -29,12 +29,13 @@ final class ControlWatch {
             case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
             case .open: "an open named a place while the window's process is open: words (--page, --tab, --setup), which it moves to"
             case .progress: "a catalogue theme's Get, Update or Apply while it runs: themes (each working tile's words by id, Getting 2 of 5…)"
+            case .dock: "what the dock's widgets show, for the Dock page's own dock; only the settings process Pilot spawned, as a widget can show your day"
             }
         }
 
         /// Streams only to the settings process Pilot spawned, never in a bare `watch`: the AI conversation, which the AI
         /// agent's own `pilot` may not read either.
-        var spawnedOnly: Bool { self == .chat }
+        var spawnedOnly: Bool { self == .chat || self == .dock }
         /// Goes to a new watcher once, after its answer: a settings process that started before an apply holds the old
         /// wallpapers, and the AI page shows the conversation so far at once.
         var pushedOnStart: Bool { self == .wallpaper || self == .chat }

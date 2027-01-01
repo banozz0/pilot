@@ -44,7 +44,7 @@ extension Extension {
     /// How a stat, a meter or a bar item reads: fine, warn or alert; none is plain. 2026-12-03 (Markets): `rise` and `fall`
     /// say a move up or down (a price, a score), drawn in the theme's own green and red in every style, where Instrument
     /// draws fine, warn and alert in its one signal colour; a move is no status, so it never outranks one.
-    public enum Tone: String, Equatable, Sendable, CaseIterable {
+    public enum Tone: String, Equatable, Sendable, CaseIterable, Codable {
         case fine, warn, alert, rise, fall
 
         var rank: Int { switch self { case .rise, .fall: -1; case .fine: 0; case .warn: 1; case .alert: 2 } }
@@ -409,7 +409,7 @@ extension Extension {
         public static let most = 3, mostMeters = 2, longestLabel = 5, longestText = 6
 
         /// Pilot's own provider glyphs, drawn by Pilot (no logo files).
-        public enum Icon: String, Sendable {
+        public enum Icon: String, Sendable, Codable {
             case claude, openai, grok
 
             public var title: String { switch self { case .claude: "Claude"; case .openai: "OpenAI"; case .grok: "Grok" } }

@@ -20,6 +20,22 @@ struct DockAppWidgetWords: ViewModifier {
     }
 }
 
+/// What a widget beside an icon shows, as the app that reads it sends it to the Dock page's own dock.
+struct DockAppSaid: Codable, Equatable {
+    var face: DockAppFace
+    /// Weather's sky, a symbol.
+    var symbol: String?
+    /// Music's: how far into the track, and its cover, small.
+    var share: Double?
+    var art: Data?
+}
+
+extension EnvironmentValues {
+    /// Set on the Dock page's own dock: what each app's widget says, by bundle id. One that is not in it says what it does
+    /// with nothing going on, and none reads anything. Nil everywhere else.
+    @Entry var dockAppSaid: [String: DockAppSaid]? = nil
+}
+
 /// The widget beside an app's icon (spec dock-widgets; icon faces round 2, Sven 2026-12-19): a small box the icon's size
 /// or a rectangle three icon places wide, on a tile in the ink with a hairline ring, a small capitals label over a value
 /// (Q214 B), in the theme's colours. Calendar reads DockCalendar (never asking: without access, the date), Music what
@@ -28,6 +44,7 @@ struct DockAppWidgetWords: ViewModifier {
 /// is fixed by its size, so a reading never changes the pill's width.
 struct DockAppWidgetView: View {
     @Environment(\.ink) private var ink
+    @Environment(\.dockAppSaid) private var said
     let app: DockApp
     let widget: DockAppWidget
     /// The fitted icon's side and the gap between icons: the widget is measured in their places (DockRow).
@@ -75,10 +92,26 @@ struct DockAppWidgetView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if let said { told(app.bundleID.flatMap { said[$0] }) } else {
+            switch widget.kind {
+            case .calendar: calendarFace
+            case .music: musicFace.task(id: watches) { if watches { await player.watch() } }
+            case .weather:
+                let (face, symbol) = DockAppFace.weather(extensionBar.items.first { $0.id == "weather" }?.answer)
+                weather(face, symbol)
+            }
+        }
+    }
+
+    /// Drawn from what it was told alone (the Dock page's own dock).
+    @ViewBuilder private func told(_ said: DockAppSaid?) -> some View {
         switch widget.kind {
-        case .calendar: calendarFace
-        case .music: musicFace.task(id: watches) { if watches { await player.watch() } }
-        case .weather: weatherFace
+        case .calendar: words(said?.face ?? DockAppFace.calendar(nil, now: .now, size: widget.size))
+        case .music:
+            music(said?.face ?? DockAppFace.music(title: nil, artist: "", app: app.name), plays: said != nil, art: said?.art.flatMap(NSImage.init(data:))) { width in
+                if let share = said?.share { line(share, width: width) }
+            }
+        case .weather: weather(said?.face ?? DockAppFace.weather(nil).face, said?.symbol)
         }
     }
 
@@ -98,21 +131,27 @@ struct DockAppWidgetView: View {
 
     @ViewBuilder private var musicFace: some View {
         let track = track
+        let look = music(face(at: Date()), plays: track != nil, art: track.flatMap { _ in player.art }) { width in
+            if let track { progress(track, width: width) }
+        }
+        if box { look.accessibilityLabel(track.map { "\($0.title), \($0.artist)" } ?? "\(app.name), not playing") } else { look }
+    }
+
+    @ViewBuilder private func music(_ face: DockAppFace, plays: Bool, art: NSImage?, @ViewBuilder line: (CGFloat) -> some View) -> some View {
         if box {
             ZStack(alignment: .bottom) {
-                if let art = track.flatMap({ _ in player.art }) {
+                if let art {
                     Image(nsImage: art).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                 } else {
                     Image(systemName: "music.note").font(.system(size: 15 * k, weight: .semibold))
-                        .foregroundStyle(track == nil ? ink.muted : ink.text).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .foregroundStyle(plays ? ink.text : ink.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                if let track { progress(track, width: icon - 8 * k).padding(.bottom, 4 * k) }
+                line(icon - 8 * k).padding(.bottom, 4 * k)
             }
-            .accessibilityLabel(track.map { "\($0.title), \($0.artist)" } ?? "\(app.name), not playing")
         } else {
             HStack(spacing: 8 * k) {
-                cover(track).frame(width: icon - 8 * k, height: icon - 8 * k)
-                words(face(at: Date()), inset: false)
+                cover(art, plays: plays).frame(width: icon - 8 * k, height: icon - 8 * k)
+                words(face, inset: false)
             }
             .padding(4 * k)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,14 +159,14 @@ struct DockAppWidgetView: View {
     }
 
     /// The rectangle's cover: the artwork, else a note on the ink's tile.
-    private func cover(_ track: NowPlaying.Track?) -> some View {
+    private func cover(_ art: NSImage?, plays: Bool) -> some View {
         let tile = RoundedRectangle(cornerRadius: 6 * k, style: .continuous)
         return Group {
-            if let art = track.flatMap({ _ in player.art }) {
+            if let art {
                 Image(nsImage: art).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
             } else {
                 tile.fill(ink.text.opacity(0.08)).overlay {
-                    Image(systemName: "music.note").font(.system(size: 13 * k, weight: .semibold)).foregroundStyle(track == nil ? ink.muted : ink.text)
+                    Image(systemName: "music.note").font(.system(size: 13 * k, weight: .semibold)).foregroundStyle(plays ? ink.text : ink.muted)
                 }
             }
         }
@@ -139,17 +178,18 @@ struct DockAppWidgetView: View {
         if let duration = track.duration, duration > 0 {
             TimelineView(.everyMinute) { context in
                 // The tick's date is its minute's start, which can come before the read.
-                let share = min(max(track.position(at: max(context.date, Date())) / duration, 0), 1)
-                Capsule().fill(.black.opacity(0.35)).frame(width: width, height: 3 * k)
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(3 * k, width * share), height: 3 * k) }
+                line(track.share(at: max(context.date, Date())) ?? 0, width: width)
             }
         }
+    }
+    private func line(_ share: Double, width: CGFloat) -> some View {
+        Capsule().fill(.black.opacity(0.35)).frame(width: width, height: 3 * k)
+            .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(3 * k, width * share), height: 3 * k) }
     }
 
     // MARK: Weather
 
-    @ViewBuilder private var weatherFace: some View {
-        let (face, symbol) = DockAppFace.weather(extensionBar.items.first { $0.id == "weather" }?.answer)
+    @ViewBuilder private func weather(_ face: DockAppFace, _ symbol: String?) -> some View {
         let glyph = Image(systemName: symbol ?? "cloud.sun.fill").symbolRenderingMode(symbol == nil ? .monochrome : .multicolor)
             .foregroundStyle(ink.muted)
         if box {
