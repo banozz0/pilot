@@ -530,8 +530,8 @@ final class DrawnLauncherView: DrawnPageView {
 
     private func takeOff(_ id: String, _ list: LauncherList) {
         let all = ids(list)
-        // The last fallback stays: with none, Pilot's own would come back unasked.
-        guard let at = all.firstIndex(of: id), list == .rows || all.count > 1 else { return }
+        // The last one stays, as its minus says: with no fallback, Pilot's own would come back unasked.
+        guard let at = all.firstIndex(of: id), all.count > 1 else { return }
         if state[list].picked == id { state.pick(all.indices.contains(at + 1) ? all[at + 1] : at > 0 ? all[at - 1] : nil, list) }
         if list == .fallbacks { return save(all.filter { $0 != id }) }
         if let row = settings.root.rows().first(where: { $0.id == id }) { settings.root.show(row, false) }
@@ -539,6 +539,9 @@ final class DrawnLauncherView: DrawnPageView {
 
     override func take(_ event: NSEvent) -> Bool {
         guard let picked = state.picked else { return false }
+        // A held Delete takes off one row, and no key moves a list while one of its rows is in hand.
+        let takesOff = [51, 117].contains(event.keyCode)
+        if takesOff && event.isARepeat || state.held != nil && (takesOff || [125, 126].contains(event.keyCode)) { return true }
         switch event.keyCode {
         case 126: move(picked.id, picked.list, by: -1)
         case 125: move(picked.id, picked.list, by: 1)
@@ -566,7 +569,7 @@ final class DrawnLauncherView: DrawnPageView {
         if let event = NSApp.currentEvent { page.autoscroll(with: event) }
         let count = ids(list).count, panel = panel(list)
         let y = min(max(panel.convert(point, from: nil).y - grip, first.minY - first.height / 2), first.minY + (CGFloat(count) - 0.5) * first.height)
-        let to = min(max(Int(((y - first.minY) / first.height).rounded()), 0), count - 1)
+        let to = max(min(Int(((y - first.minY) / first.height).rounded()), count - 1), 0)
         if to != state[list].to { state[list].to = to }
         hand.frame = CGRect(x: panel.frame.minX + first.minX, y: panel.frame.minY + y, width: first.width, height: first.height)
     }

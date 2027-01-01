@@ -85,14 +85,16 @@ extension SettingsSchema {
     @MainActor static func fallbacks(_ typed: String) throws(ControlError) -> [String]? {
         let picked = words(typed, lowercased: false)
         guard !picked.isEmpty, typed.trimmingCharacters(in: .whitespaces).lowercased() != "default" else { return nil }
-        let options = MenuRootSettings.fallbackOptions()
+        let options = MenuRootSettings.fallbackOptions().map(\.id)
+        // One saved before stays while its quicklink or script is gone, or the whole list would be refused for it.
+        let known = options + (MenuRootSettings.shared.fallbacks ?? [])
         var kept: [String] = []
         for word in picked {
             // A script's id keeps its case as found; a word matches it in any case.
-            guard let option = options.first(where: { $0.id.caseInsensitiveCompare(word) == .orderedSame }) else {
-                throw ControlError(.badValue, "menu.fallbacks: no fallback \(word); they are \(options.map(\.id).joined(separator: ",")), or default")
+            guard let id = known.first(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) else {
+                throw ControlError(.badValue, "menu.fallbacks: no fallback \(word); they are \(options.joined(separator: ",")), or default")
             }
-            if !kept.contains(option.id) { kept.append(option.id) }
+            if !kept.contains(id) { kept.append(id) }
         }
         return kept
     }
