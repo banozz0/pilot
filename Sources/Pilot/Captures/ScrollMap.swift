@@ -138,7 +138,7 @@ struct ScrollMapView: View {
         if capture.lost {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true)
-                Text("This part isn’t joined. Scroll back to where the map ends.").foregroundStyle(style.color(\.text))
+                Text("Nothing is added here. What you have is kept: scroll to where the map ends.").foregroundStyle(style.color(\.text))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .styleText(\.caption).padding(.horizontal, 8).padding(.vertical, 6)
