@@ -4,7 +4,8 @@ import PilotCore
 import SwiftUI
 
 /// Desktop › Wallpapers (story 160; one page since Sven, 2026-12-29, Q869: "I basically only see 2 options, use my folder
-/// ... or use the wallpapers from the theme"): each screen's wallpaper now with Previous and Next, where the pictures come
+/// ... or use the wallpapers from the theme"): each screen's wallpaper now with Previous and Next (a click on it opens Browse
+/// all for that screen, and a picture dropped on its card goes there, Sven 2027-01-01), where the pictures come
 /// from, The theme's or My folder, then Shuffle, Change every and the Next wallpaper key. A screen's or workspace's own
 /// folders and which screens the key changes have no row: `pilot set wallpaper.ownFolders`, `wallpaper.scope`.
 struct WallpapersPage: View {
@@ -115,16 +116,16 @@ struct WallpapersPage: View {
     /// The screens as read, or by name alone in the first frame, so no card comes in late.
     private var shown: [WallpaperScreen] {
         guard screens.isEmpty, reads else { return screens }
-        return NSScreen.screens.map {
-            WallpaperScreen(id: WallpaperScreen.number($0) ?? 0, name: $0.localizedName, portrait: WallpaperSwitch.shape(of: $0) == .portrait,
-                            detail: " ", thumb: nil, displayUUID: DisplayIdentity.uuid(of: $0))
-        }
+        return WallpaperScreen.named()
     }
 
     private func screenCard(_ screen: WallpaperScreen, among shown: [WallpaperScreen]) -> some View {
-        let label = screenLabel(screen, among: shown)
+        let label = screen.label(among: shown, nicknames: nicknames)
         return VStack(alignment: .leading, spacing: 10) {
-            picture(screen.thumb, whole: screen.portrait).frame(maxWidth: .infinity).frame(height: 168)
+            Button { GalleryWindow.shared.openWallpapers(screen: screen.id) } label: {
+                WallpaperPicture(image: screen.thumb, whole: screen.portrait).frame(maxWidth: .infinity).frame(height: 168).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel("Choose a wallpaper for \(label)").help("Choose a picture for this screen")
             HStack(spacing: 8) {
                 TitledText(title: label, detail: screen.detail).lineLimit(1).truncationMode(.middle).help(screen.detail)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,23 +136,7 @@ struct WallpapersPage: View {
             }
         }
         .padding(12).blockSurface()
-    }
-
-    private func screenLabel(_ screen: WallpaperScreen, among shown: [WallpaperScreen]) -> String {
-        let unique = shown.filter { $0.displayUUID == screen.displayUUID }.count == 1
-        return nicknames.label(systemName: screen.name, displayUUID: unique ? screen.displayUUID : nil)
-    }
-
-    /// A picture filling its frame, or `whole` inside it: an upright screen's.
-    private func picture(_ image: NSImage?, whole: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: ink.style.radii.control)
-        return Color.clear
-            .overlay {
-                if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: whole ? .fit : .fill) }
-                else { Image(systemName: "photo").foregroundStyle(ink.muted) }
-            }
-            .background(ink.tile).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
-            .accessibilityHidden(true)
+        .takesPicture(radius: ink.style.radii.card) { WallpaperSwitch.set($0, on: [screen.id]) }
     }
 
     // MARK: The theme's or My folder
@@ -161,7 +146,7 @@ struct WallpapersPage: View {
         HStack(spacing: 12) {
             Button(action: choose) {
                 HStack(spacing: 12) {
-                    picture(image).frame(width: 84, height: 52)
+                    WallpaperPicture(image: image).frame(width: 84, height: 52)
                     TitledText(title: title, detail: detail).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(.rect)
@@ -198,12 +183,12 @@ struct WallpapersPage: View {
         take(panel.urls.map(\.standardizedFileURL.path), on: true)
     }
 
-    /// Saves the pick, then shows it: the theme in use is applied again, as its card's press does; with none applied each
-    /// screen steps into My folder, and The theme's waits for the next theme. `picked` only from the open panel: a folder kept
+    /// Saves the pick, then shows it, each screen on the picture it had from it: the theme in use is applied again, as its
+    /// card's press does; with none applied My folder's come back, and The theme's waits for the next theme. `picked` only from the open panel: a folder kept
     /// from before may be gone (a drive unplugged), which must not stop a switch to The theme's. One that fails puts the
     /// pick back, so the tile tells the truth and a press tries again.
     private func take(_ picked: [String]? = nil, on: Bool) {
-        let screens = shown, before = (settings.themeFolders, settings.themeFolderOn)
+        let before = (settings.themeFolders, settings.themeFolderOn)
         (problem, waits, taking) = (nil, false, true)
         if let picked { settings.themeFolders = picked }
         settings.themeFolderOn = on
@@ -219,7 +204,7 @@ struct WallpapersPage: View {
                 if try owner.appliedTheme().id != nil {
                     _ = try await owner.pressApplied()
                 } else if on {
-                    for screen in screens { step(screen, forward: true) }
+                    WallpaperSwitch.settle()
                 } else { waits = true }
                 NotificationCenter.default.post(name: WallpaperSwitch.changed, object: nil)
             } catch where ThemeCoordinator.isPassedOver(error) {
@@ -316,6 +301,45 @@ struct WallpapersPage: View {
     }
 }
 
+/// A picture filling its frame, or `whole` inside it: an upright screen's.
+struct WallpaperPicture: View {
+    @Environment(\.ink) private var ink
+    let image: NSImage?
+    var whole = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ink.style.radii.control)
+        Color.clear
+            .overlay {
+                if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: whole ? .fit : .fill) }
+                else { Image(systemName: "photo").foregroundStyle(ink.muted) }
+            }
+            .background(ink.tile).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A screen's card takes an image file dropped on it, from Browse all or Finder, ringed while one is over it.
+private struct TakesPicture: ViewModifier {
+    let radius: CGFloat
+    let take: (URL) -> Void
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        content
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let image = urls.first(where: { $0.isFileURL && WallpaperCycle.isImage($0) }) else { return false }
+                take(image)
+                return true
+            } isTargeted: { over = $0 }
+            .focusBorder(on: over, radius: radius)
+    }
+}
+
+extension View {
+    func takesPicture(radius: CGFloat, _ take: @escaping (URL) -> Void) -> some View { modifier(TakesPicture(radius: radius, take: take)) }
+}
+
 /// One screen on the Wallpapers page: its name, its wallpaper now and where that sits in the cycle.
 struct WallpaperScreen: Identifiable, @unchecked Sendable {
     let id: UInt32
@@ -336,6 +360,20 @@ struct WallpaperScreen: Identifiable, @unchecked Sendable {
         self.thumb = thumb
         self.displayUUID = displayUUID
         self.file = file
+    }
+
+    /// The screens now by name alone, before any picture is read.
+    @MainActor static func named() -> [WallpaperScreen] {
+        NSScreen.screens.map {
+            WallpaperScreen(id: number($0) ?? 0, name: $0.localizedName, portrait: WallpaperSwitch.shape(of: $0) == .portrait,
+                            detail: " ", thumb: nil, displayUUID: DisplayIdentity.uuid(of: $0), file: WallpaperSwitch.current(on: $0))
+        }
+    }
+
+    /// The name the person gave it, or the system's while two screens share one identity.
+    @MainActor func label(among shown: [WallpaperScreen], nicknames: DisplayNicknames = .shared) -> String {
+        let unique = shown.filter { $0.displayUUID == displayUUID }.count == 1
+        return nicknames.label(systemName: name, displayUUID: unique ? displayUUID : nil)
     }
 
     nonisolated static func detail(current: URL?, place: (place: Int, count: Int)?) -> String {

@@ -4,7 +4,8 @@ import ImageIO
 /// Next and previous wallpaper on one screen (story 146, card agent-bo-95423316): the images of the picked folders and
 /// images (Desktop › Wallpapers, story 160; ~/Pictures/Wallpapers until one is picked), by name or shuffled, only those of the
 /// screen's shape unless none fit or that is switched off (Sven 2026-10-19, Q329). No position is saved: the screen's own current image is found in the list and the
-/// step goes from there, so the list is read only on a press.
+/// step goes from there, so the list is read only on a press. Only the last picture from My folder and from a theme is kept
+/// (`kept`), for the change between the two.
 public enum WallpaperCycle {
     public enum Shape: Sendable { case landscape, portrait }
 
@@ -153,6 +154,22 @@ public enum WallpaperCycle {
         let at = index(of: current, in: list)
         let next = at.map { ($0 + (forward ? 1 : -1) + list.count) % list.count } ?? (forward ? 0 : list.count - 1)
         return (list[next], next + 1, list.count)
+    }
+
+    /// The image a screen shows when its list changes: the first of `kept` (the one showing, then the last it had) in
+    /// `images`, whatever its shape, else the first of its cycle. Nil for no images.
+    public static func settle(_ images: [URL], shape: (URL) -> Shape?, screen: Shape, fit: Bool = true, kept: [URL]) -> URL? {
+        last(kept, in: images) ?? step(images, shape: shape, screen: screen, fit: fit, current: nil, forward: true)?.url
+    }
+
+    /// The first of `kept` that `images` holds, as the list has it.
+    public static func last(_ kept: [URL], in images: [URL]) -> URL? {
+        kept.lazy.compactMap { index(of: $0, in: images) }.first.map { images[$0] }
+    }
+
+    /// Whether `path` is one of `sources` or inside one of its folders. Paths only, so nothing reads the disk.
+    public static func holds(_ sources: [String], _ path: String) -> Bool {
+        sources.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
 
     /// Whether `pick` is another picture than `current`: a step landing on the one showing (a cycle of one) sets nothing,
