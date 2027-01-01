@@ -144,8 +144,8 @@ final class WidgetDesk: ScreenPausing {
     private func arm() {
         guard events == nil, let tiler else { return }
         let runner = tiler.runner
-        // Show desktop ended with no focus event (a Pilot window raised, a Dock click): the widgets hide again.
-        showDesktopEnded = { [weak self] in self?.showDesktopChanged() }
+        // Show desktop came or went, which the tiler sends no event for: the widgets show or hide.
+        showDesktopChanged = { [weak self] in self?.refresh() }
         events = Task { [weak self] in
             // Window events too, which TilerService drops: a first window on an empty workspace hides its widgets.
             for await _ in runner.events() {
@@ -179,9 +179,6 @@ final class WidgetDesk: ScreenPausing {
     func pause() { inUse = false; refresh() }
     func resume() { inUse = true; refresh() }
 
-    /// Show desktop was pressed: the tiler sends no event for it.
-    func showDesktopChanged() { if armed { refresh() } }
-
     /// Reads each screen's shown workspace, its windows and Show desktop a moment after the last change, then shows or
     /// hides every placement.
     func refresh() {
@@ -195,15 +192,14 @@ final class WidgetDesk: ScreenPausing {
             async let listed = answering ? try? await tiler.runner.windows(.all) : []
             let visible = await shown ?? tiler.perMonitor, windows = await listed ?? []
             guard !Task.isCancelled else { return }
-            let desktop = showDesktopWorkspace()
             var states: [String: Widget.ScreenState] = [:]
             for screen in NSScreen.screens {
                 // Read fresh, as the tiler reads its workspaces' UUIDs: a kept one may be from before macOS changed it.
                 guard let uuid = screen.freshDisplayUUID else { continue }
-                let workspace = visible.first { $0.displayUUID == uuid }?.workspace
+                let shown = visible.first { $0.displayUUID == uuid }, workspace = shown?.workspace
                 states[uuid] = Widget.ScreenState(inUse: inUse, tilerAnswering: answering, workspace: workspace,
                                                   windows: workspace.map { w in windows.count { $0.workspace == w } } ?? 0,
-                                                  showingDesktop: workspace != nil && workspace == desktop)
+                                                  showingDesktop: shown?.isShowingDesktop ?? false)
             }
             screens = states
             apply()

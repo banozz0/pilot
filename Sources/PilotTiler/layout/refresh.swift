@@ -57,6 +57,7 @@ func runHeavyCompleteRefreshSession(
             gcMonitors()
 
             try await normalizeLayoutReason()
+            if try settlePutAway(nativeFocused) { await checkOnFocusChangedCallbacks_nonCancellable() } // Pilot (Show desktop)
             if shouldLayoutWorkspaces && (shape == nil || shape != LayoutShape()) { try await layoutWorkspaces() }
         } }
     }
@@ -72,6 +73,8 @@ struct LayoutShape: Equatable {
     /// Each window the engine knows, with the node it hangs from and the workspace it is on.
     let windows: [UInt32: [ObjectIdentifier]]
     let focused: UInt32?
+    /// The windows Show desktop has away.
+    let away: Set<UInt32>
     /// Each display's frame and the workspace it shows.
     let displays: [String]
     let enabled: Bool
@@ -81,6 +84,7 @@ struct LayoutShape: Equatable {
             (window.windowId, [window.parent.map(ObjectIdentifier.init), window.nodeWorkspace.map(ObjectIdentifier.init)].compactMap { $0 })
         })
         focused = focus.windowOrNil?.windowId
+        away = Workspace.anyPutAway ? Workspace.all.reduce(into: []) { $0.formUnion($1.putAway ?? []) } : []
         displays = monitorInfos.map { "\($0.rect) \($0.visibleRect) \($0.activeWorkspace.name)" }
         enabled = isTilerEnabled
     }
@@ -168,11 +172,11 @@ func registerWindows(of app: MacApp, _ windowIds: [UInt32]) async throws {
 
 /// Pilot (card agent-bo-95423039): a slow app's window stays where it is until the next session; the others hide now. A
 /// window sliding out of a space switch hides as its glide lands (spaceSlide.swift); `slide`, the display just left
-/// this workspace.
+/// this workspace. `away`, only the windows Show desktop has away: never one on show, nor full screen on its own Space.
 @MainActor
-func hideInCorner(_ workspace: Workspace, _ corner: OptimalHideCorner, slide: SpaceSlide? = nil) async throws {
+func hideInCorner(_ workspace: Workspace, _ corner: OptimalHideCorner, slide: SpaceSlide? = nil, away: Bool = false) async throws {
     if let slide { workspace.slideOut(slide, hidingIn: corner) }
-    for window in workspace.allLeafWindowsRecursive where !isSlidingOut(window) {
+    for window in workspace.allLeafWindowsRecursive where !isSlidingOut(window) && (!away || window.isPutAway) {
         try await skippingSlowApp { try await (window as? MacWindow)?.hideInCorner(corner) }
     }
 }
@@ -216,7 +220,7 @@ enum OptimalHideCorner {
 @MainActor
 private func layoutWorkspaces() async throws {
     if !isTilerEnabled {
-        shownDesktop = nil // Pilot: off, every window back on screen
+        forgetPutAway() // Pilot: off, every window back on screen
         for workspace in Workspace.all {
             try workspace.allLeafWindowsRecursive.forEach { try ($0 as? MacWindow)?.unhideFromCorner() }
             try await workspace.layoutWorkspace(unhidingColumns: true) // Unhide tiling windows from corner
@@ -237,14 +241,15 @@ private func layoutWorkspaces() async throws {
     }
 
     // to reduce flicker, first unhide visible workspaces, then hide invisible ones
-    let desktop = workspaceShowingDesktop() // Pilot (Show desktop): its windows wait in the corner, never sliding
     let found = tiledFrames() // Pilot (speed T35): before any pass moves a window
     // Pilot (perf-round): Pilot's own windows take their frames once every display's windows have theirs
     try await OwnApp.lastInPass {
         for monitor in monitors {
             let workspace = monitor.activeWorkspace
-            if workspace === desktop {
-                try await hideInCorner(workspace, monitorToOptimalHideCorner[monitor.rect.topLeftCorner] ?? .bottomRightCorner)
+            if workspace.putAway != nil { // Pilot (Show desktop): those away wait in the corner, never sliding
+                try await hideInCorner(workspace, monitorToOptimalHideCorner[monitor.rect.topLeftCorner] ?? .bottomRightCorner, away: true)
+                try workspace.shownWindows.forEach { try ($0 as? MacWindow)?.unhideFromCorner() }
+                try await workspace.layoutShown(slide: slides[workspace], found: found)
                 continue
             }
             try workspace.allLeafWindowsRecursive.forEach { try ($0 as? MacWindow)?.unhideFromCorner() }

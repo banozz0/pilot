@@ -151,7 +151,7 @@ final class SettingsProcess {
         }
         if let pid {
             if place != nil { ControlWatch.shared.emit(.open, ["words": .array(placeWords.map(JSONValue.string))]) }
-            TilerOwnWindows.broughtForward()
+            TilerOwnWindows.broughtForward(pid)
             NSRunningApplication(processIdentifier: pid)?.activate()
             settingsLog.notice("settings: process \(pid) already open, brought forward\(place == nil ? "" : " to \(placeWords[1])", privacy: .public)")
             return pid

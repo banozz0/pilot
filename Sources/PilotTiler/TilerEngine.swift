@@ -81,7 +81,7 @@ public struct InProcessTiler: TilerRunning {
     public func stop() {
         guard isRunning else { return }
         isTilerEnabled = false
-        shownDesktop = nil
+        forgetPutAway()
         try? endPreview {} // a drag under way never lands: its live swap goes back, its drop zone goes
         draggedWindowId = nil
         cancelledDragWindowId = nil
@@ -126,7 +126,8 @@ public struct InProcessTiler: TilerRunning {
     public func arrange(_ workspace: String, as preset: LayoutPreset) async throws {
         guard isRunning else { throw TilerNotRunning() }
         _ = try await session("layout-preset") {
-            guard let target = Workspace.existing(byName: workspace) else { throw TilerCallRefused(command: [workspace]) }
+            // Refused while Show desktop has some of its windows away, as every call that changes their places.
+            guard let target = Workspace.existing(byName: workspace), target.putAway == nil else { throw TilerCallRefused(command: [workspace]) }
             // In open order as last built (Sven's split and Centred main read otherwise), so a cycle keeps the windows' places.
             let tiled = try arrangements[workspace]?.openOrder(on: target) ?? target.rootTilingContainer.allLeafWindowsRecursive.map(\.windowId)
             let first = focus.windowOrNil.map(\.windowId).flatMap { tiled.contains($0) ? [$0] : nil } ?? []

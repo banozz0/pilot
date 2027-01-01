@@ -277,7 +277,7 @@ final class StatusLights {
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             for id in SameApp.ghostex {
-                endShownDesktop(opening: NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL)
+                showPutAway(opening: NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL)
             }
             try? process.run()
         case .app(let name):

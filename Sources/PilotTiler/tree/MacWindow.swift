@@ -37,7 +37,7 @@ final class MacWindow: Window {
         if let existing = allWindowsMap[windowId] { return existing }
         let rect = try await macApp.getAxRect(windowId, .cancellable)
         // Pilot (Q470): a fresh settings process's window takes the place of the one it replaces; its rules ran for that one.
-        if let data = handOverBinding(pid: macApp.pid) {
+        if let data = handOverBinding(pid: macApp.pid, for: windowId) {
             if let existing = allWindowsMap[windowId] { return existing }
             let window = try MacWindow(windowId, macApp, lastFloatingSize: rect?.size, parent: data.parent, adaptiveWeight: data.adaptiveWeight, index: data.index)
             allWindowsMap[windowId] = window
@@ -145,11 +145,13 @@ final class MacWindow: Window {
 
     @MainActor override func nativeFocus() {
         MacApp.newFocus() // Pilot (spec scrolling-layout T7)
+        appFront.handed(to: macApp.pid) // Pilot (Show desktop): brought forward for this window, no other is picked
         macApp.nativeFocus(windowId)
     }
 
     @MainActor override func nativeFocusRaising() {
         MacApp.newFocus()
+        appFront.handed(to: macApp.pid)
         macApp.nativeFocus(windowId, raising: true)
     }
 

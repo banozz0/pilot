@@ -494,5 +494,27 @@ struct DictationLastTakeTests {
         #expect(tap.keyTouches.hand == 3, "a bind's key never reached the app")
         tap.touched()
         #expect(tap.keyTouches.hand == 4 && tap.touchesNow() == nil, "no tap, no counts to trust")
+        // For Show desktop: his last key was Command-Tab, its switcher's arrows with it; the next key or bind ends that.
+        #expect(!tap.switchesApps)
+        try press(KeyCode.tab, .maskCommand)
+        try press(KeyCode.rightArrow, .maskCommand)
+        try press(KeyCode.v, .maskCommand, own: true)
+        #expect(tap.switchesApps && tap.handKeys() == nil)
+        try press(KeyCode.c, .maskCommand)
+        #expect(!tap.switchesApps)
+        // It switches as Command comes up, and a password field on or off after it does not make it a new one (review 4).
+        func command(_ flags: CGEventFlags) throws {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(KeyCode.leftCommand), keyDown: true))
+            (event.type, event.flags) = (.flagsChanged, flags)
+            _ = tap.handle(type: .flagsChanged, event: event)
+        }
+        try command(.maskCommand)
+        try press(KeyCode.tab, .maskCommand)
+        #expect(!tap.switchedApps, "still held")
+        try command([])
+        #expect(tap.switchedApps)
+        tap.setSecureInput(true)
+        tap.setSecureInput(false)
+        #expect(!tap.switchedApps)
     }
 }

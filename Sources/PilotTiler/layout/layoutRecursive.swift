@@ -22,6 +22,35 @@ extension Workspace {
             try await layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height - 1, virtual: rect, context)
         }
     }
+
+    /// Pilot (Show desktop): only the windows on show, the tiled ones side by side at equal widths over the whole room,
+    /// whatever the layout. No weight, container or strip offset is touched, so the rest comes back as it was.
+    @MainActor
+    func layoutShown(slide: SpaceSlide? = nil, found: [(id: UInt32, rect: Rect)]? = nil) async throws {
+        let room = workspaceMonitor.visibleRectPaddedByOuterGaps
+        let context = LayoutContext(self, layout: .tiles, room: room, unhidingColumns: false, slide: slide, found: found ?? tiledFrames())
+        try await OwnApp.lastInPass {
+            try await layoutEqualColumns(shownWindows.filter { $0.parent is TilingContainer }, in: shownRoom, context)
+            try await floatingWindowsContainer.layoutRecursive(room.topLeftCorner, width: room.width, height: room.height, virtual: room, context)
+        }
+    }
+}
+
+extension Workspace {
+    @MainActor
+    private var shownRoom: Rect {
+        let room = workspaceMonitor.visibleRectPaddedByOuterGaps
+        return Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1) // as layoutWorkspace's
+    }
+
+    /// Pilot (Show desktop): the frame `layoutShown` gives `window` dropped here, last of those on show.
+    @MainActor
+    func shownLanding(besides window: Window) -> Rect {
+        let count = shownWindows.count { $0.parent is TilingContainer && $0 != window } + 1
+        let gap = CGFloat(ResolvedGaps(gaps: config.gaps, monitor: workspaceMonitor).inner.horizontal)
+        return Strip(fractions: Array(repeating: 1 / CGFloat(count), count: count), usable: shownRoom, gap: gap)
+            .frames(at: 0, on: workspaceMonitor.rect, sliver: 0)[count - 1]
+    }
 }
 
 /// Pilot (speed T35): every tiled window's frame as its last layout set it, on every workspace, before a refresh's passes
@@ -49,7 +78,7 @@ extension TreeNode {
                 try await workspace.rootTilingContainer.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
                 try await workspace.floatingWindowsContainer.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
             case .floatingWindowsContainer(let container):
-                for window in container.children.filterIsInstance(of: Window.self) {
+                for window in container.children.filterIsInstance(of: Window.self) where !window.isPutAway {
                     window.lastAppliedLayoutPhysicalRect = nil
                     window.lastAppliedLayoutVirtualRect = nil
                     try await skippingSlowApp { try await window.layoutFloatingWindow(context) } // Pilot (AC6): its app is hung, it stays put
@@ -304,11 +333,16 @@ extension TilingContainer {
                 child.hideColumn(CGSize(width: width, height: height), in: corner, of: monitor, span: context.span)
             }
         }
-        let usable = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
-        let strip = Strip(fractions: staged.map { _ in 1 / CGFloat(staged.count) }, usable: usable, gap: CGFloat(context.resolvedGaps.inner.horizontal))
-        for (child, frame) in zip(staged, strip.frames(at: 0, on: monitor.rect, sliver: 0)) {
-            try await child.layoutColumn(frame, context)
-        }
+        try await layoutEqualColumns(staged, in: Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height), context)
+    }
+}
+
+/// Pilot: `nodes` side by side at equal widths over `usable`, whatever their weights: a stage's groups, Show desktop's tiles.
+@MainActor
+private func layoutEqualColumns(_ nodes: [TreeNode], in usable: Rect, _ context: LayoutContext) async throws {
+    let strip = Strip(fractions: nodes.map { _ in 1 / CGFloat(nodes.count) }, usable: usable, gap: CGFloat(context.resolvedGaps.inner.horizontal))
+    for (node, frame) in zip(nodes, strip.frames(at: 0, on: context.workspace.workspaceMonitor.rect, sliver: 0)) {
+        try await node.layoutColumn(frame, context)
     }
 }
 

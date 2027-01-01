@@ -14,17 +14,32 @@ enum GlobalObserver {
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                shownDesktop?.activated(pid)
+                appFront.activated(pid, frontLeft: appFront.front.map(hasLeft) ?? false, keys: handKeys())
+                if Workspace.anyPutAway, let came = appFront.cameForward {
+                    tilerLog.notice("show desktop: app \(came.pid, privacy: .public) came forward, \(!came.picked ? "by itself" : came.before == nil ? "his" : "picked", privacy: .public)")
+                }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
+                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue { tellLeft(pid, quits: true) }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
             }
         }
     }
 
+    /// Pilot (Show desktop): the next app macOS brings forward by itself is no pick (AppFront).
+    @MainActor private static func tellLeft(_ pid: pid_t?, quits: Bool) { if Workspace.anyPutAway || !appFront.lastPicks.isEmpty, let pid { appFront.left(pid, quits: quits) } }
+
+    /// App `pid` quit or is hidden, as macOS says it now: its own notification may come after the next app's.
+    private static func hasLeft(_ pid: pid_t) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return true }
+        return app.isTerminated || app.isHidden
+    }
+
     private static func onHideApp(_ notification: Notification) {
         let notifName = notification.name.rawValue
+        let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
         Task.startUnstructured { @MainActor in
+            tellLeft(pid, quits: false)
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try await runLightSession(.globalObserver(notifName), token) {
                 if config.automaticallyUnhideMacosHiddenApps {
@@ -70,11 +85,12 @@ enum GlobalObserver {
                 try await resetManipulatedWithMouseIfPossible()
                 // Pilot: a held gap ends here too, should its handle miss the release (card agent-bo-95423035)
                 if gapDrag != nil { return TilerGaps.release() }
+                appFront.clicked(handKeys()) // Pilot (Show desktop)
                 // Pilot: a dragged tiled window lands where it was released (dropWithMouse.swift); one Esc cancelled, nowhere
                 if draggedWindowId != nil || cancelledDragWindowId != nil { return try await endMouseDrag(at: mouseLocation, allowed) }
                 let mouseLocation = mouseLocation
-                // Pilot: a Dock click on an app Show desktop holds brings its windows back (ShownDesktop.swift)
-                if shownDesktop != nil { await endShownDesktopOnDockClick(at: mouseLocation) }
+                // Pilot: a Dock click on an app Show desktop put away brings its window back (ShownDesktop.swift)
+                await showPutAwayOnDockClick(at: mouseLocation)
                 let clickedMonitor = mouseLocation.monitorApproximation
                 switch true {
                     // Detect clicks on desktop of different monitors

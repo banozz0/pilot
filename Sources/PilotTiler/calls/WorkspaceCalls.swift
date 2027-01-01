@@ -76,16 +76,16 @@ extension Workspace {
     /// after (or before) `current` in tree order, wrapping; false on a workspace without it.
     @MainActor @discardableResult
     func focusRing(from current: Window?, next: Bool) throws -> Bool {
-        let windows = try rootTilingContainer.allLeafWindowsRecursive
+        let windows = try rootTilingContainer.allLeafWindowsRecursive.filter { !$0.isPutAway }
         guard let currentIndex = windows.firstIndex(where: { $0 == current }) else { return false }
         let targetIndex = ((currentIndex + (next ? 1 : -1)) + windows.count) % windows.count
         return try windows[targetIndex].focusWindow()
     }
 
-    /// CloseAllWindowsButCurrentCommand.swift: every other window of the workspace closes, but none Show desktop holds.
+    /// CloseAllWindowsButCurrentCommand.swift: every other window of the workspace closes, but those Show desktop has away.
     @MainActor
     func closeAll(but kept: Window) throws {
-        for window in allLeafWindowsRecursive where window != kept && !isHeldByShowDesktop(window.windowId) {
+        for window in allLeafWindowsRecursive where window != kept && !window.isPutAway {
             try window.closeAxWindow()
         }
     }
@@ -157,7 +157,7 @@ extension Window {
 func carryPinnedWindows() throws -> [Window] {
     var carried: [Window] = []
     for workspace in Workspace.all {
-        for window in workspace.allLeafWindowsRecursive where window.isPinned {
+        for window in workspace.allLeafWindowsRecursive where window.isPinned && !window.isPutAway { // Show desktop: one away stays away
             switch try window.windowParentCases {
                 case .floatingWindowsContainer:
                     if workspace.isVisible { continue }

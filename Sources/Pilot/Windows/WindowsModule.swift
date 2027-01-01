@@ -117,11 +117,7 @@ enum WindowsModule {
         // Show desktop (Sven, 2026-10-26): the workspace's windows out of the way and back, as the tiler hides an unseen
         // workspace. Never through tiled(): with the desktop clicked Finder is in front, and the press back must still work.
         add(&registry, "showDesktop", "Show desktop", nil) {
-            Task {
-                await tiler.perform("windows.showDesktop") { try await $0.run(.toggleDesktop) }
-                // The tiler sends no event for it; the desktop's widgets show over it (Q592).
-                WidgetDesk.shared.showDesktopChanged()
-            }
+            Task { await tiler.perform("windows.showDesktop") { try await $0.run(.toggleDesktop) } }
         }
         // Not F11: on a Mac keyboard the top row sends media events unless "Use F1, F2… as standard function keys" is on.
         add(&registry, "fullscreen", "Fullscreen on or off", Key("f", shift: true)) { timed("fullscreen") { fullscreen() } }
@@ -210,7 +206,7 @@ enum WindowsModule {
     /// The focused window and its frame, unless it is fullscreen: AX silently ignores moves and resizes there,
     /// and the way out is the fullscreen action.
     private static func movable() -> (AXWindow, CGRect)? {
-        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen else { return nil }
+        guard let w = inSight(), let frame = w.frame, !w.isFullScreen else { return nil }
         return (w, frame)
     }
 
@@ -259,7 +255,7 @@ enum WindowsModule {
     private static func toggleFloatWorkspace(_ tiler: TilerService, observers: EngineObservers) {
         Task {
             await tiler.perform("windows.toggleFloatWorkspace") { client in
-                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")))
+                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")).filter { !isPutAway($0.id) })
                 for command in plan.commands { try await client.run(command) }
                 if plan.float { cascade(plan.ids, observers: observers) }
             }
@@ -317,9 +313,11 @@ enum WindowsModule {
         return true
     }
 
-    /// The focused window, nil while Show desktop holds it out of sight. Not in AXWindow.focused(): that also names the
-    /// display Pilot's panels open on.
-    private static func inSight() -> AXWindow? { AXWindow.focused().flatMap { isHeldByShowDesktop($0.windowID) ? nil : $0 } }
+    /// The focused window, nil while Show desktop has it away: its app can still be in front, and Close window closed one
+    /// nobody saw (2027-01-01). Not in AXWindow.focused(): that also names the display Pilot's panels open on.
+    private static func inSight() -> AXWindow? { AXWindow.focused().flatMap { isAway($0) ? nil : $0 } }
+
+    private static func isAway(_ window: AXWindow) -> Bool { window.windowID.map { isPutAway(Int($0)) } ?? false }
 
     private static func fullscreen() -> Bool {
         guard let w = inSight() else { return false }
@@ -329,7 +327,7 @@ enum WindowsModule {
 
     private static func closeAll() -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let windows = AXWindow.windows(of: app.processIdentifier).filter { !isHeldByShowDesktop($0.windowID) }
+        let windows = AXWindow.windows(of: app.processIdentifier).filter { !isAway($0) }
         for w in windows { w.close() }
         return !windows.isEmpty
     }

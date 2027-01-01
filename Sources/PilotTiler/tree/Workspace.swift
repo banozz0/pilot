@@ -42,6 +42,8 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     nonisolated private let nameLogicalSegments: StringLogicalSegments
     /// `assignedMonitorPoint` must be interpreted only when the workspace is invisible
     fileprivate var assignedMonitorPoint: CGPoint? = nil
+    /// Pilot (Show desktop): the windows put away on it (ShownDesktop.swift); nil when none are.
+    var putAway: Set<UInt32>? = nil
 
     @MainActor
     private init(_ name: String) {
@@ -53,6 +55,9 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     @MainActor static var all: [Workspace] {
         workspaceNameToWorkspace.values.sorted()
     }
+
+    /// Pilot (Show desktop): whether any workspace has windows away.
+    @MainActor static var anyPutAway: Bool { workspaceNameToWorkspace.values.contains { $0.putAway != nil } }
 
     @MainActor static func existing(byName name: String) -> Workspace? { workspaceNameToWorkspace[name] } // Pilot
 

@@ -9,8 +9,9 @@ final class TestApp: AbstractApp {
     @MainActor
     static let shared = TestApp()
 
-    private init() {
-        self.pid = 0
+    /// Pilot: a second app (ShownDesktopTests tells one coming forward from the other).
+    init(pid: Int32 = 0) {
+        self.pid = pid
         self.rawAppBundleId = "bobko.AeroSpace.test-app"
         self.name = rawAppBundleId
     }

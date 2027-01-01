@@ -156,18 +156,23 @@ extension TilerTreeTests {
             }
         }
 
-        /// Pilot opens an app already in front, which sends no event: its windows Show desktop put away come back; another
-        /// app's opening leaves them away. The Dock click finds its app the same way.
-        @Test func openingAnAppShowDesktopPutAwayBringsItsWindowsBack() async throws {
+        /// Pilot opens an app already in front, which sends no event: its window Show desktop put away comes back
+        /// alone; another app's opening leaves it away. The Dock click finds its app the same way.
+        @Test func openingAnAppShowDesktopPutAwayBringsItsWindowBack() async throws {
             let pilot = FakeOwnWindow(9_011, frame: NSRect(x: 0, y: 0, width: 800, height: 600))
             try await withOwnApp([pilot]) { app in
                 let window = try await MacWindow.getOrRegister(windowId: 9_011, macApp: app)
                 let held = try #require(window.nodeWorkspace)
-                shownDesktop = ShownDesktop(workspace: held, focusedAtPress: window)
-                endShownDesktop(opening: URL(filePath: "/Applications/Other.app"))
-                #expect(shownDesktop != nil)
-                endShownDesktop(opening: URL(filePath: "/Applications/Held.app"))
-                #expect(shownDesktop == nil)
+                try TestWindow.new(id: 1, parent: held.rootTilingContainer)
+                held.putAway = [1, 9_011]
+                appFront = AppFront(pressedIn: app.pid)
+                showPutAway(opening: URL(filePath: "/Applications/Other.app"))
+                #expect(held.shownWindows.isEmpty)
+                showPutAway(opening: URL(filePath: "/Applications/Held.app"))
+                #expect(held.shownWindows.map(\.windowId) == [9_011], "alone")
+                held.putAway = [1, 9_011]
+                TilerOwnWindows.broughtForward(window: 9_011)
+                #expect(held.shownWindows.map(\.windowId) == [9_011], "Pilot's own, raised again")
             }
         }
 

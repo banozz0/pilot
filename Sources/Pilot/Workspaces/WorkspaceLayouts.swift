@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PilotCore
+import PilotTiler
 
 /// Layout presets (story 107, card agent-bo-95422736): Cycle layout rebuilds the focused workspace as the next preset,
 /// Settings › Workspaces picks one per workspace, and a workspace set to auto is rebuilt by Pilot's tiler itself whenever
@@ -65,6 +66,7 @@ final class WorkspaceLayouts {
         Task {
             await tiler.perform("workspaces.cycleLayout") { _ in
                 guard let workspace = named ?? tiler.focused else { throw NoFocusedWorkspace() }
+                guard !hasWindowsAway(on: workspace) else { return HUD.tip("Bring your windows back with Show desktop first") }
                 var layout = layout(workspace)
                 let preset = LayoutPreset.next(after: layout.preset)
                 layout.preset = preset

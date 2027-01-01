@@ -167,7 +167,7 @@ final class WindowShelf {
         let runner = tiler.runner, mine = generation
         guard tiling(), let visible = try? await runner.visibleWorkspaces() else { return mine == generation ? show([]) : () }
         var next: [ShelfScreen] = [], minimized: [AeroWindow]?
-        for shown in visible where shown.isStage && !shown.isShowingDesktop {
+        for shown in visible where shown.isStage && !shown.hasWindowsAway {
             guard let windows = try? await runner.windows(.workspace(shown.workspace)) else { continue }
             if minimized == nil { minimized = (try? await runner.windows(.minimized)) ?? [] }
             let tiled = windows.filter { !$0.isFloating }
