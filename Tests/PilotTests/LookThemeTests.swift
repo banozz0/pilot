@@ -319,6 +319,20 @@ struct LookThemeTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
+    @Test("Pilot's own terminal without the Ghostty app: a theme colours it through Ghostty's settings, and its switch is listed")
+    func ownTerminalFollows() async throws {
+        let (made, system, store) = try Self.themeSystem("own-terminal")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let home = made.resolvingSymlinksInPath().appending(path: "home")
+        for folder in [".config/ghostty", "Library/Application Support/Pilot/Terminal/made-up-pack"] {
+            try FileManager.default.createDirectory(at: home.appending(path: folder), withIntermediateDirectories: true)
+        }
+        let owner = Self.coordinator(system, store, home: home.path)
+        #expect(try owner.appFollowing().ghosttyFound)
+        _ = try await owner.press("nord")
+        #expect(FileManager.default.fileExists(atPath: made.appending(path: "pilot-theme.conf").path))
+    }
+
     /// Speed spec T2: every read of the ownership ledger read every screen once a wallpaper claim (32 desktop reads a
     /// press). Reading it now reads none, and a claim's malformed path or a duplicate claim still refuses.
     @Test("The applied theme reads no screen; a relative wallpaper path or a duplicate claim still refuses")

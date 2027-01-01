@@ -108,6 +108,22 @@ struct SetupFixtureTests {
         #expect(found.apps.map(\.kind) == [.cursor, .fish] && found.zed == nil && !found.ghostty)
     }
 
+    @Test("Apps installed through nvm, fnm, bob or a person's own nix profile are found, and Zed Preview counts as Zed")
+    func installsInOtherPlaces() throws {
+        let home = try Self.sandbox()
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        for command in [".nvm/versions/node/v22.11.0/bin/claude", ".local/share/fnm/aliases/default/bin/fish", ".local/share/bob/nvim-bin/nvim"] {
+            try Self.make(home + "/" + command, Data())
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/" + command)
+        }
+        let commands = ThemeInstalls.commandFolders(home: home, path: nil)
+        // The made-up home's folders alone: this Mac's own hold a real fish, nvim or zed.
+        let installs = ThemeInstalls(applications: [], commands: commands.filter { $0.hasPrefix(home) }) { $0 == "dev.zed.Zed-Preview" }
+        for kind in [ThemeAppKind.claude, .fish, .neovim] { #expect(installs.has(kind.sign, elsewhere: false), "\(kind.name)") }
+        #expect(installs.has(ThemeInstalls.zed, elsewhere: true))
+        #expect(commands.contains("/etc/profiles/per-user/\(NSUserName())/bin"))
+    }
+
     /// Bug 11 (2026-11-09): Ghostty's config is a link into a dotfiles repo; Apply refused it, "target escapes bound root".
     @Test("Ghostty's config linked to a file elsewhere in home reads through the link")
     func ghosttyLinkedConfig() throws {

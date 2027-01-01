@@ -221,12 +221,18 @@ public enum ThemeAppKind: String, Codable, CaseIterable, Sendable {
 /// What is installed on this Mac: app bundles in its Applications folders, or anywhere else macOS knows them (`known`, by
 /// bundle id), and commands in the folders a person's shell looks in.
 public struct ThemeInstalls {
-    public static let zed = Sign("Zed.app", "dev.zed.Zed", "zed"), obsidian = Sign("Obsidian.app", "md.obsidian")
+    /// Zed's Preview and Nightly read the same settings folder.
+    public static let zed = Sign("Zed.app", "dev.zed.Zed", "zed", also: ["Zed Preview.app": "dev.zed.Zed-Preview", "Zed Nightly.app": "dev.zed.Zed-Nightly"])
+    public static let obsidian = Sign("Obsidian.app", "md.obsidian")
     public static let ghostty = Sign("Ghostty.app", "com.mitchellh.ghostty", "ghostty")
     public struct Sign: Sendable {
-        let bundle, id, command: String?
-        public init(_ bundle: String? = nil, _ id: String? = nil, _ command: String? = nil) { self.bundle = bundle; self.id = id; self.command = command }
-        public init(command: String) { self.init(nil, nil, command) }
+        /// Each bundle's name with its id.
+        let bundles: [String: String]
+        let command: String?
+        public init(_ bundle: String, _ id: String, _ command: String? = nil, also: [String: String] = [:]) {
+            bundles = also.merging([bundle: id]) { $1 }; self.command = command
+        }
+        public init(command: String) { bundles = [:]; self.command = command }
     }
     let applications, commands: [String]
     let known: (String) -> Bool
@@ -237,17 +243,19 @@ public struct ThemeInstalls {
     /// `elsewhere`: also anywhere outside those folders, which asks macOS.
     public func has(_ sign: Sign, elsewhere: Bool) -> Bool {
         let files = FileManager.default
-        return sign.bundle.map { name in applications.contains { files.fileExists(atPath: $0 + "/" + name) } } == true
+        return sign.bundles.keys.contains { name in applications.contains { files.fileExists(atPath: $0 + "/" + name) } }
             || sign.command.map { name in commands.contains { files.isExecutableFile(atPath: $0 + "/" + name) } } == true
-            || elsewhere && sign.id.map(known) == true
+            || elsewhere && sign.bundles.values.contains(where: known)
     }
 
-    /// Pilot runs with launchd's short PATH, so a command is looked for where package managers put them too, and in the bin of
-    /// each hidden folder in the home (~/.local, ~/.cargo, ~/.nix-profile and a tool's own). No shell is started for it.
+    /// Pilot runs with launchd's short PATH, so a command is looked for in the folders Install looks in too
+    /// (InstallCheck.folders), MacPorts', nix's and bob's (Neovim), and in the bin of each hidden folder in the home
+    /// (~/.nix-profile and a tool's own). No shell is started for it.
     public static func commandFolders(home: String, path: String?) -> [String] {
         let hidden = ((try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []).filter { $0.hasPrefix(".") }.sorted().map { "\(home)/\($0)/bin" }
-        return (path ?? "/usr/bin:/bin").split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/run/current-system/sw/bin"]
-            + ["bin", "go/bin", ".local/share/mise/shims", ".asdf/shims"].map { home + "/" + $0 } + hidden
+        return (path ?? "/usr/bin:/bin").split(separator: ":").map(String.init) + InstallCheck.folders(home: home)
+            + ["/opt/local/bin", "/run/current-system/sw/bin", "/etc/profiles/per-user/\(NSUserName())/bin"]
+            + ["bin", "go/bin", ".local/share/bob/nvim-bin", ".local/state/nix/profile/bin"].map { home + "/" + $0 } + hidden
     }
 }
 
