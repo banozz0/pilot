@@ -43,7 +43,8 @@ final class DockDrag: PanelDrag {
     private(set) var dx: CGFloat = 0
     private(set) var appLanding: Int?
     private(set) var widgetLanding: Landing?
-    /// What a press picked, and where on it: a widget is held where it was grabbed, an icon by its middle.
+    /// What a press picked, and where on it, from its middle as a share of its width (magnification changes that while
+    /// it is held): a widget is held where it was grabbed, an icon by its middle.
     @ObservationIgnored private var press: (piece: Piece, grab: CGFloat)?
     /// As the drag began: the widgets on each side, and the places the dragged app may go.
     @ObservationIgnored private var start: (left: [DockSlot], right: [DockSlot])?
@@ -72,11 +73,11 @@ final class DockDrag: PanelDrag {
         press = nil
         if let i = apps.firstIndex(where: { icons[$0.dragID]?.contains(point) == true }) {
             if DockSettings.reach(of: apps[i].key, in: apps) != nil {
-                let middle = icons[apps[i].dragID]?.midX ?? point.x
-                press = (.app(key: apps[i].key, from: i), places.indices.contains(i) && places[i] > 1 ? point.x - middle : 0)
+                let wide = places.indices.contains(i) && places[i] > 1 ? icons[apps[i].dragID] : nil
+                press = (.app(key: apps[i].key, from: i), wide.map { Self.share(point.x, of: $0) } ?? 0)
             }
         } else if let hit = frames.first(where: { $0.value.contains(point) }) {
-            press = (.widget(hit.key), point.x - hit.value.midX)
+            press = (.widget(hit.key), Self.share(point.x, of: hit.value))
         }
         return press != nil
     }
@@ -92,12 +93,14 @@ final class DockDrag: PanelDrag {
         }
         // From the piece's middle as laid out now: once magnification pauses the icons shrink back to rest, and the
         // piece stays under the pointer.
-        let middle: CGFloat? = switch press.piece {
-        case .app(_, let from): apps.indices.contains(from) ? icons[apps[from].dragID]?.midX : nil
-        case .widget(let widget): frames[widget]?.midX
+        let frame: CGRect? = switch press.piece {
+        case .app(_, let from): apps.indices.contains(from) ? icons[apps[from].dragID] : nil
+        case .widget(let widget): frames[widget]
         }
-        if let middle { follow(point.x - press.grab - middle) }
+        if let frame { follow(point.x - press.grab * frame.width - frame.midX) }
     }
+
+    private static func share(_ x: CGFloat, of frame: CGRect) -> CGFloat { frame.width > 0 ? (x - frame.midX) / frame.width : 0 }
 
     /// The move and the gap closing in one animation: each icon and widget, known by its own id, slides from where the
     /// drag drew it to its new place.

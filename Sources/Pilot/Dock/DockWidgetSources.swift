@@ -203,6 +203,16 @@ final class DockCalendar {
         }
     }
 
+    /// Access given elsewhere (the top bar's clock, System Settings) while a widget shows is told by nobody: looked for again
+    /// each minute, and then read from a new store, since one made before the access may not see the events.
+    func awaitAccess(every wait: Duration = .seconds(60)) async {
+        while access != .granted, (try? await Task.sleep(for: wait)) != nil {
+            guard following, store?.access == .granted else { continue }
+            (store, day) = (nil, nil)
+            follow(now: Date())
+        }
+    }
+
     /// Whether a widget follows Calendar now: a read for one answer (`pilot dock`) stops what it started, and only that.
     var isFollowing: Bool { following }
 

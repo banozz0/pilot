@@ -69,6 +69,19 @@ struct DockAppWidgetTests {
         #expect(drag.pressed(at: CGPoint(x: 130, y: 20)))
         drag.moved(to: CGPoint(x: 134, y: 20))
         #expect(drag.appLanding == 0)
+        // Magnified as it was pressed, at rest once it is held: its end stays under the pointer.
+        drag.icons["com.apple.iCal"] = CGRect(x: 0, y: 0, width: 68, height: 20)
+        drag.moved(to: CGPoint(x: 65, y: 10))
+        #expect(abs(drag.dx) < 0.001)
+    }
+
+    @Test func calendarAllowedElsewhereIsRead() async {
+        let asked = ClockPopoverTests.FakeStore(), calendar = DockCalendar(store: { asked })
+        calendar.follow(now: Date())
+        #expect(calendar.access == .undetermined)
+        asked.access = .granted
+        await calendar.awaitAccess(every: .milliseconds(1))
+        #expect(calendar.access == .granted)
     }
 
     /// The box over the pill has room for a row of icons grown at the pointer, no more (DockSize.reach).

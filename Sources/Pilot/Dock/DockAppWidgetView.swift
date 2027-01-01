@@ -3,7 +3,7 @@ import PilotCore
 import SwiftUI
 
 /// The widget's words as the icon's accessibility value, read after the app's name, on the minute's tick the widget
-/// draws on, so VoiceOver says what the widget shows.
+/// draws on, so VoiceOver says what the widget shows: nothing for a small box that shows the icon.
 struct DockAppWidgetWords: ViewModifier {
     let app: DockApp
     let widget: DockAppWidget?
@@ -12,7 +12,8 @@ struct DockAppWidgetWords: ViewModifier {
         if let widget {
             TimelineView(.everyMinute) { context in
                 let face = DockAppWidgetView.face(app, widget, now: context.date)
-                content.accessibilityValue("\(face.label), \(face.value)")
+                let icon = widget.size == .box && !DockAppWidgetView.shows(app, widget)
+                content.accessibilityValue(icon ? "" : "\(face.label), \(face.value)")
             }
         } else {
             content
@@ -98,7 +99,8 @@ struct DockAppWidgetView: View, @MainActor Animatable {
 
     private func face(at now: Date) -> DockAppFace {
         guard said != nil else { return Self.face(app, widget, now: now, calendar: calendar, player: player, extensionBar: extensionBar) }
-        if let told { return told.face }
+        // The app's name is the dock's to say, not the sender's: a song with no artist has it as its label.
+        if let told { return told.face.label.isEmpty ? DockAppFace(label: app.name, value: told.face.value, warn: told.face.warn) : told.face }
         return switch widget.kind {
         case .calendar: DockAppFace.calendar(nil, now: now, size: widget.size)
         case .music: DockAppFace.music(title: nil, artist: "", app: app.name)
@@ -127,8 +129,10 @@ struct DockAppWidgetView: View, @MainActor Animatable {
         .frame(width: Self.width(widget.size, icon: icon, gap: gap), height: icon)
         .accessibilityElement(children: .combine)
         .task(id: listens) { if listens { await player.watch() } }
+        .task(id: unread) { if unread { await calendar.awaitAccess() } }
     }
 
+    private var unread: Bool { widget.kind == .calendar && said == nil && calendar.access != .granted }
     private var listens: Bool { watches && widget.kind == .music && said == nil }
 
     private var picture: some View { Image(nsImage: image).resizable().interpolation(.high).frame(width: icon, height: icon) }
