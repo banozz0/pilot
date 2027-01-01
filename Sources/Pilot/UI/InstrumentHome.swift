@@ -6,7 +6,7 @@ import SwiftUI
 /// Home in the panel (pilot-ui-redesign T6, round 2's shots 7c-home and 7c-search): the date and the greeting, Hyper's
 /// state (or what needs you) beside them, one search over every setting, page and bind (⌘F), then the four switches
 /// that matter, the Pilot menu's own (Dropdown.Switch.four), as tiles; Your keys, the keyboard coloured by how often each
-/// key ran, with a bind never pressed (Sven, Q887); Jump back in, the settings changed last with their values; the
+/// key's bind ran, with one bind to try (Sven, Q887); Jump back in, the settings changed last with their values; the
 /// workspaces, today's presses and the binds pressed most (home-layout: Home fills a big window). While the search holds
 /// words its results take the switches' place, grouped by tab path with each value;
 /// ↑↓ pick one, Return opens it. The switches carry the accent; the rest is neutral.
@@ -164,7 +164,10 @@ private struct HomeCards: View, @MainActor Equatable {
     let open: (AppPlace) -> Void
     let openSetting: (String, AppPlace) -> Void
 
-    static func == (a: HomeCards, b: HomeCards) -> Bool { a.mode == b.mode && a.now == b.now && a.recent == b.recent }
+    /// `now` is a new date each time Home draws; the cards show no more of it than the hour.
+    static func == (a: HomeCards, b: HomeCards) -> Bool {
+        a.mode == b.mode && a.recent == b.recent && Calendar.current.isDate(a.now, equalTo: b.now, toGranularity: .minute)
+    }
 
     var body: some View {
         // The binds are read here and the presses under it: a press reads no bind again. Only the big board draws pictures.
@@ -178,21 +181,30 @@ private struct HomeCardsShown: View {
     let cards: HomeCards
     let binds: HomeBinds
     @State private var held = HomeHeld()
+    /// The layout's letters, read again as Home shows and when the layout changes.
+    @State private var boards = KeyboardCaptions.current
 
     var body: some View {
-        let mode = cards.mode, now = cards.now, open = cards.open, boards = KeyboardCaptions.current
-        let use = HomeKeyUse(binds: binds, counts: held.counts(engine, shown: shown), board: boards.compact,
-                             layerKeys: engine.settings.layerKeys)
-        // Beside the keyboard the bind never pressed is the keyboard card's own.
+        let mode = cards.mode, now = cards.now, open = cards.open
+        let use = HomeKeyUse(binds: binds, counts: held.counts(engine, shown: shown), board: boards.compact, functionRow: mode == .big, engine: engine)
+        // Beside the keyboard the bind to try is the keyboard card's own.
         let never = mode == .big || mode == .small ? use.never : nil
         HomeCardGrid(mode: mode, never: never != nil) { Staged {
             if mode != .small { HomeKeysCard(use: use, boards: boards, mode: mode) }
+            if mode.busiestOnTop { HomeBusiestCard(now: now, open: open) }
             if let never { HomeNeverCard(never: never, page: never.page(binds), row: mode == .small, open: open) }
             HomeJumpBack(keys: cards.recent, schema: cards.schema, open: cards.openSetting)
             HomeWorkspacesCard(open: open)
             HomeTodayCard(now: now, wide: mode == .big)
-            HomeBusiestCard(now: now, open: open)
+            if !mode.busiestOnTop { HomeBusiestCard(now: now, open: open) }
         } }
+        .onPageArrive(readBoards)
+        .onReceive(DistributedNotificationCenter.default().publisher(for: BindsKeyboardPage.inputSourceChanged)) { _ in readBoards() }
+    }
+
+    private func readBoards() {
+        let read = KeyboardCaptions.reload()
+        if read.compact != boards.compact { boards = read }
     }
 }
 
@@ -312,15 +324,10 @@ private struct HomeJumpBack: View {
             }
             ForEach(rows, id: \.key) { row in
                 Button { open(row.key, row.place) } label: {
-                    HStack(spacing: 10) {
-                        Text(row.name).styleText(\.row).foregroundStyle(style.color(\.text)).layoutPriority(1)
-                        // The page and the value stay whole; a long name gives way.
-                        Text(row.place.page.title).styleText(\.body).foregroundStyle(style.color(\.text3)).fixedSize()
-                        Spacer(minLength: 12)
-                        let whole = row.value.count <= 20
-                        Text(row.value).styleText(\.mono).foregroundStyle(style.color(\.text2)).truncationMode(.middle)
-                            .fixedSize(horizontal: whole, vertical: false)
-                            .frame(minWidth: whole ? nil : 120, maxWidth: whole ? nil : 220, alignment: .trailing)
+                    // Where not all of it fits, the page's name goes first.
+                    ViewThatFits(in: .horizontal) {
+                        line(row, page: true)
+                        line(row, page: false)
                     }
                     .lineLimit(1)
                     .padding(.horizontal, 16).frame(height: style.points(40))
@@ -331,6 +338,19 @@ private struct HomeJumpBack: View {
                 .accessibilityLabel("\(row.name), \(row.place.page.title)").accessibilityValue(row.value).accessibilityHint(row.label)
                 .overlay(alignment: .top) { InstrumentRule() }
             }
+        }
+    }
+
+    /// A long value shortens in its middle before the setting's name gives way; a short one stays whole.
+    private func line(_ row: Row, page: Bool) -> some View {
+        let short = row.value.count <= 12
+        return HStack(spacing: 10) {
+            Text(row.name).styleText(\.row).foregroundStyle(style.color(\.text)).layoutPriority(1)
+            if page { Text(row.place.page.title).styleText(\.body).foregroundStyle(style.color(\.text3)).fixedSize() }
+            Text(row.value).styleText(\.mono).foregroundStyle(style.color(\.text2)).truncationMode(.middle)
+                .fixedSize(horizontal: short, vertical: false)
+                .frame(minWidth: short ? nil : 80, maxWidth: 220, alignment: .trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -574,6 +594,9 @@ enum HomeGrid {
     enum Mode: Equatable {
         case big, three, pairs, small
 
+        /// Most pressed stands beside the keyboard, so it is built with it: what is under it never moves as it lands.
+        var busiestOnTop: Bool { self == .big || self == .three }
+
         init(_ room: CGSize) {
             self = room.width < HomeGrid.wide ? .small : room.width < 1100 ? .pairs : room.width >= 1300 && room.height >= 800 ? .big : .three
         }
@@ -614,15 +637,19 @@ struct HomeTileRow: Layout {
     }
 }
 
-/// Home's cards, each row as tall as its tallest. In the order they are built: the keyboard (not in `small`), the bind never
-/// pressed where it has a card of its own (`never`), Jump back in, the workspaces, today, the binds pressed most.
+/// Home's cards, each row as tall as its tallest. In the order they are built: the keyboard (not in `small`), the binds
+/// pressed most where they stand beside it, the bind to try where it has a card of its own (`never`), Jump back in, the
+/// workspaces, today, and the binds pressed most in the other arrangements.
 struct HomeCardGrid: Layout {
     let mode: HomeGrid.Mode
     let never: Bool
     var spacing = HomeGrid.spacing
 
     private enum Card { case keys, never, jump, workspaces, today, busiest }
-    private var order: [Card] { (mode == .small ? [] : [.keys]) + (never ? [.never] : []) + [.jump, .workspaces, .today, .busiest] }
+    private var order: [Card] {
+        (mode == .small ? [] : [.keys]) + (mode.busiestOnTop ? [.busiest] : []) + (never ? [.never] : [])
+            + [.jump, .workspaces, .today] + (mode.busiestOnTop ? [] : [.busiest])
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? HomeGrid.wide

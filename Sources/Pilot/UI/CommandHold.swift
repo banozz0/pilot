@@ -3,13 +3,15 @@ import PilotCore
 import SwiftUI
 
 /// Command held alone in the window shows each area's key on its tab (Sven, Q888): after 0.4 s, so ⌘F and ⌘W never flash
-/// them; gone once Command is let go, another modifier joins it, or the window is no longer the one typed into.
+/// them; gone once Command is let go, another modifier joins it, or the window is no longer the one typed into. A menu, a
+/// pop-up or a drag keeps the release from the monitor, so while they show the keyboard itself is asked every 0.1 s.
 @MainActor
 final class CommandHold {
-    static let wait = Duration.milliseconds(400)
+    static let wait = Duration.milliseconds(400), check = Duration.milliseconds(100)
     private let more: PanelMore
     private var monitor: Any?
-    private var waiting: Task<Void, Never>?
+    /// The wait, then the check while the keys show.
+    private var watch: Task<Void, Never>?
 
     init(_ more: PanelMore) { self.more = more }
 
@@ -19,7 +21,7 @@ final class CommandHold {
         guard on else {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
-            return show(false)
+            return hide()
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.hear(event) }
@@ -29,18 +31,28 @@ final class CommandHold {
 
     private func hear(_ event: NSEvent) {
         // A key pressed with Command is a shortcut: the wait ends. Keys already shown stay, so ⌘2 then ⌘3 reads on.
-        guard event.type == .flagsChanged else { waiting?.cancel(); return }
-        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return show(false) }
-        waiting?.cancel()
-        waiting = Task { [weak self] in
-            try? await Task.sleep(for: Self.wait)
-            if !Task.isCancelled { self?.show(true) }
+        guard event.type == .flagsChanged else { if !more.keysShown { watch?.cancel() }; return }
+        guard Self.alone(event.modifierFlags) else { return hide() }
+        watch?.cancel()
+        watch = Task { [weak self] in
+            var pause = Self.wait
+            while true {
+                try? await Task.sleep(for: pause)
+                guard !Task.isCancelled, let self else { return }
+                guard Self.alone(NSEvent.modifierFlags) else { return hide() }
+                if !more.keysShown { more.keysShown = true }
+                pause = Self.check
+            }
         }
     }
 
-    private func show(_ on: Bool) {
-        waiting?.cancel()
-        if more.keysShown != on { more.keysShown = on }
+    private static func alone(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.intersection([.command, .shift, .option, .control]) == .command
+    }
+
+    private func hide() {
+        watch?.cancel()
+        if more.keysShown { more.keysShown = false }
     }
 }
 

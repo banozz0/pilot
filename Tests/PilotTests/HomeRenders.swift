@@ -115,7 +115,8 @@ struct HomeRenders {
     /// The window sizes Home is shot at besides the window's first (home-layout): a big tiled window, as Sven's on
     /// build 3160, and the smallest the window goes.
     static let sizes: [(name: String, size: NSSize)] = [("1700", NSSize(width: 1700, height: 1290)), ("1653", NSSize(width: 1653, height: 1235)),
-                                                        ("1296", NSSize(width: 1296, height: 838)), ("1000", NSSize(width: 1000, height: 900)),
+                                                        ("1296", NSSize(width: 1296, height: 838)), ("1160", NSSize(width: 1160, height: 838)),
+                                                        ("1000", NSSize(width: 1000, height: 900)),
                                                         ("min", AppWindowController.minSize)]
 
     /// The settings on the render's own engine, the stores in the moved home: Look, Captures and part 2 (Tiling's border

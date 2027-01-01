@@ -164,11 +164,12 @@ struct HomeKeys: View {
         key.hyper ? caps(key).joined() : key.label
     }
 
-    /// A Hyper trigger's sublayer signs, then its key as a cap shows it; `space` names Space.
-    static func caps(_ key: Key, space: String = "␣") -> [String] {
+    /// A Hyper trigger's sublayer signs, then its key as a cap shows it; `space` names Space, and `board` a letter as the
+    /// layout in use prints it (its US name without one).
+    static func caps(_ key: Key, space: String = "␣", board: BindsKeyboard.Board? = nil) -> [String] {
         let name = KeyNames.name(for: key.keyCode)
         let signs = [(Modifiers.shift, "⇧"), (.ctrl, "⌃"), (.alt, "⌥"), (.cmd, "⌘")].filter { !key.modifiers.isDisjoint(with: $0.0) }.map(\.1)
-        return signs + [["Return": "↵", "Space": space, "Escape": "Esc", "Delete": "⌫"][name] ?? name]
+        return signs + [["Return": "↵", "Space": space, "Escape": "Esc", "Delete": "⌫"][name] ?? board?.caption(key.keyCode) ?? name]
     }
 }
 
