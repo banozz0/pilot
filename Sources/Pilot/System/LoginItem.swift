@@ -43,6 +43,14 @@ final class LoginItem {
     @ObservationIgnored private let service: Service
     /// Read live, so an approval given in System Settings shows at onboarding's next check.
     var status: LaunchAtLogin.Status { mainStatus ?? service.status() }
+    /// `status` for a page: read off the main thread, as the read waits for another process (a fifth of a second each time the
+    /// Pilot page drew, with no answer from the main app yet).
+    func read() async -> LaunchAtLogin.Status {
+        if let mainStatus { return mainStatus }
+        // Only ever called, and the live one holds nothing.
+        nonisolated(unsafe) let status = service.status
+        return await Task.detached { status() }.value
+    }
     /// The last register or unregister failure, shown on Settings › General.
     private(set) var problem: String?
     /// The main app's login item, in the settings process, which registers none (`status --part loginItem`).
