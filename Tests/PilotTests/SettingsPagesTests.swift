@@ -181,10 +181,11 @@ struct SettingsPagesRenders {
         let engine = Engine()
         engine.observers.tiler.seed(focused: "1", occupied: [OccupiedWorkspace(name: "1", apps: ["Ghostty"])])
         let look = Look.shared
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
 
         // The main actor is let go before each picture, longer for Setup, so its own reads (Wi-Fi, Bluetooth) finish.
         func shot(_ name: String, _ page: some View, height: CGFloat, settle: Duration = .milliseconds(150)) async throws {
-            let host = NSHostingView(rootView: page.environment(engine).frame(width: 1000, height: height).pilotTheme().background(Theme.background))
+            let host = NSHostingView(rootView: page.environment(engine).environment(model).frame(width: 1000, height: height).pilotTheme().background(Theme.background))
             host.frame.size = host.fittingSize
             let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false

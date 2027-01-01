@@ -103,8 +103,9 @@ struct ExtrasPageRenders {
             store.set((0..<count).map { apps.indices.contains($0) ? apps[$0].bundle : "com.example.gone-\($0)" })
             return store
         }
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
         func shot(_ name: String, _ view: some View, width: CGFloat, height: CGFloat? = nil) throws {
-            try writeRender(view.environment(engine).styled(.page(.general), look: look).frame(width: width, height: height, alignment: .top)
+            try writeRender(view.environment(engine).environment(model).styled(.page(.general), look: look).frame(width: width, height: height, alignment: .top)
                                 .pilotTheme(look: look).background(Theme.background),
                             to: dir.appendingPathComponent("\(name).png"), wait: 1)
         }
