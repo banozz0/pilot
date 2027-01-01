@@ -129,14 +129,14 @@ enum WindowsModule {
         add(&registry, "closeAll", "Close all windows of the app", nil) { timed("close all") { closeAll() } }
         add(&registry, "cycle", "Next window of the app", nil) { timed("cycle") { cycle(observers: observers) } }
         add(&registry, "cycleBack", "Previous window of the app", nil) { timed("cycle back") { cycleBack(observers: observers) } }
-        add(&registry, "defocus", "Defocus on or off", Defocus.defaultKey) { DefocusController.shared.toggle() }
+        add(&registry, "defocus", "Dim other windows on or off", Defocus.defaultKey, keywords: "defocus blur") { DefocusController.shared.toggle() }
     }
 
     /// Never inlined: a copy in each of its calls made the program larger.
     @inline(never)
     private static func add(_ registry: inout ActionRegistry, _ id: String, _ label: String, _ key: Key?,
-                            repeats: Bool = false, run: @escaping @Sendable @MainActor () -> Void) {
-        do { try registry.register(Action(id: "windows.\(id)", label: label, module: .windows, defaultKey: key, tier: .v1, repeats: repeats, run: run)) }
+                            repeats: Bool = false, keywords: String? = nil, run: @escaping @Sendable @MainActor () -> Void) {
+        do { try registry.register(Action(id: "windows.\(id)", label: label, module: .windows, defaultKey: key, tier: .v1, repeats: repeats, keywords: keywords, run: run)) }
         catch { wlog.error("windows.\(id, privacy: .public): \(String(describing: error), privacy: .public)") }
     }
 

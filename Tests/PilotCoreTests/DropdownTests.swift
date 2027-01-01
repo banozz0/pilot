@@ -41,7 +41,7 @@ struct DropdownTests {
         #expect(Dropdown.footer(canUpdate: true).map(\.title) == ["Check for updates", "Settings", "Quit"])
         #expect(!Dropdown.footer(canUpdate: false).contains(.updates))
         #expect(Dropdown.Row.allCases.filter { $0.command != nil } == [.settings, .quit])
-        #expect(Dropdown.Row.developer.map(\.title) == ["Print observers", "Rescue stranded windows"])
+        #expect(Dropdown.Row.developer.map(\.title) == ["Print observers", "Bring back lost windows"])
         // Every row is drawn somewhere, once.
         let drawn = Dropdown.footer(canUpdate: true) + Dropdown.Row.developer
         #expect(Set(drawn) == Set(Dropdown.Row.allCases) && drawn.count == Dropdown.Row.allCases.count)

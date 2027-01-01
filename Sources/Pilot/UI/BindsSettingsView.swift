@@ -114,7 +114,7 @@ private struct PresetDialogs: ViewModifier {
 
     private var message: String {
         switch asks.ask {
-        case .new(false)?: "Starts with only Hyper+Space, which opens the Pilot menu."
+        case .new(false)?: "Starts with only Hyper+Space, which opens the launcher."
         case .new(true)?: "Starts with every key \(engine.binds.store.preset.title) has."
         default: ""
         }

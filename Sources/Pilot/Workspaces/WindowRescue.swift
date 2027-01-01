@@ -33,8 +33,8 @@ final class WindowRescue {
     }
 
     static func register(into registry: inout ActionRegistry, rescue: WindowRescue) {
-        do { try registry.register(Action(id: "workspaces.rescue", label: "Rescue stranded windows", module: .workspaces,
-                                          defaultKey: Key("escape", shift: true)) { rescue.run() }) }
+        do { try registry.register(Action(id: "workspaces.rescue", label: "Bring back lost windows", module: .workspaces,
+                                          defaultKey: Key("escape", shift: true), keywords: "rescue stranded windows") { rescue.run() }) }
         catch { wslog.error("workspaces.rescue: \(String(describing: error), privacy: .public)") }
     }
 

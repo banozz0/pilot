@@ -96,8 +96,8 @@ enum HomeFix {
                    restartTiler: @escaping @MainActor () -> Void) -> (title: String, run: @MainActor () -> Void)? {
         switch (problem.kind, problem.place) {
         case (.tiler, _): ("Restart Pilot's tiler", restartTiler)
-        // Its Grant is Needs you on Pilot's front (simplify-pages T8): the button names what it opens, not the page.
-        case (.accessibility, let place?): ("Grant \(AccessPage.current.name)", { go(place) })
+        // Its Allow is Needs you on Pilot's front (simplify-pages T8): the button names what it opens, not the page.
+        case (.accessibility, let place?): ("Allow \(AccessPage.current.name)", { go(place) })
         case (_, let place?): ("Open \(place.title)", { go(place) })
         case (_, nil): nil
         }

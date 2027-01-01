@@ -15,7 +15,7 @@ extension SettingsSchema {
     /// page's rows do, Finder's flag included.
     func registerHiddenApps(_ hidden: HiddenApps) {
         register([
-            .text(HiddenApps.key, "Apps Pilot's lists leave out, and Finder too in Applications (bundle ids, comma-separated)", page: "hiddenApps",
+            .text(HiddenApps.key, "Hidden apps", note: "Pilot's lists leave them out. Finder leaves them out of Applications too. Separate bundle ids with commas.", page: "hiddenApps",
                   standard: "", read: { hidden.bundles.sorted().joined(separator: ",") },
                   write: { word throws(ControlError) in
                       let bundles = word.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

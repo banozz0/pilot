@@ -160,7 +160,7 @@ extension ControlVerbs {
         register(ControlVerb("settings", help: "Every setting with its type, range, default and value; --page narrows it, --find searches it.",
                              usage: "pilot settings [--page <page> | --find \"<words>\"]",
                              flags: [.init("page", help: "one page's settings, a page as open names it"),
-                                     .init("find", help: "the settings whose key, title or page hold these words, the best first")],
+                                     .init("find", help: "the settings whose key, title, page or note hold these words, the best first")],
                              schema: { .array(schema().sorted.map(\.described)) },
                              index: { .object(["pages": .array(schema().pages.map(JSONValue.string))]) },
                              detail: { page throws(ControlError) in
@@ -181,12 +181,96 @@ extension SettingsSchema {
     /// The most a find answers.
     static let found = 15
 
-    /// `settings --find`: the keys whose title, key and page match, ranked as the window's and Hyper+Space's settings
+    /// The words of each setting's name until 2027-01-01 that its name and note no longer hold, so `settings --find` still
+    /// answers to the old name. Never shown.
+    static let formerWords: [String: String] = [
+        "apps.hidden": "and comma-separated",
+        "bar.background": "its over",
+        "bar.clock": "the clock's",
+        "bar.clockEvents": "calendar's",
+        "bar.clockStyle": "clock's",
+        "bar.clockZone": "for",
+        "bar.itemColours": "by",
+        "capture.delay": "in",
+        "capture.everyCaptureLook": "capture's framed",
+        "clipboard.keepCount": "in",
+        "clipboard.recording": "copied neither turned onboarding's up here across launches",
+        "clipboard.secretMinutes": "them",
+        "dictation.barSide": "sits centre or right",
+        "dictation.cleanUp": "cleans you written",
+        "dictation.copy": "its",
+        "dictation.otherSound": "you dictate mac's is left lowered muted comes",
+        "dictation.pauseMedia": "pauses what is playing and",
+        "dictation.popup": "dictation's says no",
+        "dictation.showIn": "shows",
+        "dictation.tapKey": "alone",
+        "dmgInstall.on": "image's goes into turned extras here",
+        "dmgInstall.when": "or",
+        "general.morePages": "in",
+        "hyper.on": "at launch",
+        "hyper.passwordFields": "but not too controls",
+        "keepAwake.times": "awake's comma-separated",
+        "launcher.look": "hyper+space's or from before keeps",
+        "launcher.on": "its the pilot menu",
+        "layerKey.chosen": "was for",
+        "look.cursorColours": "custom's",
+        "look.cursorDrawn": "macos's is accessibility's",
+        "look.cursorEffectColour": "right-click",
+        "look.cursorFill": "while",
+        "look.cursorOutline": "while",
+        "look.cursorRing": "that hidden after still",
+        "look.cursorRipple": "on",
+        "look.cursorShape": "draws quiet toybox duo classic kept none",
+        "look.cursorSize": "macos's draws it",
+        "look.cursorSpotlight": "shown cursor.spotlight's is held",
+        "look.defocusPreset": "or defocus's",
+        "look.defocusShake": "toggles",
+        "look.material": "solid or their was changed",
+        "look.theme": "stock catalog current choices",
+        "look.windowBorderPreset": "off they",
+        "menu.bookmarks": "hyper+space's root browsers' its",
+        "menu.browserHistory": "hyper+space's root its switch",
+        "menu.fallbacks": "that",
+        "notes.look": "notes'",
+        "notes.pinned": "unpinned",
+        "notes.reopenMinutes": "reopens this many",
+        "notes.solidColour": "notes'",
+        "notes.window": "moved with",
+        "notifications.enabled": "where says",
+        "notifications.layer": "notifications' bell and list",
+        "notifications.popupSeconds": "notification's itself",
+        "notifications.showIn": "item or its while shows falls back",
+        "overlay.delay": "is held the shows",
+        "pill.extensions": "extensions' pill's comma-separated",
+        "pill.hidden": "pill's comma-separated must",
+        "pill.views": "pill's comma-separated rest follow",
+        "selection.pillSkip": "where comma-separated",
+        "shelf.pictures": "shelf's",
+        "snippets.on": "typed expands none menu pastes",
+        "sound.oneVolume": "had have",
+        "speech.media": "pauses what is playing and",
+        "speech.voice": "aloud's",
+        "stepBack.apps": "where goes and none comma-separated",
+        "switch.on": "armed runs",
+        "tiling.focusFollowsMouse": "rests takes no",
+        "tiling.on": "pilot's tiler lays every move",
+        "tiling.scrolling.look": "strip's centred",
+        "wallpaper.fitShape": "set steps",
+        "wallpaper.interval": "every",
+        "wallpaper.order": "go page's",
+        "wallpaper.scope": "which key and one",
+        "wallpaper.themeFolder": "several joined",
+        "wallpaper.themeFolderOn": "sets wallpaper.themefolder's and by screen's shape theme's",
+        "zoom.modifier": "with drawn never",
+        "zoom.skip": "where reach comma-separated",
+    ]
+
+    /// `settings --find`: the keys whose title, key, page and note match, ranked as the window's and Hyper+Space's settings
     /// search ranks (FuzzyRanker, typos forgiven), a title match first. Matched on the words alone, so no value is read
     /// before the cut.
     func find(_ text: String) -> [SettingKey] {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        return Array(FuzzyRanker.rank(sorted, query: text, title: { "\($0.label) \($0.key) \($0.page)" },
+        return Array(FuzzyRanker.rank(sorted, query: text, title: { "\($0.label) \($0.key) \($0.page) \($0.note ?? "") \(Self.formerWords[$0.key] ?? "")" },
                                       prefer: { FuzzyRanker.score(text, in: $0.label) == nil ? 0 : 1 }).prefix(Self.found))
     }
 
@@ -213,7 +297,7 @@ extension SettingKey {
         }
         let standard = ControlPlan.word(self.standard) ?? "none"
         let usage = kind == .secret ? SettingKey.piped(key) : "pilot set \(key) <value>"
-        return ([usage, "\(label), on the \(page) page.", "Takes \(takes); default \(standard)."]
+        return ([usage, "\(label), on the \(page) page."] + (note.map { [$0] } ?? []) + ["Takes \(takes); default \(standard)."]
                 + (confirms ? ["Asks Allow first."] : [])).joined(separator: "\n")
     }
 }

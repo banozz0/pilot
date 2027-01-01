@@ -10,13 +10,13 @@ extension SettingsSchema {
     func registerTiling(block: PilotBlockStore, settings: PilotSettings, pictures: ShelfPictures) {
         register([
             // Off for a new install (Sven, 2026-11-18): the tiler starts only once this is on, and stops when it goes off.
-            .bool("tiling.on", "Tiling: Pilot's tiler lays windows out (layouts, workspaces, every tiler move)", page: "tiling",
+            .bool("tiling.on", "Tiling", note: "Pilot arranges your windows side by side, in layouts and workspaces.", page: "tiling",
                   standard: false, read: { settings.tiling }, write: { settings.tiling = $0 }),
             .bool("tiling.gaps.on", "Gaps on", page: "tiling", standard: true,
                   read: { block.block.gapsOn }, write: { on throws(ControlError) in try await block.written { $0.gapsOn = on } }),
-            .int("tiling.gaps.inner", "Inner gap, in points", page: "tiling", range: 0...100, standard: 0,
+            .int("tiling.gaps.inner", "Inner gap", note: "In points.", page: "tiling", range: 0...100, standard: 0,
                  read: { block.block.gaps.inner }, write: { n throws(ControlError) in try await block.written { $0.gaps.inner = n } }),
-            .int("tiling.gaps.outer", "Outer gap, in points", page: "tiling", range: 0...100, standard: 0,
+            .int("tiling.gaps.outer", "Outer gap", note: "In points.", page: "tiling", range: 0...100, standard: 0,
                  read: { block.block.gaps.outer }, write: { n throws(ControlError) in try await block.written { $0.gaps.outer = n } }),
             .bool("tiling.glide", "Tiled windows glide to a new place", page: "tiling", standard: true,
                   read: { block.block.glide }, write: { on throws(ControlError) in try await block.written { $0.glide = on } }),
@@ -25,11 +25,11 @@ extension SettingsSchema {
                     write: { mode throws(ControlError) in try await block.written { $0.scrolling.centre = mode } }),
             // Settings' three Scrolling pictures (layouts round 1): thirds, centred or halves sets the columns a screen
             // holds and the centring together.
-            .choice("tiling.scrolling.look", "A scrolling strip's look: three columns on screen, one centred, or two on screen", page: "workspaces",
+            .choice("tiling.scrolling.look", "Scrolling look", note: "Three columns on screen, one in the middle, or two on screen.", page: "workspaces",
                     PilotBlock.StripLook.allCases, standard: .halves, read: { block.block.scrolling.look },
                     write: { look throws(ControlError) in try await block.written { $0.scrolling.look = look } }),
             // Off unless switched on (Sven, 2026-11-20, after combined-5); it acts only while Tiling is on, the tiler focusing.
-            .bool(PilotSettings.focusFollowsMouseKey, "Focus follows mouse: the window the pointer rests on takes focus, no click (while Tiling is on)",
+            .bool(PilotSettings.focusFollowsMouseKey, "Focus follows mouse", note: "The window under the pointer gets the focus without a click, while Tiling is on.",
                   page: "tiling", standard: false, read: { settings.focusFollowsMouse }, write: { settings.focusFollowsMouse = $0 }),
             // The drag key and the zoom box's never match (spec zoom-box): a write of the other's key is refused with the
             // line naming it, here for every writer (the page, `pilot set`, onboarding's Set up).
@@ -37,13 +37,13 @@ extension SettingsSchema {
                     standard: .off, read: { settings.dragModifier }, write: { key throws(ControlError) in try settings.pick(key, zoom: false) }),
             // The zoom box's two are on its page in Extras (Q821), kept here beside the drag key their rule names. Hyper is
             // no zoom key (Sven, 2026-12-23): a set to it answers with the keys it takes.
-            .choice(ZoomBoxKey.modifierKey, "Hold with a drag to zoom into the box drawn (never the drag key)", page: "zoomBox",
+            .choice(ZoomBoxKey.modifierKey, "Zoom box key", note: "Hold it and drag to zoom into the box you draw. It can't be the key you hold to move windows.", page: "zoomBox",
                     ZoomBoxKey.choices, standard: .off, read: { settings.zoomModifier },
                     write: { key throws(ControlError) in try settings.pick(key, zoom: true) }),
-            .text(ZoomBoxKey.skipKey, "Apps where the zoom key and a drag reach the app (bundle ids, comma-separated)", page: "zoomBox",
+            .text(ZoomBoxKey.skipKey, "Apps without the zoom box", note: "The zoom key and a drag go to the app there. Separate bundle ids with commas.", page: "zoomBox",
                   standard: "", read: { settings.zoomSkip.joined(separator: ",") },
                   write: { settings.zoomSkip = $0.split(separator: ",").map(String.init) }),
-            .choice("shelf.pictures", "The Window shelf's window pictures (Stills and Live ask Screen Recording)", page: "workspaces",
+            .choice("shelf.pictures", "Window pictures", note: "On the Window shelf. Stills and Live ask for Screen Recording.", page: "workspaces",
                     ShelfPictureMode.allCases, standard: .off, confirms: true, read: { pictures.mode }, write: { pictures.set($0) }),
             .bool("windows.swipeWorkspaces", "A three-finger swipe changes workspace", page: "workspaces", standard: false,
                   read: { settings.swipeWorkspaces }, write: { settings.swipeWorkspaces = $0 }),

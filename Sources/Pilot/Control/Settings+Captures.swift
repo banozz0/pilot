@@ -18,7 +18,7 @@ extension SettingsSchema {
             folder(.recording),
             .choice("capture.audio", "Recording sound", page: "captures", CaptureSettings.Audio.allCases, standard: CaptureSettings.default.audio,
                     read: { store.settings.audio }, write: { store.settings.audio = $0 }),
-            .choice("capture.countdown", "Count down first, in seconds", page: "captures", CaptureBox.timers.map(String.init),
+            .choice("capture.countdown", "Count down first", note: "How many seconds Pilot counts down before a recording starts.", page: "captures", CaptureBox.timers.map(String.init),
                     standard: String(CaptureSettings.default.countdown),
                     read: { String(store.settings.countdown) }, write: { store.settings.countdown = Int($0) ?? store.settings.countdown }),
             .choice("capture.recordQuality", "Recording quality", page: "captures", CaptureSettings.RecordQuality.allCases,
@@ -39,7 +39,7 @@ extension SettingsSchema {
             .choice("capture.cameraBackground", "Camera background", page: "captures", CaptureSettings.CameraBackground.allCases,
                     standard: CaptureSettings.default.cameraBackground,
                     read: { store.settings.cameraBackground }, write: { store.settings.cameraBackground = $0 }),
-            .text("capture.cameraPicture", "The picture for the camera background Your picture (empty for none)", page: "captures", standard: "",
+            .text("capture.cameraPicture", "Camera background picture", note: "Used when the camera background is Your picture. Leave it empty for none.", page: "captures", standard: "",
                   read: { store.settings.cameraPicture ?? "" }, write: { path throws(ControlError) in
                       guard !path.isEmpty else { store.settings.cameraPicture = nil; return }
                       let full = (path as NSString).expandingTildeInPath
@@ -56,14 +56,14 @@ extension SettingsSchema {
                     read: { store.settings.bubbleShape }, write: { store.settings.bubbleShape = $0 }),
             .bool("capture.showClicks", "Show clicks in recordings", page: "captures", standard: CaptureSettings.default.showClicks,
                   read: { store.settings.showClicks }, write: { store.settings.showClicks = $0 }),
-            .choice("capture.delay", "A delayed capture waits, in seconds", page: "captures", ["3", "5", "10"],
+            .choice("capture.delay", "Capture delay", note: "How many seconds a delayed capture waits.", page: "captures", ["3", "5", "10"],
                     standard: String(CaptureSettings.default.delay),
                     read: { String(store.settings.delay) }, write: { store.settings.delay = Int($0) ?? store.settings.delay }),
             .bool("capture.autoScroll", "Scrolling captures: Pilot scrolls for you", page: "captures", standard: CaptureSettings.default.autoScroll,
                   read: { store.settings.autoScroll }, write: { store.settings.autoScroll = $0 }),
             .bool("capture.talkRecords", "Talk and mark up also records the screen", page: "captures", standard: CaptureSettings.default.talkRecords,
                   read: { store.settings.talkRecords }, write: { store.settings.talkRecords = $0 }),
-            .bool("capture.talkByVoice", "Start Talk and mark up by voice; keeps the microphone open", page: "captures", standard: CaptureSettings.default.talkByVoice, confirms: true,
+            .bool("capture.talkByVoice", "Start Talk and mark up by voice", note: "Keeps the microphone open.", page: "captures", standard: CaptureSettings.default.talkByVoice, confirms: true,
                   read: { store.settings.talkByVoice }, write: { store.settings.talkByVoice = $0 }),
             .bool("capture.hideDesktopIcons", "Hide desktop icons in captures and recordings", page: "captures", standard: CaptureSettings.default.hideDesktopIcons,
                   read: { store.settings.hideDesktopIcons }, write: { store.settings.hideDesktopIcons = $0 }),
@@ -73,7 +73,7 @@ extension SettingsSchema {
             .choice("capture.thumbnailPlace", "Where the thumbnail shows", page: "captures", CaptureSettings.ThumbnailPlace.allCases,
                     standard: CaptureSettings.default.thumbnailPlace,
                     read: { store.settings.thumbnailPlace }, write: { store.settings.thumbnailPlace = $0 }),
-            .text("capture.everyCaptureLook", "Every capture's copy framed in this look (empty for none)", page: "captures", standard: "",
+            .text("capture.everyCaptureLook", "Look for every capture", note: "Pilot frames the copy of every capture in this look. Leave it empty for none.", page: "captures", standard: "",
                   read: { BackdropLibrary.shared.everyCapture?.name ?? "" }, write: { name throws(ControlError) in
                       if name.trimmingCharacters(in: .whitespaces).isEmpty { return BackdropLibrary.shared.setEveryCapture(nil) }
                       guard let look = BackdropPreset.find(name, in: BackdropLibrary.shared.presets) else {
@@ -81,7 +81,7 @@ extension SettingsSchema {
                       }
                       BackdropLibrary.shared.setEveryCapture(look)
                   }),
-            .choice("capture.historyCap", "History size cap, in GB (0 keeps everything)", page: "captures", CaptureHistory.caps.map(String.init),
+            .choice("capture.historyCap", "History size limit", note: "In GB. 0 keeps everything.", page: "captures", CaptureHistory.caps.map(String.init),
                     standard: "0", read: { String(CaptureHistoryStore.shared.capGB) },
                     write: { CaptureHistoryStore.shared.capGB = Int($0) ?? CaptureHistoryStore.shared.capGB }),
         ])

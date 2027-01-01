@@ -36,7 +36,7 @@ struct HomePageTests {
         restart.run()
         #expect(restarted.count == 1 && went.count == 0)
         let none = HomeFix.of(Self.error, go: { _ in }, restartTiler: {})
-        #expect(try fix(Self.access).title == "Grant \(AccessPage.current.name)" && none == nil)
+        #expect(try fix(Self.access).title == "Allow \(AccessPage.current.name)" && none == nil)
         #expect(HomeGreeting.line(hyperOn: true, problems: [Self.tiler], layerKey: "Caps Lock", workspace: nil, tiler: "Pilot's tiler")
                 == "Hyper is on. Pilot's tiler is not running, so your windows are not tiled.")
     }
@@ -69,7 +69,7 @@ struct HomePageTests {
                      "P": "Passwords", "[": "¾ left", "]": "¼ right", "A": "Screen", "S": "Area", "D": "Scrolling", "F": "Files",
                      "G": "Ghostex", "H": "Left", "J": "Down", "K": "Up", "L": "Right", "Return": "Terminal", "Z": "Empryo",
                      "X": "Text", "C": "Keys", "V": "Clips", "B": "Zen", "N": "Editor", "M": "Spotifast", ",": "← Display",
-                     ".": "Display →", "/": "Flip split", "Space": "Pilot menu"]
+                     ".": "Display →", "/": "Flip split", "Space": "Launcher"]
         return Dictionary(uniqueKeysWithValues: named.map { (KeyNames.code(for: $0.key)!, $0.value) })
     }()
 

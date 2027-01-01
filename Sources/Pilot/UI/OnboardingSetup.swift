@@ -190,7 +190,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dock: "Pilot's dock in place of the macOS one"
         case .notifications: "other apps' notifications as Pilot cards"
         case .brightnessKeys: "the brightness keys change the screen the front window is on"
-        case .launcher: "opens the Pilot menu, where you find apps and files and run anything Pilot can do · asks for Full Disk Access"
+        case .launcher: "opens the launcher, where you find apps and files and run anything Pilot can do · asks for Full Disk Access"
         case .clipboard: "keeps what you copy, so you can find it and paste it again"
         case .imageText: "finds your images by the words in them, which Pilot reads on this Mac"
         case .bookmarks: "the bookmarks of your browsers in Hyper+Space · asks for Full Disk Access"

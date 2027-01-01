@@ -748,7 +748,7 @@ final class PilotMenu {
     }
 
     /// What is selected in the app Sven was in, read off the main thread after the menu is up (SelectionActions, spec
-    /// launcher-best T11): over selected text Translate, Ask AI and Act on the selection… lead the root; over Finder's
+    /// launcher-best T11): over selected text Translate, Ask AI and Do something with the selection… lead the root; over Finder's
     /// files a search finds their actions, and Dress selected folders and Reset folder icons with folders among them
     /// (P43); Act on the buffered files… leads while the buffer holds any. Nothing read is logged.
     private func provideSelection() {
@@ -1896,7 +1896,7 @@ final class PilotMenu {
             let words = model?.nav.clipboardWords
             close(restoreFocus: true)
             runWhenFrontmost(previous, id) { ClipboardHistory.shared.toggle(searching: words) }
-        // Act on the selection the menu opened over (T11): with that app in front again, as an action runs.
+        // Do something with the selection the menu opened over (T11): with that app in front again, as an action runs.
         case .action(let id) where SelectionActions.owns(id):
             close(restoreFocus: true)
             let web: (String) -> Void = { [weak self] text in
