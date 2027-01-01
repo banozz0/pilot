@@ -43,7 +43,7 @@ public enum Defocus {
         case (true, true): "Blurs and dims every other window."
         case (true, false): "Blurs every other window."
         case (false, true): "Dims every other window."
-        case (false, false): "Blur and Dim are both off, so Defocus does nothing."
+        case (false, false): "Blur and Dim are both off, so nothing is dimmed."
         }
     }
 

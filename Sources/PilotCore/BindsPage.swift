@@ -128,7 +128,7 @@ public enum BindsPage {
     private static func rows(store: BindStore, actions: [ActionInfo], tab: Tab, test: ([String]) -> Bool) -> [Row] {
         actions.compactMap { a -> Row? in
             let all = store.triggers(for: a.id), keys = all.filter(tab.holds)
-            guard !keys.isEmpty || all.isEmpty && tab.holds(nil), test([a.label, a.module] + keys.map(\.label)) else { return nil }
+            guard !keys.isEmpty || all.isEmpty && tab.holds(nil), test([a.label, a.module, a.keywords ?? ""] + keys.map(\.label)) else { return nil }
             let names = keys.map { tab.keysAlone ? KeyNames.name(for: $0.keyCode) : $0.label }
             return Row(id: a.id, key: names.first, also: Array(names.dropFirst()), label: a.label,
                        module: a.module, custom: store.isChanged(a.id), warning: keys.lazy.compactMap(PlainComboShadow.warning).first)
@@ -178,7 +178,7 @@ public enum BindsPage {
             var bound = Array(repeating: [Row](), count: BindsKeyboard.modules.count), free: [Row] = []
             for a in actions {
                 let keys = store.triggers(for: a.id), names = keys.map(\.label) + store.mouseKeys(for: a.id).map(\.label)
-                guard test([BinWord.searched(a.label), a.module] + names) else { continue }
+                guard test([BinWord.searched(a.label), a.module, a.keywords ?? ""] + names) else { continue }
                 let row = Row(id: a.id, key: names.first, also: Array(names.dropFirst()), label: a.label, module: a.module, custom: store.isChanged(a.id),
                               warning: keys.lazy.compactMap(PlainComboShadow.warning).first)
                 if names.isEmpty { free.append(row) } else { bound[BindsKeyboard.module(a.module)].append(row) }

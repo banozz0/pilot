@@ -168,7 +168,7 @@ public enum BindsKeyboard {
 extension BindsKeyboard {
     static let shortNames: [String: String] = [
         "apps.terminal": "Terminal", "apps.clipboard": "Clips", "apps.editor": "Editor", "apps.emoji": "Emoji",
-        "apps.files": "Files", "apps.launcher": "Pilot menu", "apps.passwords": "Passwords",
+        "apps.files": "Files", "apps.launcher": "Launcher", "apps.passwords": "Passwords",
         "captures.area": "Area", "captures.fullscreen": "Screen", "captures.ocr": "Text", "captures.scrolling": "Scrolling",
         "engine.sheet": "Keys", "system.lock": "Lock",
         "windows.close": "Close", "windows.firstThreeQuarters": "¾ left", "windows.lastQuarter": "¼ right", "windows.flipSplit": "Flip split",

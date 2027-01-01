@@ -150,10 +150,10 @@ enum CaptureEditor {
     static var askSave: (URL, _ replaceable: Bool) -> SaveChoice = { file, replaceable in
         let alert = NSAlert()
         alert.messageText = "Save your mark-up?"
-        alert.informativeText = replaceable ? "Save a Copy leaves \(file.lastPathComponent) as it is and saves your marked-up version next to it."
+        alert.informativeText = replaceable ? "Save a copy leaves \(file.lastPathComponent) as it is and saves your marked-up version next to it."
             : "Pilot can’t save over a file like \(file.lastPathComponent), so it saves your marked-up version next to it."
-        alert.addButton(withTitle: "Save a Copy")
-        if replaceable { alert.addButton(withTitle: "Replace Original") }
+        alert.addButton(withTitle: "Save a copy")
+        if replaceable { alert.addButton(withTitle: "Replace original") }
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         NSApp.activate()
         switch alert.runModal() {
@@ -165,7 +165,7 @@ enum CaptureEditor {
 
     /// Does what the editor asked: copy, save a copy, Done (copy, write over the capture's file, close), or Cancel. Done
     /// writes in the file's own type (a JPEG stays JPEG bytes), PNG only where that type cannot be written. On a picture the
-    /// viewer opened (`original`), Done asks first: Save a Copy closes the editor with the mark-up beside it, Replace writes
+    /// viewer opened (`original`), Done asks first: Save a copy closes the editor with the mark-up beside it, Replace writes
     /// over the file; nothing it writes joins the capture history.
     private static func act(_ outcome: EditorModel.Outcome, model: EditorModel, file: URL?, capture: PilotCapture, panel: EditorPanel,
                             original: Bool) async {
@@ -178,7 +178,7 @@ enum CaptureEditor {
             Pins.pin(image, scale: model.scale, topLeft: top)
             return
         }
-        // Done answered Save a Copy: a copy beside the file, as ⌘S writes, then the editor closes as Done.
+        // Done answered Save a copy: a copy beside the file, as ⌘S writes, then the editor closes as Done.
         var copyInstead = false
         if outcome == .done {
             if original, let file {

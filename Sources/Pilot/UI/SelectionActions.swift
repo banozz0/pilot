@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Act on any selection (spec launcher-best T11; the idea from Alfred's Universal Actions and File Buffer and LaunchBar's
 /// Instant Send, their docs only): the menu opened over selected text leads its root with Translate, Ask AI and Act on
 /// the selection…, which lists every text action Pilot already has (your AI commands, Search the web, Send to an app,
-/// Copy as plain text); over Finder's selected files a search finds Act on the selected files… (Pilot's file actions),
+/// Copy as plain text); over Finder's selected files a search finds Do something with the selected files… (Pilot's file actions),
 /// Add to the file buffer and Send to an app. Files gathered into the buffer from several windows lead the root as Act
 /// on the buffered files…. The text is read once as the menu opens, through Accessibility alone (PlaceholderReads, never
 /// the app's Copy: no key is posted, ADR 0001), Finder's files through FinderItems; Send to opens it in the app through
@@ -33,7 +33,7 @@ enum SelectionActions {
 
     nonisolated static func owns(_ id: String) -> Bool { id.hasPrefix(prefix) }
 
-    /// The rows for what is held and the buffer: text's lead the root with Translate, Ask AI and Act on the selection…;
+    /// The rows for what is held and the buffer: text's lead the root with Translate, Ask AI and Do something with the selection…;
     /// files' are found by a search; the buffer's Act row leads while it holds files. `commands` are your AI commands
     /// (id, title), in your order.
     nonisolated static func rows(_ held: Held?, buffer: [URL], commands: [(id: String, title: String)]) -> [MenuEntry] {
@@ -43,11 +43,11 @@ enum SelectionActions {
             let shown = preview(text)
             rows = [row("Translate", .translate, "character.book.closed", shown, "translate selection selected text language", leads: true),
                     row("Ask AI", .ask, "sparkles", shown, "ask ai chat selection selected text question", leads: true),
-                    row("Act on the selection…", .more, "text.cursor", shown, "selection selected text actions universal", leads: true)]
+                    row("Do something with the selection…", .more, "text.cursor", shown, "act on selection selected text actions universal", leads: true)]
                 + textActions(text, commands: commands).filter { $0.target != .action(prefix + Verb.translate.rawValue) && $0.target != .action(prefix + Verb.ask.rawValue) }
         case .files(let urls)? where !urls.isEmpty:
             let count = files(urls.count)
-            rows = [row("Act on the selected files…", .files, "doc.on.doc", "Finder selection", "selection selected files actions convert open with", detail: count),
+            rows = [row("Do something with the selected files…", .files, "doc.on.doc", "Finder selection", "act on selection selected files actions convert open with", detail: count),
                     row("Add to the file buffer", .bufferAdd, "tray.and.arrow.down", "Finder selection", "selection selected files buffer gather collect", detail: count),
                     row("Send to an app…", .send, "paperplane", "Finder selection", "selection selected files send open in app instant", detail: count)]
         default: break
@@ -57,7 +57,7 @@ enum SelectionActions {
                        row("Clear the file buffer", .bufferClear, "tray", "File buffer", "buffer buffered files clear empty", detail: files(buffer.count))]
     }
 
-    /// Every action on selected text, as Act on the selection… lists them: Translate, Ask AI, your AI commands, Search the
+    /// Every action on selected text, as Do something with the selection… lists them: Translate, Ask AI, your AI commands, Search the
     /// web, Send to an app…, Copy as plain text.
     nonisolated static func textActions(_ text: String, commands: [(id: String, title: String)]) -> [MenuEntry] {
         let shown = preview(text)
@@ -131,7 +131,7 @@ enum SelectionActions {
         }
     }
 
-    /// Act on the selection (`apps.selectionActions`, no default key: Hyper+A is Capture full screen): the actions for
+    /// Do something with the selection (`apps.selectionActions`, no default key: Hyper+A is Capture full screen): the actions for
     /// what is selected in the app in front, read as Hyper+Space reads it, as a picker; the buffer's when nothing is.
     static func open() {
         let front = NSWorkspace.shared.frontmostApplication

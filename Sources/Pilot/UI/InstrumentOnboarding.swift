@@ -182,7 +182,7 @@ struct InstrumentOnboarding: View {
                 // The menu's own key, left out when none opens it (a Scratch pick; T12's menuKey).
                 if let menu = model.menuKey(engine) {
                     InstrumentRule()
-                    prompt("Press \(key.label) + \(menu)", "the Pilot menu", caps: [menu], done: model.tryIt.menuOpened)
+                    prompt("Press \(key.label) + \(menu)", "the launcher", caps: [menu], done: model.tryIt.menuOpened)
                 }
                 }
             }

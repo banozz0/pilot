@@ -112,7 +112,7 @@ public enum Dropdown {
             case .settings: "Settings"
             case .quit: "Quit"
             case .printObservers: "Print observers"
-            case .rescue: "Rescue stranded windows"
+            case .rescue: "Bring back lost windows"
             }
         }
 

@@ -393,7 +393,7 @@ struct KeysPresetCards: View {
         let easy = PilotDefault.easy.count, complex = PilotDefault.complex.count
         return [
             Card(preset: .easy, name: "Easy", about: "Letters that are easy to guess.", lines: [
-                Line(caps: ["Space"], label: "Pilot menu", actions: ["apps.launcher"]),
+                Line(caps: ["Space"], label: "Launcher", actions: ["apps.launcher"]),
                 Line(caps: ["B"], label: "Browser", actions: ["apps.browser"]),
                 Line(caps: ["Return"], label: "Terminal", actions: ["apps.terminal"]),
                 Line(caps: ["V"], label: "Clipboard history", actions: ["apps.clipboard"]),

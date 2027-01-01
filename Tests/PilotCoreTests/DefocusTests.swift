@@ -141,7 +141,7 @@ struct DefocusTests {
         #expect(Defocus.summary(strength: 2, dim: 40) == "Blurs and dims every other window.")
         #expect(Defocus.summary(strength: 2, dim: 0) == "Blurs every other window.")
         #expect(Defocus.summary(strength: 0, dim: 40) == "Dims every other window.")
-        #expect(Defocus.summary(strength: 0, dim: 0).contains("does nothing"))
+        #expect(Defocus.summary(strength: 0, dim: 0).contains("nothing is dimmed"))
     }
 
     @Test("Reduce Transparency trades a picked blur for a step more dim; with the blur off it changes nothing")

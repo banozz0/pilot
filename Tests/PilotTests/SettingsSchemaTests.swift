@@ -307,7 +307,7 @@ struct SettingsSchemaTests {
                                         "usage": .string("pilot settings [--page <page> | --find \"<words>\"]"), "schema": .array(all),
                                         "flags": .array([.object(["name": .string("page"), "help": .string("one page's settings, a page as open names it"),
                                                                   "value": .bool(true)]),
-                                                         .object(["name": .string("find"), "help": .string("the settings whose key, title or page hold these words, the best first"),
+                                                         .object(["name": .string("find"), "help": .string("the settings whose key, title, page or note hold these words, the best first"),
                                                                   "value": .bool(true)])])])))
         #expect(Set(rig.verbs.verbs.keys).isSuperset(of: ["get", "set", "settings"]))
     }

@@ -25,7 +25,10 @@ public struct SettingKey: Sendable {
     public typealias Write = @Sendable @MainActor (JSONValue) async throws(ControlError) -> Void
 
     public let key: String
+    /// Its name, as its page says it.
     public let label: String
+    /// What the name leaves out, in sentences: its unit, what off does, when it counts. nil when the name says it all.
+    public let note: String?
     /// The AppPage it lives on ("look").
     public let page: String
     public let kind: Kind
@@ -40,20 +43,20 @@ public struct SettingKey: Sendable {
     /// when it is none of these.
     private let also: (words: String, value: @Sendable (String) -> String?)?
 
-    private init(_ key: String, _ label: String, page: String, kind: Kind, standard: JSONValue, confirms: Bool = false,
+    private init(_ key: String, _ label: String, note: String? = nil, page: String, kind: Kind, standard: JSONValue, confirms: Bool = false,
                  read: @escaping Read, write: @escaping Write, check: @escaping @Sendable (JSONValue) throws(ControlError) -> Void = { _ in },
                  also: (words: String, value: @Sendable (String) -> String?)? = nil) {
         self.also = also
-        self.key = key; self.label = label; self.page = page; self.kind = kind; self.standard = standard
+        self.key = key; self.label = label; self.note = note; self.page = page; self.kind = kind; self.standard = standard
         self.confirms = confirms; self.read = read; self.write = write; self.check = check
     }
 
     /// A Keychain item: `get` answers "set" or "unset" from `isSet`. `set` writes it only through `secret(_:unset:)`, as its page's
     /// Save and Remove do, after Allow; a value typed as a word answers keychain-only. `save` is handed the value
     /// trimmed, nil to remove it.
-    public static func secret(_ key: String, _ label: String, page: String, isSet: @escaping @Sendable @MainActor () -> Bool,
+    public static func secret(_ key: String, _ label: String, note: String? = nil, page: String, isSet: @escaping @Sendable @MainActor () -> Bool,
                               save: @escaping @Sendable @MainActor (String?) throws -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .secret, standard: .string("unset"), confirms: true, read: { .string(isSet() ? "set" : "unset") },
+        SettingKey(key, label, note: note, page: page, kind: .secret, standard: .string("unset"), confirms: true, read: { .string(isSet() ? "set" : "unset") },
                    write: { value throws(ControlError) in
                        let secret: String? = if case .string(let s) = value { s } else { nil }
                        // The Keychain's failure is an OSStatus, never the value.
@@ -138,6 +141,7 @@ public struct SettingKey: Sendable {
     @MainActor public var described: JSONValue {
         var entry: [String: JSONValue] = ["key": .string(key), "label": .string(label), "page": .string(page),
                                           "default": standard, "value": read()]
+        if let note { entry["note"] = .string(note) }
         switch kind {
         case .bool: entry["type"] = .string("bool")
         case .int(let range):
@@ -202,44 +206,44 @@ public final class SettingsSchema {
 extension SettingKey {
     // Typed makers, so a family reads and writes its store's own types; the value is checked against the kind first.
 
-    public static func bool(_ key: String, _ label: String, page: String, standard: Bool, confirms: Bool = false,
+    public static func bool(_ key: String, _ label: String, note: String? = nil, page: String, standard: Bool, confirms: Bool = false,
                             read: @escaping @Sendable @MainActor () -> Bool,
                             write: @escaping @Sendable @MainActor (Bool) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .bool, standard: .bool(standard), confirms: confirms,
+        SettingKey(key, label, note: note, page: page, kind: .bool, standard: .bool(standard), confirms: confirms,
                    read: { .bool(read()) }, write: { value throws(ControlError) in if case .bool(let b) = value { try await write(b) } })
     }
 
-    public static func int(_ key: String, _ label: String, page: String, range: ClosedRange<Int>, standard: Int,
+    public static func int(_ key: String, _ label: String, note: String? = nil, page: String, range: ClosedRange<Int>, standard: Int,
                            read: @escaping @Sendable @MainActor () -> Int,
                            write: @escaping @Sendable @MainActor (Int) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .int(range), standard: .number(Double(standard)),
+        SettingKey(key, label, note: note, page: page, kind: .int(range), standard: .number(Double(standard)),
                    read: { .number(Double(read())) }, write: { value throws(ControlError) in if case .number(let n) = value { try await write(Int(n)) } })
     }
 
-    public static func number(_ key: String, _ label: String, page: String, range: ClosedRange<Double>, standard: Double,
+    public static func number(_ key: String, _ label: String, note: String? = nil, page: String, range: ClosedRange<Double>, standard: Double,
                               read: @escaping @Sendable @MainActor () -> Double,
                               write: @escaping @Sendable @MainActor (Double) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .number(range), standard: .number(standard),
+        SettingKey(key, label, note: note, page: page, kind: .number(range), standard: .number(standard),
                    read: { .number(read()) }, write: { value throws(ControlError) in if case .number(let n) = value { try await write(n) } })
     }
 
     /// One of `choices`, by its raw value.
-    public static func choice<T: RawRepresentable<String>>(_ key: String, _ label: String, page: String, _ choices: [T], standard: T,
+    public static func choice<T: RawRepresentable<String>>(_ key: String, _ label: String, note: String? = nil, page: String, _ choices: [T], standard: T,
                                                            confirms: Bool = false, read: @escaping @Sendable @MainActor () -> T,
                                                            write: @escaping @Sendable @MainActor (T) async throws(ControlError) -> Void) -> SettingKey {
-        choice(key, label, page: page, choices.map(\.rawValue), standard: standard.rawValue, confirms: confirms,
+        choice(key, label, note: note, page: page, choices.map(\.rawValue), standard: standard.rawValue, confirms: confirms,
                read: { read().rawValue }, write: { word throws(ControlError) in if let value = T(rawValue: word) { try await write(value) } })
     }
 
-    public static func choice(_ key: String, _ label: String, page: String, _ choices: [String], standard: String, confirms: Bool = false,
+    public static func choice(_ key: String, _ label: String, note: String? = nil, page: String, _ choices: [String], standard: String, confirms: Bool = false,
                               read: @escaping @Sendable @MainActor () -> String,
                               write: @escaping @Sendable @MainActor (String) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .choice(choices), standard: .string(standard), confirms: confirms,
+        SettingKey(key, label, note: note, page: page, kind: .choice(choices), standard: .string(standard), confirms: confirms,
                    read: { .string(read()) }, write: { value throws(ControlError) in if case .string(let s) = value { try await write(s) } })
     }
 
     /// One or more of `choices`, by raw value, in `choices`' order: `pilot set <key> a,b`; one word is a list of one.
-    public static func choices<T: RawRepresentable<String>>(_ key: String, _ label: String, page: String, _ choices: [T], standard: [T],
+    public static func choices<T: RawRepresentable<String>>(_ key: String, _ label: String, note: String? = nil, page: String, _ choices: [T], standard: [T],
                                                             confirms: Bool = false, read: @escaping @Sendable @MainActor () -> [T],
                                                             write: @escaping @Sendable @MainActor ([T]) async throws(ControlError) -> Void,
                                                             check: @escaping @Sendable ([T]) throws(ControlError) -> Void = { _ in },
@@ -249,7 +253,7 @@ extension SettingKey {
             guard case .array(let items) = value else { return [] }
             return items.compactMap { $0.string.flatMap(T.init(rawValue:)) }
         }
-        return SettingKey(key, label, page: page, kind: .choices(choices.map(\.rawValue)), standard: json(standard), confirms: confirms,
+        return SettingKey(key, label, note: note, page: page, kind: .choices(choices.map(\.rawValue)), standard: json(standard), confirms: confirms,
                           read: { json(read()) }, write: { value throws(ControlError) in
                               guard case .array = value else { return }
                               try await write(typed(value))
@@ -257,10 +261,10 @@ extension SettingKey {
     }
 
     /// "theme" or "#RRGGBB".
-    public static func colour(_ key: String, _ label: String, page: String, confirms: Bool = false,
+    public static func colour(_ key: String, _ label: String, note: String? = nil, page: String, confirms: Bool = false,
                               read: @escaping @Sendable @MainActor () -> ColourChoice,
                               write: @escaping @Sendable @MainActor (ColourChoice) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .colour(plain: false), standard: .string(ColourChoice.theme.rawValue), confirms: confirms,
+        SettingKey(key, label, note: note, page: page, kind: .colour(plain: false), standard: .string(ColourChoice.theme.rawValue), confirms: confirms,
                    read: { .string(read().rawValue) },
                    write: { value throws(ControlError) in
                        if case .string(let s) = value, let colour = ColourChoice(rawValue: s) { try await write(colour) }
@@ -268,9 +272,9 @@ extension SettingKey {
     }
 
     /// "plain" (nil, the default), "theme" or "#RRGGBB".
-    public static func colour(_ key: String, _ label: String, page: String, plain read: @escaping @Sendable @MainActor () -> ColourChoice?,
+    public static func colour(_ key: String, _ label: String, note: String? = nil, page: String, plain read: @escaping @Sendable @MainActor () -> ColourChoice?,
                               write: @escaping @Sendable @MainActor (ColourChoice?) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .colour(plain: true), standard: .string(ColourChoice.plain),
+        SettingKey(key, label, note: note, page: page, kind: .colour(plain: true), standard: .string(ColourChoice.plain),
                    read: { .string(read()?.rawValue ?? ColourChoice.plain) },
                    write: { value throws(ControlError) in
                        guard case .string(let s) = value else { return }
@@ -279,10 +283,10 @@ extension SettingKey {
     }
 
     /// A free word its store checks; nil reads as JSON null (no model picked yet).
-    public static func text(_ key: String, _ label: String, page: String, standard: String?, confirms: Bool = false,
+    public static func text(_ key: String, _ label: String, note: String? = nil, page: String, standard: String?, confirms: Bool = false,
                             read: @escaping @Sendable @MainActor () -> String?,
                             write: @escaping @Sendable @MainActor (String) async throws(ControlError) -> Void) -> SettingKey {
-        SettingKey(key, label, page: page, kind: .text, standard: standard.map(JSONValue.string) ?? .null, confirms: confirms,
+        SettingKey(key, label, note: note, page: page, kind: .text, standard: standard.map(JSONValue.string) ?? .null, confirms: confirms,
                    read: { read().map(JSONValue.string) ?? .null },
                    write: { value throws(ControlError) in if case .string(let s) = value { try await write(s) } })
     }

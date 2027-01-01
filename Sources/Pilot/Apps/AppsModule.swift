@@ -38,12 +38,12 @@ enum AppsModule {
                 alog.notice("\(role.rawValue, privacy: .public) → \(value, privacy: .public) \(ok ? "opened" : "not installed", privacy: .public) via \(RunCaller.name, privacy: .public)")
             }
         }
-        add(&registry, "launcher", "Pilot menu", Key("space")) { PilotMenu.shared.toggle(pressedAt: HyperTap.pressedAt) }
+        add(&registry, "launcher", "Launcher", Key("space"), keywords: "pilot menu") { PilotMenu.shared.toggle(pressedAt: HyperTap.pressedAt) }
         // Finder's cut and paste (FinderCut): ⌘X in Finder is its key, so no Hyper default.
         add(&registry, "finderCut", "Cut in Finder (⌘V there moves it)", nil, keywords: "finder cut move paste command x") { FinderCut.cutNow() }
         add(&registry, "appsMenu", "Apps menu", nil) { PilotMenu.shared.toggle(branch: .apps) }
         // Act on any selection (spec launcher-best T11): no default key, as Hyper+A is Capture full screen.
-        add(&registry, "selectionActions", "Act on the selection", nil, keywords: "selection selected text files actions send buffer universal") {
+        add(&registry, "selectionActions", "Do something with the selection", nil, keywords: "act on selection selected text files actions send buffer universal") {
             SelectionActions.open()
         }
         // Command-Tab's next and previous app, no switcher shown (Arrows preset, Sven's Q439).

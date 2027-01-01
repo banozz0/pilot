@@ -67,16 +67,16 @@ struct EditorTopBar: View {
     /// More: what ships or reads the capture besides Copy and Done.
     private var more: some View {
         Menu {
-            Button("Save a Copy", action: save)
-            Button("Pin over Your Windows", action: pin)
+            Button("Save a copy", action: save)
+            Button("Pin over your windows", action: pin)
             Divider()
-            Button("Read Text", action: model.startReading)
-            Button("Redact Sensitive Text", action: model.redactSensitive)
+            Button("Read text", action: model.startReading)
+            Button("Redact sensitive text", action: model.redactSensitive)
             Button("Ask AI", action: ask)
             if let add {
                 Divider()
-                Menu("Add a Capture Beside It") { adding(add, .sideBySide) }
-                Menu("Add a Capture Under It") { adding(add, .stacked) }
+                Menu("Add a capture beside it") { adding(add, .sideBySide) }
+                Menu("Add a capture under it") { adding(add, .stacked) }
             }
         } label: {
             worded("More", symbol: "ellipsis.circle")
@@ -91,7 +91,7 @@ struct EditorTopBar: View {
             Button(url.deletingPathExtension().lastPathComponent) { add(url, direction) }
         }
         if !library.recent.isEmpty { Divider() }
-        Button("Choose a Picture…") { if let url = BackdropPanel.choose() { add(url, direction) } }
+        Button("Choose a picture…") { if let url = BackdropPanel.choose() { add(url, direction) } }
     }
 
     private func worded(_ title: String, symbol: String) -> some View {

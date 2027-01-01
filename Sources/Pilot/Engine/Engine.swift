@@ -1108,8 +1108,8 @@ final class Engine {
         try? registry.register(Action(id: "engine.restartTiler", label: "Restart Pilot's tiler", module: .engine) { [unowned self] in
             startTiler()
         })
-        try? registry.register(Action(id: "engine.grantAccessibility", label: "Grant \(AccessPage.current.name)", module: .engine,
-                                    keywords: AccessPage.current.otherNames.joined(separator: " ")) { [unowned self] in
+        try? registry.register(Action(id: "engine.grantAccessibility", label: "Allow \(AccessPage.current.name)", module: .engine,
+                                    keywords: (["grant"] + AccessPage.current.otherNames).joined(separator: " ")) { [unowned self] in
             gate.request()
         })
         KeyboardLockController.register(into: &registry, lock: keyboardLock)

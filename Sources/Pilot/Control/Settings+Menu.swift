@@ -10,7 +10,7 @@ extension SettingsSchema {
     func registerMenu(files: FileSearchSettings, passwords: PasswordSettings, folders: PilotFolders, giphy: any StoredKey,
                       launcher: SessionSwitch = .launcher) {
         register([
-            .bool("launcher.on", "Launcher on (its key, Hyper+Space, opens the Pilot menu; off, it opens nothing)", page: "home", standard: false,
+            .bool("launcher.on", "Launcher", note: "Hyper+Space opens it. When it's off, that key opens nothing.", page: "home", standard: false,
                   read: { launcher.isOn }, write: { launcher.set($0) }),
             .bool("files.showHidden", "Files opens with hidden files shown", page: "files", standard: false,
                   read: { files.showHidden }, write: { files.showHidden = $0 }),
@@ -23,7 +23,7 @@ extension SettingsSchema {
             .choice("passwords.clearAfter", "Seconds a copied password stays", page: "abilities",
                     PasswordSettings.clearChoices.map { String($0) }, standard: "90",
                     read: { String(passwords.clearAfter) }, write: { passwords.clearAfter = Int($0) ?? passwords.clearAfter }),
-            .text("folders.repos", "Repos folder (the Repos and GitHub checks widgets)", page: "widgets", standard: PilotFolders.standardRepos,
+            .text("folders.repos", "Repos folder", note: "Used by the Repos and GitHub checks widgets.", page: "widgets", standard: PilotFolders.standardRepos,
                   read: { folders.repos }, write: { path throws(ControlError) in folders.repos = try Self.folder(path) }),
             .text("folders.gifs", "GIFs folder", page: "abilities", standard: PilotFolders.standardGIFs,
                   read: { folders.gifs }, write: { path throws(ControlError) in folders.gifs = try Self.folder(path) }),
@@ -64,20 +64,20 @@ extension SettingsSchema {
                   read: { settings.root.extras.contains(extra.id) }, write: { settings.root.show(extra: extra.id, $0) })
         } + [
             // Your fallbacks (spec launcher-best T4): ids in order, as Launcher › Your menu lists them; default is Pilot's own.
-            .text("menu.fallbacks", "What a search that finds nothing offers, in order: \(MenuFallbacks.builtIn.map(\.id).joined(separator: ", ")), quicklinks.<keyword>, a script's id; default is Pilot's own",
+            .text("menu.fallbacks", "When nothing matches", note: "What a search offers when it finds nothing, in order. Takes \(MenuFallbacks.builtIn.map(\.id).joined(separator: ", ")), quicklinks.<keyword> or a script's id. default is Pilot's own list.",
                   page: "menu", standard: "default", read: { settings.fallbacks?.joined(separator: ",") ?? "default" },
                   write: { typed throws(ControlError) in settings.fallbacks = try Self.fallbacks(typed, saved: settings.fallbacks ?? []) }),
             // The browsers (spec launcher-best T9, Q328), on Launcher › More rows: both off until switched on (ADR 0020).
-            .bool("menu.bookmarks", "Hyper+Space's root lists Bookmarks, your browsers' bookmarks by browser, and its search finds them (read with Full Disk Access)", page: "menu", standard: false,
+            .bool("menu.bookmarks", "Bookmarks in the launcher", note: "Lists your bookmarks by browser, and the search finds them too. Pilot reads them with Full Disk Access.", page: "menu", standard: false,
                   read: { BrowserSettings.shared.bookmarks }, write: { BrowserSettings.shared.bookmarks = $0 }),
-            .bool("menu.browserHistory", "Hyper+Space's root lists History, the pages you visited newest first, its search up to 3 of them, and hist <words> only those; off until you switch it on", page: "menu",
+            .bool("menu.browserHistory", "Browser history in the launcher", note: "Lists the pages you visited, the newest first. A search shows up to 3 of them, and hist <words> shows only those. It's off until you turn it on.", page: "menu",
                   standard: false, read: { BrowserSettings.shared.history }, write: { BrowserSettings.shared.history = $0 }),
         ])
     }
 
     /// Snippets' switch (off-until-onboarding T4): off, no keyword expands and no click or app switch is watched.
     func registerSnippets(_ library: SnippetLibrary) {
-        register([.bool(SnippetLibrary.onKey, "Snippets on: a typed keyword expands (off, none does; the snippets stay and the menu still pastes them)",
+        register([.bool(SnippetLibrary.onKey, "Snippets", note: "Type a keyword and Pilot writes the whole text. When it's off, no keyword does, but your snippets stay and the launcher can still paste them.",
                          page: "snippets", standard: false, read: { library.isOn }, write: { library.isOn = $0 })])
     }
 

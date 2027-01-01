@@ -211,8 +211,8 @@ struct FrameStrip: View {
                 FramePreview(backdrop: shown, subject: read.thumb, thumbs: library.thumbs)
             } run: { set(shown) }
             .contextMenu {
-                if every?.id == look.id { Button("Stop Framing Every Capture") { library.setEveryCapture(nil) } }
-                else { Button("Frame Every Capture in \(look.name)") { library.setEveryCapture(look) } }
+                if every?.id == look.id { Button("Stop framing every capture") { library.setEveryCapture(nil) } }
+                else { Button("Frame every capture in \(look.name)") { library.setEveryCapture(look) } }
                 if saved.contains(look.id) { Button("Delete \(look.name)", role: .destructive) { library.deletePreset(look.id) } }
             }
         }
@@ -312,7 +312,7 @@ struct FrameStrip: View {
                 Toggle("Wide", isOn: Binding(get: { !b.portrait }, set: { _ in orient(false) }))
                 Toggle("Tall", isOn: Binding(get: { b.portrait }, set: { _ in orient(true) }))
             }
-            Section("Size For") {
+            Section("Size for") {
                 ForEach(Backdrop.Place.allCases, id: \.self) { p in
                     Toggle("\(p.name)  \(Int(p.pixels.width)) × \(Int(p.pixels.height))", isOn: Binding(get: { place == p }, set: { _ in
                         var n = base
@@ -321,13 +321,13 @@ struct FrameStrip: View {
                     }))
                 }
             }
-            Section("Every Capture") {
+            Section("Every capture") {
                 if let current {
-                    Toggle("Frame Every Capture in \(current.name)", isOn: Binding(get: { every?.id == current.id }, set: { on in
+                    Toggle("Frame every capture in \(current.name)", isOn: Binding(get: { every?.id == current.id }, set: { on in
                         library.setEveryCapture(on ? current : nil)
                     }))
                 } else if let every {
-                    Button("Stop Framing Every Capture in \(every.name)") { library.setEveryCapture(nil) }
+                    Button("Stop framing every capture in \(every.name)") { library.setEveryCapture(nil) }
                 } else {
                     Text("To frame every capture in a look, pick the look first")
                 }
