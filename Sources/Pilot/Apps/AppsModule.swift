@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import Synchronization
 import UniformTypeIdentifiers
 import WebApps
 
@@ -194,7 +195,7 @@ enum AppsModule {
     /// Hidden apps are left out after the scan's cache, so a hide shows at the next menu open.
     static func installedApps() -> [(name: String, bundle: String)] {
         if let scanned, scanned.stamps == stamps(scanned.folders) { return HiddenApps.shared.shown(scanned.apps, bundle: \.bundle) }
-        let home = homeApps(), found = scan(home: home.apps)
+        let home = homeApps(), found = scan(home: home.apps, infos: false)
         let apps = byName(found.map { ($0.name, $0.bundle) })
         let folders = appFolders + home.folders
         scanned = (folders, stamps(folders), apps, Dictionary(uniqueKeysWithValues: found.map { ($0.bundle, $0.url) }))
@@ -208,7 +209,31 @@ enum AppsModule {
     }
 
     /// installedApps with each app's file, unsorted; reads only the disk, so it runs off the main actor too.
-    nonisolated static func installedAppFiles() -> [(name: String, bundle: String, url: URL)] { scan().map { ($0.name, $0.bundle, $0.url) } }
+    nonisolated static func installedAppFiles() -> [(name: String, bundle: String, url: URL)] { scan(infos: false).map { ($0.name, $0.bundle, $0.url) } }
+
+    /// Each app's bundle id by its path, and the change date of the Info.plist it was read from. A download, or anything else
+    /// new in a home folder, has the next menu open scan again, and the 111 Info.plists were 67 to 194 ms of it
+    /// (2026-12-29); now only a new or updated app's is read.
+    nonisolated private static let ids = Mutex<[String: (read: Date, id: String)]>([:])
+
+    /// The ids read off the main thread as Pilot starts, so the first menu open finds them; false with the launcher off.
+    @discardableResult static func readAhead(launcherOn: Bool = SessionSwitch.launcher.isOn) -> Bool {
+        guard launcherOn else { return false }
+        Task.detached(priority: .utility) { readFoldersAhead() }
+        return true
+    }
+
+    /// The application folders alone: the home folder, and the Full Disk Access it is read by, wait for a press.
+    nonisolated static func readFoldersAhead() { _ = scan(home: [], infos: false) }
+
+    nonisolated private static func id(at app: URL) -> String? {
+        let changed = try? app.appending(path: "Contents/Info.plist").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let changed, let kept = ids.withLock({ $0[app.path] }), kept.read == changed { return kept.id }
+        SpeedCounts.add("app infos read")
+        guard let id = AppInfo.id(at: app) else { return nil }
+        if let changed { ids.withLock { $0[app.path] = (changed, id) } }
+        return id
+    }
 
     /// Apps kept elsewhere in the home folder (OpenRGB left in Downloads), with the folders read:
     /// a bundle in any folder of home, or one folder further down Downloads, Desktop and Documents (an unzipped release's
@@ -219,6 +244,7 @@ enum AppsModule {
     /// (SetupFixtureTests).
     nonisolated static func homeApps(home: String = NSHomeDirectory(), fullDiskAccess: Bool = FileIndex.hasFullDiskAccess())
         -> (folders: [String], apps: [(dir: String, entry: String)]) {
+        SpeedCounts.add("home folder walked")
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
         let deeper: Set<String> = ["Downloads", "Desktop", "Documents"]
         let skipped = Set(["Library", "Applications"]).union(fullDiskAccess ? [] : deeper)
@@ -252,14 +278,16 @@ enum AppsModule {
     }
 
     /// The application folders first, so a copy of an app elsewhere in home (`home`) never stands in for the one there.
-    nonisolated private static func scan(home: [(dir: String, entry: String)] = homeApps().apps) -> [(name: String, bundle: String, url: URL, info: [String: Any]?)] {
+    /// `infos` false: no Info.plist is handed over, and only a new or changed app's is read (`ids`).
+    nonisolated private static func scan(home: [(dir: String, entry: String)] = homeApps().apps, infos: Bool = true) -> [(name: String, bundle: String, url: URL, info: [String: Any]?)] {
         let dirs = appFolders
         var seen = Set<String>(), out: [(name: String, bundle: String, url: URL, info: [String: Any]?)] = []
         let listed = dirs.flatMap { dir in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).map { (dir, $0) } }
         for (dir, entry) in listed + [("/System/Library/CoreServices", "Finder.app")] + home where entry.hasSuffix(".app") && !entry.hasPrefix(".") {
             // The app itself where the folder holds a link to it, as Safari's does.
             let url = URL(filePath: dir + "/" + entry, directoryHint: .isDirectory).resolvingSymlinksInPath()
-            guard let info = AppInfo.plist(at: url), let id = info[AppInfo.idKey] as? String, seen.insert(id).inserted else { continue }
+            let info = infos ? AppInfo.plist(at: url) : nil
+            guard let id = infos ? info?[AppInfo.idKey] as? String : id(at: url), seen.insert(id).inserted else { continue }
             out.append((entry.replacingOccurrences(of: ".app", with: ""), id, url, info))
         }
         return out

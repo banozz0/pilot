@@ -163,7 +163,7 @@ enum SystemModule {
         var on = ["system.darkMode": MacAppearance.isDark(),
                   "system.keepAwake": KeepAwake.shared.isOn, "system.idleLock": !KeepAwake.shared.isOn]
         on["system.nightShift"] = nightShift.isOn()
-        on["system.wifi"] = wifi.isOn()
+        on["system.wifi"] = KeptAnswers.wifi.now()
         on["system.bluetooth"] = BluetoothPower.state(bluetooth)
         return on
     }

@@ -60,7 +60,10 @@ struct DockWidgetView: View {
         let readings = reader.sources.readings, extras = reader.extras
         switch action {
         // Wi-Fi and Bluetooth through the top bar's own switches.
-        case .toggle(.wifi): reader.sources.perform(.radio(.wifi, on: !(readings.wifi?.on ?? false)), on: .wifi, store: store) {}
+        // Not read yet, or none in this Mac: nothing to switch.
+        case .toggle(.wifi):
+            guard let on = readings.wifi?.on else { return }
+            reader.sources.perform(.radio(.wifi, on: !on), on: .wifi, store: store) {}
         case .toggle(.bluetooth):
             reader.sources.perform(.radio(.bluetooth, on: !(extras.bluetooth ?? false)), on: .bluetoothBatteries, store: store) {}
             Task { try? await Task.sleep(for: .seconds(2)); extras.readToggles() }

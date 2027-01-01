@@ -45,9 +45,8 @@ final class PilotMenu {
     /// How many times the menu has opened since launch: onboarding's Try it ticks when it grows.
     private(set) var opens = 0
     private var model: MenuModel?
-    /// The panel and view tree kept built while hidden (speed T27), and the look they were built in: an open hands the
-    /// tree its model, a close a blank one.
-    private var kept: (panel: NSPanel, menu: KeptMenu, palette: Int)?
+    /// The panel and view tree kept built while hidden (speed T27): an open hands the tree its model, a close a blank one.
+    private var kept: (panel: NSPanel, menu: KeptMenu)?
     private var keyMonitor: Any?
     /// The default browser and its engine for Search the web (WebSearchReader), and what it was read for: read again only
     /// when the default browser or its settings file changed.
@@ -294,8 +293,11 @@ final class PilotMenu {
         guard let engine = Engine.shared else { return }
         MemoryLog.used(.launcher)
         let started = ContinuousClock.now
+        func since() -> Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
         let alone = Self.showsOnlyItsOwn(branch), entries = alone ? [] : readEntries(engine)
+        let read = since()
         show(navigator(entries, branch: branch))
+        let shown = since()
         unreadFrom = alone ? branch : nil
         historyShown = false
         model?.onFileQuery = { [weak self] in self?.searchFiles($0) }
@@ -327,7 +329,7 @@ final class PilotMenu {
         let listed = alone ? "" : "\(apps) apps (\(running) running), \(entries.count - apps) actions, "
         mlog.notice("menu shown \(at, privacy: .public)\(listed, privacy: .public)over \(self.previousApp?.bundleIdentifier ?? "?", privacy: .public)")
         // Feel audit F6: what the open costs on main before the first frame, beside entries' own line.
-        mlog.notice("menu: panel \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        mlog.notice("menu: panel \(since(), privacy: .public) ms (rows \(read, privacy: .public), shown \(shown, privacy: .public))")
     }
 
     /// The root's rows, with the Scripts and Extensions folders read again.
@@ -423,11 +425,14 @@ final class PilotMenu {
     }
 
     /// The panel `model` shows in, at its face's size and centred on the focused window's screen as a new one is: the
-    /// kept one when the look is the one it was built in, else one built and kept (speed T27). Shows nothing.
-    /// `palette`: the look's palette revision, which every theme change moves; building reads the look once
-    /// (`pilotTheme`'s colours, the window's appearance and corners), so a new one builds it again.
-    func keptPanel(_ model: MenuModel, palette: Int = Look.shared.paletteRevision) -> NSPanel {
-        if let kept, kept.palette == palette {
+    /// kept one, else one built and kept (speed T27). Shows nothing. The tree follows a theme change by itself
+    /// (KeptMenuView); the window's own appearance and corners, read once as it is built, are set again here, so the first
+    /// open after a theme builds nothing.
+    func keptPanel(_ model: MenuModel) -> NSPanel {
+        if let kept {
+            let look = Look.shared, looks = look.appearance(for: .menu)
+            if kept.panel.appearance != looks { kept.panel.appearance = looks }
+            (kept.panel.contentView as? MaterialBackdrop)?.cornerRadius = look.theme.panelRadius
             kept.menu.open(model)
             HUD.centre(kept.panel, size: model.instrumentSize)
             return kept.panel
@@ -435,7 +440,7 @@ final class PilotMenu {
         SpeedCounts.add("launcher panels built")
         let menu = KeptMenu(model)
         let panel = Self.makePanel(KeptMenuView(menu: menu))
-        kept = (panel, menu, palette)
+        kept = (panel, menu)
         return panel
     }
 
@@ -2642,10 +2647,15 @@ final class KeptMenu {
     }
 }
 
-/// The kept launcher's root: MenuView over the open's model, the same view tree from one open to the next.
+/// The kept launcher's root: MenuView over the open's model, the same view tree from one open to the next. The theme's
+/// text, accent and dark or light are read in its body: pilotTheme() around it read them once, as the panel was built, and
+/// kept them over a theme change (the rest of the look is live, `styled`).
 struct KeptMenuView: View {
     let menu: KeptMenu
-    var body: some View { MenuView(model: menu.model, pointer: menu.pointer) }
+    var body: some View {
+        MenuView(model: menu.model, pointer: menu.pointer).foregroundStyle(Theme.text).tint(Theme.accent)
+            .environment(\.colorScheme, Look.shared.theme.dark ? .dark : .light)
+    }
 }
 
 struct MenuView: View {

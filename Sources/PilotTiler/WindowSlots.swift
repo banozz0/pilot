@@ -105,7 +105,8 @@ final class WindowSlots {
     private static func isFresh(_ slot: WindowSlot, at now: Date) -> Bool { now.timeIntervalSince(slot.saved) < maxAge }
 
     private func save() {
-        if let file { try? DayFile<[WindowSlot]>(url: file).save(slots) }
+        guard let file else { return }
+        LateSave.run { [slots] in try? DayFile<[WindowSlot]>(url: file).save(slots) }
     }
 }
 

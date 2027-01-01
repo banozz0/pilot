@@ -1007,6 +1007,7 @@ final class Engine {
         observers.tiler.stopEngine()
         disarmBinds()
         pressLog.saveIfWaiting()
+        LateSave.finish()
     }
 
     /// The tap is installed: Hyper and every bind work. The settings process arms none: it shows the main app's.
