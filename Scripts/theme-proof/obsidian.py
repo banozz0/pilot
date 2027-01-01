@@ -154,24 +154,17 @@ def comment_removals(fixture, passed):
                 assert pending.exists(); (f.root/'comment-pending-before.json').write_bytes(pending.read_bytes())
                 p.write_bytes(before); f.checkpoint('comment-interrupted'); f.controls(); f.start()
                 expected = before if after is None else after
-                observe(expected, 'comment-recovered'); retained = after is None or name.startswith('inside-')
-                assert pending.exists() == retained, (name, retained)
-                if retained:
-                    blocked(); snapshot = f.snapshot(); journal = pending.read_bytes(); f.stop()
-                    assert 'recovery retained' in (f.root/f'host-{f.counter}.log').read_text()
-                    f.start(); observe(expected, 'comment-retry'); assert f.snapshot() == snapshot and pending.read_bytes() == journal
-                    if after is None:
-                        p.write_bytes(before.replace(token, token + b',"later"')); resolved = before.replace(token,b'"later"')
-                    else:
-                        resolved = after.replace(b']',b'"later"]',1); p.write_bytes(resolved)
-                    f.stop(); f.start(); observe(resolved, 'comment-resolved')
-                assert not pending.exists(); assert f.call('theme','status')['selected'] is None
+                # A rollback that cannot finish is the person's (Sven, W112 Q444): the file stays as it is, the journal clears and
+                # the next plan works. That is a removal that would take a comment along, and a list that is no longer as it was.
+                observe(expected, 'comment-recovered'); kept = after is None or name.startswith('inside-')
+                assert not pending.exists(), name; assert f.call('theme','status')['selected'] is None
+                f.call('theme','plan','apply','a'); observe(expected, 'comment-planned')
                 snapshot = f.snapshot(); f.stop()
-                assert 'rollback verified' in (f.root/f'host-{f.counter}.log').read_text()
+                assert ('kept as yours' if kept else 'rollback verified') in (f.root/f'host-{f.counter}.log').read_text(), (name, kept)
                 f.start(); assert f.snapshot() == snapshot
-                observe(resolved if retained else after, 'comment-idempotent')
+                observe(expected, 'comment-idempotent')
             f.stop(); f.receipt()
-    passed('30 comment-removal Restore/rollback fixtures: full bytes, key/colon/interior/trailing line+block comments, escapes/BOM/CRLF, absent file/container/existing empty, later members, fail-closed no-write conflicts, retained recovery/retry/resolution/idempotence; hosts responsive and joined')
+    passed('30 comment-removal Restore/rollback fixtures: full bytes, key/colon/interior/trailing line+block comments, escapes/BOM/CRLF, absent file/container/existing empty, later members, fail-closed no-write conflicts on Restore, a rollback that cannot finish stays the way the person left it and clears the journal, idempotence; hosts responsive and joined')
 
 
 def run(seam_only=False, fixes_only=False):
@@ -235,11 +228,11 @@ def run(seam_only=False, fixes_only=False):
         assert len(plan['changes']) == 9  # Ghostty 2, Zed 3 (both its light and dark slots), two vaults 4.
         for vault in f.vaults[:2]: assert any(c['path'] == vault['root'] + '/' + vault['config'] and 'jsonMembership' in c['selector'] for c in plan['changes'])
         assert all(f.vaults[2]['root'] not in c['path'] for c in plan['changes'])
-        for text in ['reload', 'override these colours', 'base scheme', 'dark and light colours']: assert any(text in w for w in plan['warnings'])
+        for text in ["Only a vault's first theme needs Obsidian quit and opened again once", 'override these colours', 'base scheme', 'dark and light colours']: assert any(text in w for w in plan['warnings'])
         assert f.snapshot() == before
         f.controls(allow='no'); f.call('theme', 'apply', plan['id'], ok=False); assert f.snapshot() == before
         f.stop(); outcome(f, 'Engine=absent settings=absent Keychain=absent production-registry=absent')
-        passed('isolated composition proven before Apply: actual CLI/private 0600 socket, core/theme registry only, explicit mock roots/custom config folder; check/plan/denial write nothing; preview owns individual membership and explains precedence/coverage/reload limits')
+        passed('isolated composition proven before Apply: actual CLI/private 0600 socket, core/theme registry only, explicit mock roots/custom config folder; check/plan/denial write nothing; preview owns individual membership and explains precedence/coverage/the one reopen')
         if seam_only: return
 
         comment_removals(fixture, passed)
@@ -352,10 +345,10 @@ def run(seam_only=False, fixes_only=False):
         f=fixture('conflict'); f.start(); f.apply(); good=f.path().read_bytes()
         f.path().write_bytes(good.replace(b'"pilot-theme"',b'"pilot-theme","pilot-theme"')); negative(f); f.call('theme','plan','restore',ok=False)
         f.stop(); f.start(); f.call('theme','plan','restore',ok=False); f.path().write_bytes(good)
-        # The coordinator's brief (Sven Q38): a snippet the person turned off stays off; only that claim goes.
+        # A snippet the person turned off: Restore has nothing of its own left to take out there, so their list stays as it is.
         mine=good.replace(b'"pilot-theme"',b'"user-edit"'); f.path().write_bytes(mine)
-        assert [x for x in f.call('theme','plan','restore')['review']['kept'] if 'snippet stays off' in x]
-        answer=f.restore(); assert answer['status']=='restored' and [x for x in answer['kept'] if 'snippet off' in x],answer
+        assert f.call('theme','plan','restore')['review']['kept']==[]
+        answer=f.restore(); assert answer['status']=='restored' and answer['kept']==[],answer
         assert f.path().read_bytes()==mine and json.loads((f.root/'state/ownership.json').read_text())['claims']==[]; f.stop()
         for journal in [False,True]:
             f=fixture('claims'); f.start(); f.apply(); f.stop()
@@ -365,14 +358,21 @@ def run(seam_only=False, fixes_only=False):
                 record['claims'].append(duplicate); ledger.write_text(json.dumps(record)); f.start(expect_ready=False)
             else:
                 f.start(); f.controls(crash='after-write:4'); f.call('theme','apply',f.plan('b'),ok=False); f.stop(crashed=True)
-                path=f.root/'state/pending.json'; pending=json.loads(path.read_text()); mutation=next(m for m in pending['mutations'] if 'jsonMembership' in m['selector']); duplicate=json.loads(json.dumps(mutation)); duplicate['selector']['jsonMembership']['removeEmptyContainer']=not duplicate['selector']['jsonMembership']['removeEmptyContainer']; pending['mutations'].append(duplicate); path.write_text(json.dumps(pending)); f.controls(); f.start(expect_ready=False); assert path.exists()
-        passed('a snippet turned off stays off while Restore finishes; duplicate membership conflicts across restart; duplicate/overlapping claims with differing container flags reject ledger and pending journal without clearing recovery')
+                path=f.root/'state/pending.json'; pending=json.loads(path.read_text()); mutation=next(m for m in pending['mutations'] if 'jsonMembership' in m['selector']); duplicate=json.loads(json.dumps(mutation)); duplicate['selector']['jsonMembership']['removeEmptyContainer']=not duplicate['selector']['jsonMembership']['removeEmptyContainer']; pending['mutations'].append(duplicate); path.write_text(json.dumps(pending)); f.controls(); files=lambda: {k:v for k,v in f.snapshot().items() if not k.startswith('state/')}; before=files()
+                f.start(); assert files()==before and not path.exists(); f.stop(); outcome(f,'kept as yours')
+        passed('a snippet turned off stays off while Restore finishes; duplicate membership conflicts across restart; duplicate/overlapping claims with differing container flags reject the ledger; a pending journal with them writes nothing and clears')
 
         f=fixture('fail'); f.start(); f.apply()
         for stage in ['journal']+[s+str(i) for i in range(8) for s in ['write:','after-write:']]+['ledger']:
+            reloads=f.root/'state/ghostty-reloads.log'; pressed=reloads.read_bytes() if reloads.exists() else b''
             before=f.snapshot(); f.controls(fail=stage); result=f.call('theme','apply',f.plan('b'),ok=stage!='journal')
             if stage!='journal': assert result['status']=='failed' and result['recovery']['status']=='rollback verified',result
-            assert f.snapshot()==before,stage
+            after=f.snapshot()
+            if stage=='ledger':
+                # Ghostty is nudged once its files are written, and again once the failure puts them back (theme-switch).
+                assert reloads.read_bytes()==pressed+'Ghostty › Reload Configuration\n'.encode()*2,stage
+                key=str(reloads.relative_to(f.root)); after.pop(key); before.pop(key,None)
+            assert after==before,stage
         f.controls(fail='effect'); result=f.apply('b'); assert result['files']=='verified' and 'failed:' in result['refresh']
         f.controls(); f.restore(); f.stop()
         passed('journal/every staged write/ledger failure rolls back immediate A; file outcome remains distinct from recording refresh failure after committed B')
@@ -383,9 +383,9 @@ def run(seam_only=False, fixes_only=False):
             if stage!='after-ledger': assert f.snapshot()==before
             assert not (f.root/'state/pending.json').exists(); f.restore(); f.stop(); outcome(f,'committed verified' if stage=='after-ledger' else 'rollback verified')
         f=fixture('retain'); f.start(); f.apply(); f.controls(fail='write:7+rollback:2'); result=f.apply('b')
-        assert result['status']=='failed' and result['recovery']['status']=='recovery retained'; assert (f.root/'state/pending.json').exists(); f.call('theme','plan','apply','a',ok=False)
-        f.stop(); f.controls(); f.start(); f.restore(); f.stop()
-        passed('all partial-write and committed restart points reconcile multi-vault ownership; rollback failure retains journal and blocks mutation until safe restart recovery')
+        assert result['status']=='failed' and result['recovery']['status']=='kept as yours',result; assert not (f.root/'state/pending.json').exists()
+        f.controls(); f.call('theme','plan','apply','a'); f.restore(); f.stop()
+        passed('all partial-write and committed restart points reconcile multi-vault ownership; a failed rollback is left as the person\'s, clears the journal at once and the next plan works')
 
         # New membership/container states must not be inferred from an absent element alone.
         for original, residue in [(None,b'{"enabledCssSnippets":[]}'),(b'{}',b'{"enabledCssSnippets":[]}'),(b'{"enabledCssSnippets":[]}',b'{}')]:
@@ -393,10 +393,8 @@ def run(seam_only=False, fixes_only=False):
             if original is None: f.path().unlink()
             else: f.path().write_bytes(original)
             f.start(); f.controls(crash='after-write:6'); f.call('theme','apply',f.plan(),ok=False); f.stop(crashed=True)
-            f.path().write_bytes(residue); f.controls(); f.start(); assert (f.root/'state/pending.json').exists(); f.call('theme','plan','restore',ok=False); f.stop(); outcome(f,'recovery retained')
-            if original is None: f.path().unlink()
-            else: f.path().write_bytes(original)
-            f.start(); assert not (f.root/'state/pending.json').exists(); f.stop(); outcome(f,'rollback verified')
+            f.path().write_bytes(residue); f.controls(); f.start(); assert not (f.root/'state/pending.json').exists() and f.path().read_bytes()==residue
+            f.call('theme','plan','apply','a'); f.stop(); outcome(f,'kept as yours')
         for operation in ['switch','restore']:
             for stage in ['after-write:2','after-write:6','after-ledger']:
                 f=fixture('mixed'); f.path().unlink(); f.packs[1]['dark']=False; f.save_pack(f.packs[1]); f.start(); f.apply()
@@ -408,12 +406,12 @@ def run(seam_only=False, fixes_only=False):
                 if selected is not None: f.restore()
                 assert not f.path().exists(); f.stop()
         f=fixture('memberretry'); f.start(); f.apply(); f.controls(fail='write:3+rollback:2'); result=f.restore()
-        assert result['status']=='failed' and result['recovery']['status']=='recovery retained'
-        f.stop(); f.controls(); f.start(); assert not (f.root/'state/pending.json').exists(); f.restore(); f.stop()
+        assert result['status']=='failed' and result['recovery']['status']=='kept as yours',result
+        assert not (f.root/'state/pending.json').exists(); f.controls(); f.restore(); f.stop()
         f=fixture('memberlater'); f.path().write_bytes(b'{"font":"Keep"}'); f.start(); f.apply(); f.controls(crash='after-write:2'); f.call('theme','restore',f.plan(None),ok=False); f.stop(crashed=True)
         p=f.path(); p.write_bytes(p.read_bytes().replace(b'}',b',"enabledCssSnippets":["later"]}'))
         f.controls(); f.start(); assert document(p.read_bytes())['enabledCssSnippets']==['later','pilot-theme']; assert not (f.root/'state/pending.json').exists(); f.restore(); assert document(p.read_bytes())['enabledCssSnippets']==['later']; f.stop()
-        passed('absent versus empty container mismatches retain recovery until resolved; mixed multi-selector Zed/Obsidian switch and Restore crashes preserve exact absent files; partial membership rollback retries honestly and preserves later unrelated additions')
+        passed('absent versus empty container mismatches stay the way the person left them and clear the journal; mixed multi-selector Zed/Obsidian switch and Restore crashes preserve exact absent files; a failed membership rollback is left and the next Restore works, which preserves later unrelated additions')
 
         native=(life.REPO/'Sources/Pilot/UI/LookPage.swift').read_text()
         assert 'ThemeCoordinator.production().stageFollows(' in native and 'ThemeCoordinator.production().press(id)' in native
