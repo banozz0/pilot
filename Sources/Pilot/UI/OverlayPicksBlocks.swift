@@ -28,18 +28,18 @@ struct OverlayPicksBlocks: View {
                             note: "\(Self.intro(delay: settings.overlayDelay)) \(Self.introInfo)") {
             BlockRow(first: true) {
                 Segments(selection: $settings.overlayMode, options: OverlayPage.Mode.allCases.map { ($0, $0.title) }, label: "The overlay shows")
-                InfoMark(text: "Every bind, each page's 12 most pressed, or only the binds you switch on below.")
+                InfoMark(text: "The overlay can show every bind, the 12 you press most on each page, or only the binds you switch on below.")
                 Spacer(minLength: 8)
                 Text("\(on) of \(total) binds").font(ink.ui(12)).foregroundStyle(ink.muted)
             }
             BlockRow {
                 Text(Self.modeLine(settings.overlayMode)).font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
-                InfoMark(text: "Show all goes back to Every bind, the default; Show none starts an empty pick to switch binds on in.")
+                InfoMark(text: "Show all goes back to Every bind, which is the default. Show none switches every bind off, so you can switch on only the ones you want.")
                 Spacer(minLength: 8)
                 Button("Show all") { settings.overlayMode = .every }.buttonStyle(.pilot)
-                    .help("Every bind, as the overlay shows until you pick: the default")
+                    .help("Shows every bind, which is the default")
                 Button("Show none") { settings.pickOverlay([]) }.buttonStyle(.pilot)
-                    .help("Start an empty pick, then switch on the binds you want")
+                    .help("Switches every bind off, so you can switch on the ones you want")
             }
         }
         head.moreBlock(.overlay)
@@ -76,16 +76,16 @@ struct OverlayPicksBlocks: View {
     }
 
     static func intro(delay: TimeInterval) -> String {
-        "Hold Hyper \(delay.formatted()) s with no other key to see the overlay; switch on the binds it shows."
+        "Hold Hyper for \(delay.formatted()) s without another key to see the overlay. Below, you switch on the binds it shows."
     }
-    static let introInfo = "Shift or Ctrl turns its page. One pick for every preset, each bind with the key the preset gives it."
+    static let introInfo = "Press Shift or Ctrl to turn its page. Your pick counts for every preset, and each bind shows the key that preset gives it."
 
     /// What the mode in use means here, under the switches.
     static func modeLine(_ mode: OverlayPage.Mode) -> String {
         switch mode {
         case .every: "Every bind shows. My own pick shows only the binds you switch on."
         case .mostUsed: "Each page shows its 12 most pressed binds. My own pick shows only the binds you switch on."
-        case .pick: "Only the binds switched on show."
+        case .pick: "Only the binds you switched on show."
         }
     }
 }
