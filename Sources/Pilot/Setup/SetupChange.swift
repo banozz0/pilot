@@ -59,7 +59,8 @@ enum SetupChange {
         say("Keeping this Mac's setup…")
         _ = try await press(words)
         try Task.checkCancellation()
-        try close()
+        // Pilot's own words for why it does not close, which a page shows as an error's description.
+        do { try close() } catch let error as ControlError { throw MainApp.Failure(message: error.message) }
     }
 
     // MARK: At Welcome

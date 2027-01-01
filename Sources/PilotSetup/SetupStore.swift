@@ -324,7 +324,7 @@ public final class SetupStore {
         if error == ENAMETOOLONG { return taken ? "its name is taken on this Mac, with no room for a number" : "its name is too long" }
         return "it could not be looked up: \(String(cString: strerror(error)))"
     }
-    /// What has a name in a folder that was looked at before (isFolder).
+    /// What has a name. It looks at the name alone: before anything is written there, isFolder looks at the folders above.
     func look(_ root: SetupRoot, _ path: String) -> There {
         var facts = stat()
         guard lstat(url(root, path).path(percentEncoded: false), &facts) == 0 else {

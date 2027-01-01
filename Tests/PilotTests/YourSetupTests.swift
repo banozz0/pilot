@@ -64,6 +64,15 @@ import Testing
         #expect(!isGone)
     }
 
+    /// The popup shows an error by its description: Pilot's own reason, not macOS's words for an error it does not know.
+    @Test func aRefusalSaysWhyInThePopup() async {
+        let why = "Closing Pilot would end the recording. Nothing was changed."
+        do {
+            try await SetupChange.use(["open", "a.pilotsetup"], press: { _ in .object([:]) }, say: { _ in }, close: { throw ControlError(.taken, why) })
+            Issue.record("it did not refuse")
+        } catch { #expect(error.localizedDescription == why) }
+    }
+
     /// Try again is about what is missing: the Dock and the top bar stay as they were chosen since.
     @Test func tryAgainSwitchesNothing() {
         let after: [String: JSONValue] = ["switches": .object(["dock.switch": .bool(true), "topBar.switch": .bool(false)]), "extensions": .array([.object(["id": .string("not-here-at-all")])])]
