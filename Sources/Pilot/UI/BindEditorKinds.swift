@@ -50,14 +50,14 @@ extension BindEditor {
             case .appURL:
                 kindBox(kind)
                 formField("App URL", text: $field, prompt: "obsidian://new", focus: .url)
-                caption(field.contains("://") || field.isEmpty ? "Opens without bringing the app forward, where its scheme allows."
-                        : "An app's link starts with its scheme: name://…")
+                caption(field.contains("://") || field.isEmpty ? "Opens the link without bringing its app to the front, if the app allows that."
+                        : "A link to an app starts like this: name://…")
             default:
                 kindBox(kind)
                 formField("Title", text: $pickerTitle, prompt: "Audio output", focus: .pickerTitle)
                 formField("List command", text: $pickerList, prompt: "ls ~/code", focus: .pickerList, mono: true)
                 formField("Then run", text: $pickerRun, prompt: #"open "$HOME/code/$1""#, focus: .pickerRun, mono: true)
-                caption("Each line the list prints is a row; the pick reaches the second command as $1.")
+                caption("Each line the first command prints becomes a row. The second command gets the one you pick as $1.")
             }
             if finder.suggested { suggestedCaption }
         }
@@ -93,7 +93,7 @@ extension BindEditor {
                 if case .failed(let why)? = ranOnce {
                     InstrumentAttention(text: "It failed: \(why)").lineLimit(2)
                 } else {
-                    caption("Runs in your login shell, in the background. Nothing shows unless it fails.")
+                    caption("Runs in your login shell, in the background. You only see something if it fails.")
                 }
                 Spacer(minLength: 8)
                 Button { runOnce() } label: { Label(ranOnce == .running ? "Running…" : "Run once", systemImage: "play") }
@@ -155,7 +155,7 @@ extension BindEditor {
                 }
             }
             .frame(minHeight: Self.rowHeight * 2, maxHeight: CGFloat(Self.listRows(windowHeight: windowHeight) - 1) * Self.rowHeight)
-            caption("\(name) not running? Type the path: File > New Window.")
+            caption("If \(name) isn't running, type the path, like File > New Window.")
         }
         .task(id: bundle) {
             guard !bundle.isEmpty, menuItems?.bundle != bundle else { return }
@@ -200,7 +200,7 @@ extension BindEditor {
                 if let key {
                     InstrumentKeys(caps: key.label.components(separatedBy: "+"), hyper: false)
                 } else {
-                    caption(recordingKeys ? "Press the keys, such as ⌘⇧T. esc stops." : "No keys yet.")
+                    caption(recordingKeys ? "Press the keys, like ⌘⇧T. Press esc to stop." : "No keys yet.")
                 }
                 Spacer(minLength: 8)
                 Button { recordingKeys ? stopKeystroke() : recordKeystroke() } label: {
@@ -209,8 +209,8 @@ extension BindEditor {
                 .buttonStyle(InstrumentButtonStyle(kind: recordingKeys ? .raised : .ghost))
             }
             formField("Keys", text: $keystroke, prompt: "cmd+shift+t", focus: .keys, mono: true)
-            caption(!keystroke.isEmpty && key == nil ? "Not keys Pilot knows: modifiers, then the key, as cmd+shift+t."
-                    : "Sent to the app in front when the bind runs. Or type them: cmd+shift+t.")
+            caption(!keystroke.isEmpty && key == nil ? "Pilot doesn't know these keys. Type the modifiers first, then the key, like cmd+shift+t."
+                    : "Pilot sends these to the app in front when the bind runs. You can also type them, like cmd+shift+t.")
         }
     }
 
@@ -266,7 +266,7 @@ extension BindEditor {
 
     /// Under a card or a form the AI filled: nothing is saved until Save.
     var suggestedCaption: some View {
-        Label("Suggested by AI · check it, then Save", systemImage: "sparkles").styleText(\.caption).foregroundStyle(style.color(\.text3))
+        Label("Suggested by AI. Check it, then press Save", systemImage: "sparkles").styleText(\.caption).foregroundStyle(style.color(\.text3))
     }
 
     private func caption(_ text: String) -> some View {

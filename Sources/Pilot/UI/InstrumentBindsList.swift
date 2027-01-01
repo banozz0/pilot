@@ -155,7 +155,7 @@ struct InstrumentBindsList: View {
     private var noMatch: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("No action matches “\(search.trimmingCharacters(in: .whitespaces))”").styleText(\.title).foregroundStyle(style.color(\.text))
-            Text("A search reads each action's name, its keys and its group. Clear it to see every action.")
+            Text("You can search for an action's name, its keys or its group. Clear the search to see every action.")
                 .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
             if !search.isEmpty {
                 Button { search = "" } label: { InstrumentKeyedLabel(title: "Clear search", symbol: "xmark") }
