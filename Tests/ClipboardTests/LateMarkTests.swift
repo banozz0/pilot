@@ -46,8 +46,8 @@ final class LateMarkTests {
         #expect(announced == 1)
     }
 
-    @Test("A read under way as the secret goes keeps the log as it is; the next poll after it empties the log")
-    func readUnderWay() throws {
+    @Test("A read under way as the secret goes keeps the log as it is; the next poll after it empties the log, Pilot's next start's too", arguments: [false, true])
+    func readUnderWay(restarted: Bool) throws {
         try store(text)
         var reader: OpaquePointer?
         defer { sqlite3_close(reader) }
@@ -57,7 +57,9 @@ final class LateMarkTests {
         watcher.poll(now: made.addingTimeInterval(0.5))
         #expect(try store.recent().isEmpty)
         #expect(sqlite3_exec(reader, "COMMIT", nil, nil, nil) == SQLITE_OK)
-        watcher.poll(now: made.addingTimeInterval(1))
+        #expect(onDisk(text))
+        let next = restarted ? ClipboardWatcher(pasteboard: pasteboard, store: try ClipboardStore(path: database.path), sourceApp: { nil }) : watcher
+        next.poll(now: made.addingTimeInterval(1))
         #expect(!onDisk(text))
     }
 

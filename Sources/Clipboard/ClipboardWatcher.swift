@@ -68,6 +68,8 @@ public final class ClipboardWatcher {
     }
 
     public func stop() {
+        // No poll follows to finish a wipe; the start's own stop, with no timer yet, leaves it to the first poll.
+        if timer != nil || paused { store.wipeLog() }
         timer?.invalidate()
         timer = nil
         paused = false
@@ -101,7 +103,7 @@ public final class ClipboardWatcher {
     }
 
     func poll(now: Date = Date()) {
-        store.wipeLog()
+        store.wipeLog(now: now)
         expire(now: now)
         let change = pasteboard.changeCount
         guard change != changeCount else { return lookAgain(now) }
