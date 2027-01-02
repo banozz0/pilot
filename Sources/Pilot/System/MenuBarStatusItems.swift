@@ -11,7 +11,7 @@ import SwiftUI
 final class BarItemsStore {
     static let shared = BarItemsStore()
     static let key = "bar.items"
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let defaults: UserDefaults
 
     /// Existing malformed data is not first launch. Keep it recoverable and refuse every writer.
     private(set) var loadError: String?
