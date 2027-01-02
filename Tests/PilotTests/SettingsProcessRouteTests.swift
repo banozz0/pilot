@@ -60,7 +60,7 @@ struct SettingsProcessRouteTests {
         #expect(rig.monitors.pins == monitors.pins && rig.block.block.rules == block.block.rules, "\(rig.monitors.pins) \(rig.block.block.rules)")
     }
 
-    /// What the child sent by StoreSync's `value:` route, which the main app's store takes whole.
+    /// What the child sent by StoreSync's `value:` route, each change, which the main app makes to its own list.
     final class Values { var sent: [(key: String, data: Data)] = [] }
 
     @Test("A preset's layout row, a float by name, Your menu, overlay picks under every bind, a display's name and theme favourites reach the main app")
@@ -446,6 +446,25 @@ struct SettingsProcessRouteTests {
         #expect(main.root.shownRows().first == .extra(qr), "\(main.root.shownRows().map(\.id))")
         window.reset()
         #expect(main.root.isDefault() && main.root.extras == ["qr"])
+    }
+
+    @Test("One step up or down on Your menu moves the row picked, and Pilot's last row stays, though its list changed since the window opened (review, 2027-01-02)")
+    func oneStepMovesTheRowPicked() throws {
+        func pair() throws -> (main: MenuRootSettings, window: MenuRootSettings) {
+            let main = MenuRootSettings(defaults: try Self.defaults()), window = MenuRootSettings(defaults: try Self.defaults())
+            window.mainApp = { _, data in try? main.adopt(data) }
+            return (main, window)
+        }
+        let top = MenuBranch.top, rest = Array(top.dropFirst(3))
+        let up = try pair(), down = try pair(), last = try pair()
+        for main in [up.main, down.main] { main.root.move(top[2], to: top.count) }
+        up.window.move(.branch(top[2]), to: 1)
+        #expect(up.main.root.arranged() == [top[0], top[2], top[1]] + rest, "\(up.main.root.arranged())")
+        down.window.move(.branch(top[1]), to: 2)
+        #expect(down.main.root.arranged() == [top[0]] + rest + [top[2], top[1]], "\(down.main.root.arranged())")
+        for branch in top.dropFirst() { last.main.root.show(branch, false) }
+        last.window.root.show(top[0], false)
+        #expect(last.main.root.shown() == [top[0]])
     }
 
     @Test("In the overlay in the Binds editor keeps the picks the pilot command changed while the settings window was open")

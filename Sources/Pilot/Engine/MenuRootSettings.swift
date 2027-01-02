@@ -53,10 +53,21 @@ final class MenuRootSettings {
         if let mainApp, let change, let data = try? JSONEncoder().encode(change) { mainApp(Self.placesKey, data) }
     }
 
+    /// Your menu's move, sent as `row`'s own: from the two orders alone one step up looks the same as its neighbour's step down.
+    func move(_ row: MenuRoot.Row, to index: Int) {
+        let before = root
+        var now = before
+        now.move(row, to: index)
+        if mainApp != nil { send(MenuRoot.Change(from: before, to: now, moved: row)) }
+        saved.order = now.order
+    }
+
     /// The main app's: an edit from the settings process, the extras switched on kept.
     func adopt(_ data: Data) throws {
         var root = root
         root.make(try JSONDecoder().decode(MenuRoot.Change.self, from: data))
+        // The page keeps its last row by its own list, which may be older.
+        if root.shownRows().isEmpty, !self.root.shownRows().isEmpty { throw ControlError(.badValue, "the last row stays") }
         root.extras = saved.extras
         saved = root
     }

@@ -158,11 +158,13 @@ public struct MenuRoot: Equatable, Sendable {
 
         public static let reset = Change(reset: true)
 
-        /// What turned `old` into `new`; nil for nothing.
-        public init?(from old: MenuRoot, to new: MenuRoot) {
+        /// What turned `old` into `new`, `row` the one moved where that is known; nil for nothing.
+        public init?(from old: MenuRoot, to new: MenuRoot, moved row: Row? = nil) {
             order = new.rows().map(\.id)
             let was = old.rows().map(\.id)
-            for case .insert(_, let id, _) in order.filter(was.contains).difference(from: was.filter(order.contains)) { moved.append(id) }
+            if let row { moved = was == order ? [] : [row.id] } else {
+                for case .insert(_, let id, _) in order.filter(was.contains).difference(from: was.filter(order.contains)) { moved.append(id) }
+            }
             for id in old.hidden.symmetricDifference(new.hidden) { shown[id] = !new.hidden.contains(id) }
             if moved.isEmpty, shown.isEmpty { return nil }
         }
