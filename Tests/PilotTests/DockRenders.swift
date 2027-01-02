@@ -95,6 +95,8 @@ struct DockRenders {
     @Test("The Dock page", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func page() async throws {
         let dir = try ClockRenders.dir("dock")
+        // The home is the whole run's, and Home's pictures name its workspaces; here each goes by its number.
+        try? FileManager.default.removeItem(at: WorkspacePresetStore.standard.url)
         let (folder, prefs) = try await Self.extensions()
         defer { try? FileManager.default.removeItem(at: folder) }
         let look = Look.shared, was = (look.style, look.themeID, look.glass)

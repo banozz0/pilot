@@ -7,7 +7,7 @@ import Testing
 @testable import Pilot
 
 extension SharedLook {
-/// The clock (card agent-bo-95423011, SPEC story 168): the date bare and the time on its accent chip, and
+/// The clock (card agent-bo-95423011, SPEC story 168): the date, the time and the bar, and
 /// its popover with events off, given (holidays red, Q418; the New event field, Q420), refused and a day's card (build 86) in each style, at Wed 7 Oct 2026 21:04. Opt-in like the other renders, in a
 /// moved home:
 /// `CFFIXED_USER_HOME=/tmp/pilot-render-home-3011 PILOT_RENDER_DIR=/tmp/pilot-renders-3011 swift test --filter ClockRenders`

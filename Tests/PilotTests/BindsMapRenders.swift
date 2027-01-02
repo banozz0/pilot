@@ -7,7 +7,7 @@ import Testing
 @testable import Pilot
 
 /// Binds' Save map (Q328, Atlas Q330), opt-in like the other renders: the PNG Save map writes, drawn from a fixture binds.json (Sven's
-/// own preset: seven layers, plain combos and six mouse binds) on the US board, so the test Mac's keyboard layout changes
+/// own preset: six layers, plain combos and six mouse binds) on the US board, so the test Mac's keyboard layout changes
 /// nothing. App icons come from the apps this Mac has; a missing app draws its kind's symbol.
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter BindsMapRenders`
 @MainActor
@@ -39,7 +39,7 @@ struct BindsMapRenders {
         #expect(model.mouse.count == 5)
         let png = try #require(BindsMapSheet.png(model))
         try png.write(to: dir.appendingPathComponent("binds-map.png"))
-        // Sven's seven layers and the mouse fit one A4 page: 2480 by 3508 px.
+        // Sven's six layers and the mouse fit one A4 page: 2480 by 3508 px.
         let rep = try #require(NSBitmapImageRep(data: png))
         #expect(rep.pixelsWide == 2480)
         #expect(rep.pixelsHigh == 3508)
