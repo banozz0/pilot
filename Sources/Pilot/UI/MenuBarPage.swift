@@ -546,11 +546,7 @@ struct MenuBarPage: View {
     private func spacerWidth(_ entry: BarEntry, store: BarItemsStore) -> some View {
         HStack(spacing: 8) {
             Text("Width").font(ink.ui(10.5)).foregroundStyle(ink.muted)
-            Slider(value: Binding(get: { BarSpacer.width(store.settings.entry(.spacer)) }, set: { store.settings.setSpacer(width: $0) }),
-                   in: BarSpacer.widths) { editing in if editing { store.hold() } else { store.release() } }
-                .controlSize(.mini).frame(maxWidth: 160)
-                .accessibilityLabel("Spacer width")
-                .accessibilityValue("\(Int(BarSpacer.width(entry))) points")
+            SpacerSlider(store: store).controlSize(.mini).frame(maxWidth: 160)
             Text("\(Int(BarSpacer.width(entry))) pt").font(ink.mono(10.5)).foregroundStyle(ink.muted).monospacedDigit().fixedSize()
             if entry.width != nil {
                 Button("Reset") { store.settings.setSpacer(width: nil) }.buttonStyle(.link).font(ink.ui(10.5))

@@ -74,7 +74,9 @@ final class BarItemsStore {
     /// The settings window's: takes what the main app holds after a change there; nil where there is nothing to take.
     func adopt(_ now: BarSettings) -> (() -> Void)? {
         guard loadError == nil, held == nil else { late = now; return nil }
-        return now == settings ? nil : { self.settings = now }
+        // A drag's `late` that came in already, setting by setting, is on the bar but not saved.
+        if now == settings { return now == late ? { self.save() } : nil }
+        return { self.settings = now }
     }
     /// Which bar the Menu bar page shows and + edits (Menu bar, Top bar or Both), kept across launches: it was the page's
     /// own state, so every launch opened on Menu bar (Sven, 2026-10-10).

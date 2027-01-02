@@ -1,6 +1,7 @@
 import Foundation
 import os
 import PilotCore
+import SwiftUI
 import Testing
 @testable import Pilot
 @testable import PilotTiler
@@ -467,6 +468,22 @@ struct SettingsProcessRouteTests {
         #expect(last.main.root.shown() == [top[0]])
     }
 
+    @Test("A row moved on Your menu stands after the row it shows after there, not after a hidden one that stands elsewhere by now (review, 2027-01-02)")
+    func movesPastAHiddenRow() throws {
+        let main = MenuRootSettings(defaults: try Self.defaults()), window = MenuRootSettings(defaults: try Self.defaults()), top = MenuBranch.top
+        for root in [main, window] { root.root.show(top[1], false) }
+        main.root.move(top[1], to: top.count)
+        window.mainApp = { _, data in try? main.adopt(data) }
+        window.move(.branch(top[3]), to: 2)
+        #expect(main.root.shown() == window.root.shown(), "\(main.root.shown())")
+        // Where both have the hidden row in one place, it keeps it.
+        let (same, other) = (MenuRootSettings(defaults: try Self.defaults()), MenuRootSettings(defaults: try Self.defaults()))
+        for root in [same, other] { root.root.show(top[1], false) }
+        other.mainApp = { _, data in try? same.adopt(data) }
+        other.move(.branch(top[3]), to: 2)
+        #expect(same.root.arranged() == other.root.arranged(), "\(same.root.arranged())")
+    }
+
     @Test("A right-click menu's Star and Favourite do what they said as the menu opened, though the list changed meanwhile (review, 2027-01-02)")
     func menuDoesWhatItSaid() throws {
         let stars = FolderStars(defaults: try Self.defaults()), wallpapers = WallpaperSettings(defaults: try Self.defaults())
@@ -478,6 +495,22 @@ struct SettingsProcessRouteTests {
             stars.set("lagoon", on)
             wallpapers.setThemeFavourite("nord", on)
             #expect(stars.contains("lagoon") == on && wallpapers.themeFavourites.contains("nord") == on)
+        }
+    }
+
+    @Test("⌘S on a folder design in the launcher does what its row says, though the star changed since the row was made (review, 2027-01-02)")
+    func starKeyDoesWhatItsRowSays() throws {
+        let stars = FolderStars.shared, was = stars.contains("lagoon")
+        defer { stars.set("lagoon", was) }
+        let picker = FolderDesignSource([URL(filePath: "/tmp/Designs", directoryHint: .isDirectory)], inGit: [], suggested: [])
+        for on in [true, false] {
+            stars.set("lagoon", !on)
+            let row = try #require(picker.rows().first { $0.target == .action("folders.design:lagoon") })
+            #expect(row.ownActions?[1] == (on ? "Star" : "Unstar"))
+            stars.set("lagoon", on)
+            guard case .keep(_, _, let run) = picker.pick(row, action: 1) else { Issue.record("⌘S closes the picker"); continue }
+            _ = run()
+            #expect(stars.contains("lagoon") == on)
         }
     }
 
@@ -567,6 +600,10 @@ extension SharedLook {
 /// The bar both processes edit, in the suites that change it one at a time.
 @MainActor @Suite("The bar in the settings window")
 struct BarInTheWindowTests {
+    /// A change in the bar reads every setting, and one of these tests may be the run's first to: read with no engine up, the
+    /// live list lacks General and part 2's for the rest of the run.
+    init() { withExtendedLifetime(Engine()) { _ = SettingsSchema.live } }
+
     @Test("An edit on the Menu bar page keeps what changed in the bar outside the settings window while it was open (review of the Menu bar page, 2027-01-02)")
     func aBarChangeOutsideTheWindowStays() async throws {
         let main = BarItemsStore.shared, verbs = ControlVerbs(), kept = main.settings, name = "defaults:\(BarItemsStore.key)"
@@ -612,12 +649,9 @@ struct BarInTheWindowTests {
 
     @Test("What a command changed in the bar during a spacer's drag stays, whether the drag changed the width or not (review of the lost edits, 2027-01-02)", arguments: [true, false], [true, false])
     func commandDuringADragStays(_ stretched: Bool, _ switched: Bool) async throws {
-        // The bar's settings are there once an engine was, and this test may be the run's first.
-        withExtendedLifetime(Engine()) { _ = SettingsSchema.live }
-        let page = BarItemsStore.shared, kept = page.settings, take = page.takeLate, seeded = SettingsSeed.seeded, zone = "bar.clockZone"
+        let page = BarItemsStore.shared, kept = page.settings, take = page.takeLate, zone = "bar.clockZone"
         let old = try SettingsSchema.live.get(zone)
         page.takeLate = { page.adopt($0)?() }
-        SettingsSeed.seeded = true
         // `pilot set bar.clockZone`, and with `switched` an item too: Pilot tells the bar, then the setting.
         var outside = kept
         outside.clockZone = "Asia/Tokyo"
@@ -633,10 +667,31 @@ struct BarInTheWindowTests {
         page.release()
         #expect(page.settings == outside)
         let saved = page.defaults.data(forKey: BarItemsStore.key).flatMap { try? JSONDecoder().decode(BarSettings.self, from: $0) }
-        #expect(!stretched || saved == outside, "the drag's width is not saved")
+        #expect(saved == outside, "what the bar shows is not saved")
         await SettingsForwarder.adopt(zone, old)
-        (page.takeLate, SettingsSeed.seeded) = (take, seeded)
+        page.takeLate = take
         page.settings = kept
+    }
+
+    @Test("A spacer's width slider that goes during its drag, with its page, lets the bar go (review, 2027-01-02)")
+    func sliderGoneLetsGo() async throws {
+        testApp()
+        let page = BarItemsStore(defaults: try SettingsProcessRouteTests.defaults()) { [:] }
+        let host = NSHostingView(rootView: AnyView(SpacerSlider(store: page)))
+        // Never shown: a window for the slider to appear in.
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        page.hold()
+        page.settings.setSpacer(width: 77)
+        func saved() -> BarSettings? { page.defaults.data(forKey: BarItemsStore.key).flatMap { try? JSONDecoder().decode(BarSettings.self, from: $0) } }
+        #expect(saved() != page.settings, "a drag saves nothing yet")
+        host.rootView = AnyView(EmptyView())
+        host.layoutSubtreeIfNeeded()
+        for _ in 0..<50 where saved() != page.settings { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(saved() == page.settings, "the bar stays held, so no later edit is saved")
     }
 }
 }

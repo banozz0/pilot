@@ -151,16 +151,18 @@ public struct MenuRoot: Equatable, Sendable {
     }
 
     /// One edit of the order and the hidden branches, to be made to a root that has changed since: the rows moved, each to
-    /// stand after the nearest row before it in `order` that is there, and the branches shown or hidden. Which extras are
+    /// stand after the nearest shown row before it in `order` that is there, and the branches shown or hidden. Which extras are
     /// on is no part of it.
     public struct Change: Codable, Equatable, Sendable {
         public var order: [String] = [], moved: [String] = [], shown: [String: Bool] = [:], reset = false
+        /// The rows of `order` hidden there.
+        public var hidden: Set<String> = []
 
         public static let reset = Change(reset: true)
 
         /// What turned `old` into `new`, `row` the one moved where that is known; nil for nothing.
         public init?(from old: MenuRoot, to new: MenuRoot, moved row: Row? = nil) {
-            order = new.rows().map(\.id)
+            (order, hidden) = (new.rows().map(\.id), new.hidden)
             let was = old.rows().map(\.id)
             if let row { moved = was == order ? [] : [row.id] } else {
                 for case .insert(_, let id, _) in order.filter(was.contains).difference(from: was.filter(order.contains)) { moved.append(id) }
@@ -181,8 +183,10 @@ public struct MenuRoot: Equatable, Sendable {
         var ids = placed.rows().map(\.id)
         for id in change.moved {
             ids.removeAll { $0 == id }
-            let before = change.order.prefix { $0 != id }.reversed().lazy.compactMap { ids.firstIndex(of: $0) }.first
-            ids.insert(id, at: before.map { $0 + 1 } ?? 0)
+            let before = change.order.prefix { $0 != id }
+            var at = before.reversed().lazy.filter { !change.hidden.contains($0) }.compactMap { ids.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
+            while at < ids.count, change.hidden.contains(ids[at]), before.contains(ids[at]) { at += 1 }
+            ids.insert(id, at: at)
         }
         order = ids
     }

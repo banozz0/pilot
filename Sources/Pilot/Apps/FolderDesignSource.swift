@@ -89,8 +89,9 @@ final class FolderDesignSource: MenuSource {
             }
         }
         if index == 1, row.ownKeys?[1] == Self.starKey {
+            let on = row.ownActions?[1] == "Star"
             return .keep(clear: false, back: false) { [self] in
-                FolderStars.shared.toggle(String(id.dropFirst("folders.design:".count)))
+                FolderStars.shared.set(String(id.dropFirst("folders.design:".count)), on)
                 show(rows())
                 return nil
             }

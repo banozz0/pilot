@@ -211,7 +211,7 @@ enum StoreSync {
             let name = try args.word(0, "store"), text = try args.word(1, "base64 bytes")
             guard let apply = target(name) else { throw ControlError(.badValue, "no store \(name); stores: \(targets.keys.sorted().joined(separator: ", ")), ExtensionData/<id>/preferences.json") }
             guard let data = Data(base64Encoded: text) else { throw ControlError(.badValue, "not base64") }
-            do { try apply(data) } catch { throw ControlError(.badValue, "\(name) not written: \(error.localizedDescription)") }
+            do { try apply(data) } catch { throw ControlError(.badValue, "\(name) not written: \((error as? ControlError)?.message ?? error.localizedDescription)") }
             storeLog.notice("store: \(name, privacy: .public) written from the settings process, \(data.count) bytes")
             return .object(["written": .string(name), "bytes": .number(Double(data.count))])
         })
