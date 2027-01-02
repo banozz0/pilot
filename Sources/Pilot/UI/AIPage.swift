@@ -21,17 +21,9 @@ extension EnvironmentValues {
 /// where every setting is; while the picked provider cannot answer, one line says so with a button there.
 struct AIPage: View {
     @Environment(\.aiPageSources) private var sources
-    private let given: AISettings?
-    private let test: Test?
 
     enum Test: Equatable { case running, passed, failed(QuickAI.Failure) }
     enum Listing: Equatable { case running, listed(Int), failed(QuickAI.Failure) }
-
-    /// `settings` and `test` are the renders' seams; the app's page reads AISettings.shared.
-    init(settings: AISettings? = nil, test: Test? = nil) {
-        given = settings
-        self.test = test
-    }
 
     /// Sven 2026-10-16, Q177: the page is for talking to Pilot about Pilot.
     static let intro = "Talk to Pilot about Pilot: your keys, workspaces, settings and extensions."
@@ -58,7 +50,7 @@ struct AIPage: View {
     /// there (AIChatModel.remote) and shows the `chat` feed while it shows. AI › Setup's presses run there too
     /// (AISettings, In the settings process).
     var body: some View {
-        AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
+        AIPageBody(settings: sources.settings(), chat: sources.chat(), send: sources.send)
     }
 
     /// The picked provider can answer. A subscription still being checked counts as ready, so the Chat's unready line
@@ -104,9 +96,6 @@ struct AIPage: View {
 
     @MainActor private static var providersRead: (at: Date, rows: Task<[JSONValue], Never>)?
 
-    /// The providers in Setup's two columns: the ones that sign in or run on this Mac, then the ones that take a key.
-    static let columns: [[AIProvider]] = [[.claudeCode, .codex, .ollama], [.anthropicAPI, .openAI, .openAICompatible]]
-
     /// A provider's name on its line: an API says so, beside the subscription of the same company.
     static func lineName(_ route: AIProvider) -> String {
         switch route {
@@ -129,14 +118,13 @@ struct AIPage: View {
     }
 
     /// The provider's picture, or a plain tile where it has none.
+    static func picture(_ route: AIProvider) -> MenuIcon { MenuIcon(symbol: "point.3.connected.trianglepath.dotted", tint: .neutral, bundled: icon(route)) }
     static func mark(_ route: AIProvider, size: CGFloat = 18) -> some View {
-        IconTile(icon: MenuIcon(symbol: "point.3.connected.trianglepath.dotted", tint: .neutral, bundled: icon(route)), size: size)
+        IconTile(icon: picture(route), size: size)
     }
 
     /// Where the page measures the chat's top, to give it the rest of the window.
     static let space = "ai.page"
-    /// The two columns need this much of the window; narrower, one column.
-    static let twoColumns: CGFloat = 860
 }
 
 private struct AIPageBody: View {
@@ -261,82 +249,43 @@ private struct AIPageBody: View {
     }
 }
 
-/// A provider's set-up: its sign-in, Connect or Install, key and address, then its model with Refresh where the API lists
-/// them, its effort, and a Test that asks one tiny question (the picked provider's; another is picked first). On AI ›
-/// Setup the picked provider's is a block of its own (`inline`, page map, Sven 2026-10-17); another's is the popover
-/// its line's button opens.
+/// A provider's set-up, in its popup on AI › Setup: its sign-in, Connect or Install, key and address, then its model with
+/// Refresh where the API lists them, and its effort.
 struct AIProviderSetup: View {
     @Environment(\.ink) private var ink
     let route: AIProvider
-    @Bindable var settings: AISettings
+    let settings: AISettings, state: AISetupState
     @State private var draft = ""
     @State private var replacing = false
-    @State private var test: AIPage.Test?
     @State private var listing: AIPage.Listing?
     @State private var problem: String?
     @State private var address = ""
     @State private var typedModel = ""
-    @State private var signingIn = false
-    /// In a block of the page, which names the provider: no header, no popover frame.
-    private let inline: Bool
-
-    init(route: AIProvider, settings: AISettings, test: AIPage.Test? = nil, inline: Bool = false) {
-        self.route = route
-        self.settings = settings
-        self.inline = inline
-        _test = State(initialValue: test)
-    }
-
-    private var provider: AIProvider { route }
 
     var body: some View {
-        framed
-            .task(id: provider) {
-                address = settings.address(for: provider)
-                typedModel = provider.typesModel ? settings.model(for: provider)?.id ?? "" : ""
-                if provider.command != nil { await settings.refreshCLI(provider) }
+        rows
+            .task(id: route) {
+                address = settings.address(for: route)
+                typedModel = route.typesModel ? settings.model(for: route)?.id ?? "" : ""
+                if route.command != nil { await settings.refreshCLI(route) }
                 // codex's own catalog, and the versions claude's aliases run, fill the picker by themselves once per launch,
                 // as soon as the command is signed in.
-                if provider.command != nil, settings.ready(provider), !settings.asked.contains(provider) { await list(provider) }
+                if route.command != nil, settings.ready(route), !settings.asked.contains(route) { await list() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                guard signingIn else { return }
-                signingIn = false
-                let route = provider
-                Task { await settings.refreshCLI(route) }
-            }
-    }
-
-    @ViewBuilder private var framed: some View {
-        if inline {
-            rows
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 10) {
-                    AIPage.mark(route, size: 24)
-                    TitledText(title: route.title, detail: route.detail)
-                }
-                .padding(.bottom, 10)
-                rows
-            }
-            .frame(width: 480).padding(16)
-            .floating()
-        }
     }
 
     @ViewBuilder private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            switch provider {
+            switch route {
             case .claudeCode: cliRow
             case .codex: planRow
             default:
-                if provider.editsBaseURL { addressRow }
-                if provider.key != .none { keyRow }
+                if route.editsBaseURL { addressRow }
+                if route.key != .none { keyRow }
             }
             modelRow
             effortRow
-            BlockRow { testRow }
-            if let problem { BlockRow { FinePrint(text: problem, color: ink.red) } }
+            if let problem = problem ?? state.problems[route] { BlockRow { FinePrint(text: problem, color: ink.red) } }
         }
     }
 
@@ -359,7 +308,7 @@ struct AIProviderSetup: View {
                 TitledText(title: "claude CLI not signed in", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
                 Spacer()
-                Button("Sign in…") { signIn(path) }.buttonStyle(.pilotPrimary)
+                Button("Sign in…") { state.signIn(path) }.buttonStyle(.pilotPrimary)
             case .signedIn(let path):
                 TitledText(title: "Signed in", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
@@ -372,79 +321,59 @@ struct AIProviderSetup: View {
     /// The Claude subscription's ⓘ.
     static let cliInfo = "Pilot uses your Claude plan through the claude command, which is signed in on this Mac. Pilot doesn't keep a login of its own."
 
-    private func signIn(_ path: String) {
-        signingIn = true
-        AIPage.signIn(path)
-    }
-
     // MARK: ChatGPT subscription
 
     /// codex: Install when missing, Connect when signed out, the browser wait with Cancel, Reconnect when set.
     @ViewBuilder private var planRow: some View {
-        let account = provider.account ?? provider.name
+        let account = route.account ?? route.name
         BlockRow(first: true) {
-            if settings.connecting(provider) {
+            if settings.connecting(route) {
                 ProgressView().controlSize(.small)
                 TitledText(title: "Finish signing in in your browser",
                            detail: "\(account)'s sign-in page is open. This shows ready once you have signed in.").padding(.vertical, 4)
                 InfoMark(text: planInfo)
                 Spacer()
-                Button("Cancel") { settings.cancelConnect(provider) }.buttonStyle(.pilot)
+                Button("Cancel") { settings.cancelConnect(route) }.buttonStyle(.pilot)
             } else {
-                switch settings.status(provider) {
+                switch settings.status(route) {
                 case .checking:
-                    TitledText(title: provider.name, detail: "Looking for the \(provider.command ?? "") command…").padding(.vertical, 4)
+                    TitledText(title: route.name, detail: "Looking for the \(route.command ?? "") command…").padding(.vertical, 4)
                     InfoMark(text: planInfo)
                     Spacer()
                 case .missing:
-                    TitledText(title: "\(provider.name) not found",
+                    TitledText(title: "\(route.name) not found",
                                detail: "Install it with Homebrew, then connect your \(account) account.").padding(.vertical, 4)
                     InfoMark(text: planInfo)
                     Spacer()
-                    Button("Install…") { install() }.buttonStyle(.pilotPrimary)
+                    Button("Install…") { state.install(route) }.buttonStyle(.pilotPrimary)
                 case .signedOut(let path):
                     TitledText(title: "Not connected", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                     InfoMark(text: planInfo)
                     Spacer()
-                    Button("Connect…") { connect() }.buttonStyle(.pilotPrimary)
+                    Button("Connect…") { state.connect(route, settings) }.buttonStyle(.pilotPrimary)
                 case .signedIn(let path):
                     TitledText(title: "Connected", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                     InfoMark(text: planInfo)
                     Spacer()
-                    Button("Reconnect…") { connect() }.buttonStyle(.pilot)
+                    Button("Reconnect…") { state.connect(route, settings) }.buttonStyle(.pilot)
                 }
             }
         }
         BlockRow {
-            FinePrint(text: "Connect opens \(account)'s sign-in in your browser through the \(provider.command ?? "") command. "
+            FinePrint(text: "Connect opens \(account)'s sign-in in your browser through the \(route.command ?? "") command. "
                 + "The login stays with that command. Pilot never reads or keeps it.")
         }
     }
 
     /// The ChatGPT subscription's ⓘ.
-    private var planInfo: String { "Pilot uses your \(provider.account ?? provider.name) plan through the \(provider.command ?? "") command, with its own sign-in." }
-
-    private func install() {
-        signingIn = true
-        AIPage.install(provider)
-    }
-
-    private func connect() {
-        problem = nil
-        test = nil
-        let route = provider
-        Task {
-            guard let why = await settings.connect(route), why != .cancelled else { return }
-            problem = why.message
-        }
-    }
+    private var planInfo: String { "Pilot uses your \(route.account ?? route.name) plan through the \(route.command ?? "") command, with its own sign-in." }
 
     // MARK: Key and address
 
     @ViewBuilder private var keyRow: some View {
-        let optional = provider.key == .optional
-        let first = !provider.editsBaseURL
-        if settings.hasKey(provider) && !replacing {
+        let optional = route.key == .optional
+        let first = !route.editsBaseURL
+        if settings.hasKey(route) && !replacing {
             BlockRow(first: first) {
                 TitledText(title: "API key", detail: "Saved in your Keychain. Pilot never shows or logs it").padding(.vertical, 4)
                 InfoMark(text: keyInfo)
@@ -465,75 +394,73 @@ struct AIProviderSetup: View {
             BlockRow {
                 FinePrint(text: "It stays in your Keychain, never in a file.")
                 Spacer()
-                if let page = provider.keyPage {
+                if let page = route.keyPage {
                     AccentLink(title: "Make one at \(page.host ?? "")") { NSWorkspace.shared.open(page) }
                 }
             }
         }
     }
 
-    private var keyInfo: String { "Uses your own \(AIPage.lineName(provider)) key, billed to your account. You can change it with Replace or Remove." }
+    private var keyInfo: String { "Uses your own \(AIPage.lineName(route)) key, billed to your account. You can change it with Replace or Remove." }
 
     private func save(_ key: String?) {
-        let route = provider
         draft = ""
         Task {
             problem = await settings.saveKey(key, for: route)
             guard problem == nil else { return }
             replacing = false
-            test = nil
         }
     }
 
     @ViewBuilder private var addressRow: some View {
         BlockRow(first: true) {
             Text("Address")
-            InfoMark(text: "Pilot sends your questions for \(AIPage.lineName(provider)) to this address. Press Save to keep a new one.")
-            TextField("Address", text: $address, prompt: Text(verbatim: provider.addressExample).foregroundStyle(ink.muted))
+            InfoMark(text: "Pilot sends your questions for \(AIPage.lineName(route)) to this address. Press Save to keep a new one.")
+            TextField("Address", text: $address, prompt: Text(verbatim: route.addressExample).foregroundStyle(ink.muted))
                 .labelsHidden().font(ink.mono(12)).pilotField().onSubmit(saveAddress)
-            Button("Save", action: saveAddress).buttonStyle(.pilot).disabled(address == settings.address(for: provider))
+            Button("Save", action: saveAddress).buttonStyle(.pilot).disabled(address == settings.address(for: route))
         }
         BlockRow {
-            FinePrint(text: provider == .ollama
+            FinePrint(text: route == .ollama
                 ? "Ollama runs on this Mac and answers here. Install it, run ollama pull llama3.2 or another model, then press Refresh."
                 : "The address of the API without /chat/completions at the end, like the one from OpenRouter, or http://localhost:1234/v1 for LM Studio.")
         }
     }
 
     private func saveAddress() {
-        settings.setAddress(address, for: provider)
-        address = settings.address(for: provider)
+        settings.setAddress(address, for: route)
+        address = settings.address(for: route)
     }
 
     // MARK: Model
 
-    /// Every provider's list refreshes: an API's, codex's catalog (PlanCLI.models), the versions claude's aliases run
+    /// Every route's list refreshes: an API's, codex's catalog (PlanCLI.models), the versions claude's aliases run
     /// (ClaudeCLI.models).
     @ViewBuilder private var modelRow: some View {
-        let models = settings.models(for: provider)
+        let models = settings.models(for: route)
         BlockRow {
             Text("Answers with")
-            InfoMark(text: "The model that answers. Refresh asks \(provider.name) which models it has.")
+            InfoMark(text: "The model that answers. Refresh asks \(route.name) which models it has.")
             Spacer()
-            if provider.typesModel {
+            if route.typesModel {
                 TextField("Model id", text: $typedModel, prompt: Text(verbatim: "Model id").foregroundStyle(ink.muted))
                     .labelsHidden().font(ink.mono(12)).pilotField().frame(maxWidth: 200)
-                    .onChange(of: typedModel) { settings.setModel(typedModel, for: provider) }
+                    .onChange(of: typedModel) { settings.setModel(typedModel, for: route) }
             }
             if !models.isEmpty {
-                DropdownField(label: "Model", options: models.map { ($0.id ?? "", $0.title) }, picked: settings.model(for: provider)?.id ?? "") {
-                    settings.setModel($0, for: provider)
+                DropdownField(label: "Model", options: models.map { ($0.id ?? "", $0.title) }, picked: settings.model(for: route)?.id ?? "") {
+                    settings.setModel($0, for: route)
                     typedModel = $0
                 }
                 .frame(maxWidth: 220)
             }
-            Button("Refresh") { refresh() }.buttonStyle(.pilot).disabled(listing == .running)
+            Button("Refresh") { Task { await list() } }.buttonStyle(.pilot).disabled(listing == .running)
         }
         if let listing {
             BlockRow {
                 switch listing {
-                case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking \(provider.name) for its models…")
-                case .listed(let count): FinePrint(text: "\(provider.name) lists \(count) \(count == 1 ? "model" : "models").")
+                case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking \(route.name) for its models…")
+                case .listed(let count): FinePrint(text: "\(route.name) lists \(count) \(count == 1 ? "model" : "models").")
                 case .failed(let why): Chip(text: why.title); why.hint.map { FinePrint(text: $0, color: ink.red) }
                 }
                 Spacer()
@@ -543,52 +470,21 @@ struct AIProviderSetup: View {
 
     /// How hard the model thinks: low answers fastest, high thinks longest.
     @ViewBuilder private var effortRow: some View {
-        if settings.takesEffort(provider) {
+        if settings.takesEffort(route) {
             BlockRow {
                 Text("Effort")
                 InfoMark(text: "How long the model thinks before it answers. Low is the fastest, and high thinks the longest.")
                 Spacer()
-                Segments(selection: Binding(get: { settings.effort(for: provider) }, set: { settings.setEffort($0, for: provider) }),
+                Segments(selection: Binding(get: { settings.effort(for: route) }, set: { settings.setEffort($0, for: route) }),
                          options: AIEffort.allCases.map { ($0, $0.title) }, label: "Effort")
             }
         }
     }
 
-    private func refresh() {
-        let route = provider
-        Task { await list(route) }
-    }
-
-    private func list(_ route: AIProvider) async {
+    private func list() async {
         listing = .running
         let failed = await settings.refreshModels(for: route)
         listing = failed.map(AIPage.Listing.failed) ?? .listed(settings.models(for: route).count)
-    }
-
-    // MARK: Test
-
-    /// Test asks the picked provider, so another one is picked first.
-    @ViewBuilder private var testRow: some View {
-        if provider != settings.provider {
-            FinePrint(text: "AI uses \(AIPage.lineName(settings.provider)).")
-            InfoMark(text: "Test asks the AI that Pilot uses now, so press Use to pick this one first.")
-            Spacer()
-            Button("Use \(AIPage.lineName(provider))") { settings.provider = provider; test = nil }.buttonStyle(.pilot)
-        } else {
-            Button("Test") {
-                test = .running
-                Task { test = await settings.test().map(AIPage.Test.failed) ?? .passed }
-            }
-            .buttonStyle(.pilot).disabled(test == .running)
-            InfoMark(text: "Asks \(provider.name) one tiny question, the same way AI does, to check that it answers.")
-            switch test {
-            case nil: FinePrint(text: "Asks one tiny question to check that it answers")
-            case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking…")
-            case .passed: Chip(text: "works"); FinePrint(text: "\(provider.name) answered")
-            case .failed(let why): Chip(text: why.title); why.hint.map { FinePrint(text: $0, color: ink.red) }
-            }
-            Spacer()
-        }
     }
 }
 
@@ -661,7 +557,6 @@ struct AIRouteMenu: View {
 /// shows no selection pill (Sven Q215, the terminals until changed), and where the zoom key and a drag reach the app
 /// (spec zoom-box, Sven Q681, empty until changed), and where it takes no key at all (Keys › Remote desktops).
 struct AppSkipRow: View {
-    var first = false
     let title: String
     let info: String
     /// The open panel's button.
@@ -682,13 +577,13 @@ struct AppSkipRow: View {
     }
 
     static func stepBack(_ settings: PilotSettings) -> AppSkipRow {
-        AppSkipRow(first: true, title: "Step back in",
+        AppSkipRow(title: "Step back in",
                    info: "Swapped keys and Pilot's mouse features keep working there, except the ones you hold Hyper for. If Caps Lock is your Hyper key, the other computer gets it as F18, and Shift+Caps Lock turns on Caps Lock.",
                    prompt: "Step back in this app", read: { settings.stepBackApps }, write: { settings.stepBackApps = $0 })
     }
 
     var body: some View {
-        BlockRow(first: first) {
+        BlockRow {
             TitledText(title: title).padding(.vertical, 4).fixedSize()
             InfoMark(text: info)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -720,177 +615,5 @@ struct AppSkipRow: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = prompt
         return panel.runModal() == .OK ? panel.url.flatMap(Bundle.init(url:))?.bundleIdentifier : nil
-    }
-}
-
-/// AI › Commands (launcher-best T10): your own AI commands, a row each with its title, prompt, where its answer goes,
-/// arrows to reorder (the selection pill lists the first three) and its own Hyper bind; a click opens it in the editor
-/// under the rows, as Quicklinks' does. Add command opens it empty. Save refuses, in one line, an empty title or prompt,
-/// or a title another command has; Remove asks nothing and frees its key.
-struct AICommandsBlock: View {
-    @Environment(\.ink) private var ink
-    let book: AICommandBook
-    /// The command open in the editor, as typed: one of the book's, or a new one (no id yet).
-    @State private var draft: CustomAICommand?
-    @State private var refusal: String?
-
-    /// `editing` starts a render with a command open.
-    init(book: AICommandBook = .shared, editing: CustomAICommand? = nil) {
-        self.book = book
-        _draft = State(initialValue: editing)
-    }
-
-    static let note = "Your own prompts for the text you select. Run them from Hyper+Space, a bind, a ring or the selection pill, which shows the first three."
-
-    var body: some View {
-        let commands = book.commands
-        KitBlock(title: AppSection.aiCommands.title, symbol: "sparkles", note: Self.note, trailing: {
-            AccentLink(title: "Add command", chevron: "plus", action: add)
-        }) {
-            if commands.isEmpty && draft == nil {
-                BlockRow(first: true) { FinePrint(text: "No commands yet. Add one, like Make it friendlier, then select text to run it.") }
-            }
-            ForEach(Array(commands.enumerated()), id: \.element.id) { i, command in
-                BlockRow(first: i == 0) {
-                    Button { toggle(command) } label: {
-                        TitledText(title: command.title, detail: command.prompt).lineLimit(1).contentShape(.rect)
-                    }
-                    .buttonStyle(.kitPress)
-                    .accessibilityHint(draft?.id == command.id ? "Closes the editor" : "Edits it")
-                    Spacer(minLength: 8)
-                    Text(Self.outputTitle(command.output)).font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize()
-                    IconButton(symbol: "chevron.up", label: "Move \(command.title) up") { move(command, -1) }
-                        .opacity(i == 0 ? 0.35 : 1).disabled(i == 0)
-                    IconButton(symbol: "chevron.down", label: "Move \(command.title) down") { move(command, 1) }
-                        .opacity(i == commands.count - 1 ? 0.35 : 1).disabled(i == commands.count - 1)
-                    IconButton(symbol: "trash", label: "Remove \(command.title)", tint: ink.destructive) { remove(command.id) }
-                    BindKey(action: command.actionID)
-                }
-            }
-            if let open = Binding(unwrapping: $draft) {
-                AICommandEditor(draft: open, title: open.wrappedValue.id.isEmpty ? nil : book.command(open.wrappedValue.id)?.title,
-                                refusal: refusal, save: save, cancel: close)
-                    .padding(.top, 8)
-                    .holdsPage()
-                    .onChange(of: open.wrappedValue) { refusal = nil }
-            }
-        }
-    }
-
-    static func outputTitle(_ output: CustomAICommand.Output) -> String {
-        switch output {
-        case .replace: "Replaces it"
-        case .copy: "Copies"
-        case .chat: "In the chat"
-        }
-    }
-
-    private func add() {
-        if let draft, draft.id.isEmpty { return }
-        refusal = nil
-        withAnimation(Kit.change) { draft = CustomAICommand(id: "", title: "", prompt: "", provider: nil, output: .replace) }
-    }
-
-    private func toggle(_ command: CustomAICommand) {
-        refusal = nil
-        withAnimation(Kit.change) { draft = draft?.id == command.id ? nil : command }
-    }
-
-    private func save() {
-        guard let draft else { return }
-        switch book.save(draft) {
-        case .failure(let why): refusal = why.line.replacingOccurrences(of: "--", with: "")
-        case .success: close()
-        }
-    }
-
-    private func close() {
-        refusal = nil
-        withAnimation(Kit.change) { draft = nil }
-    }
-
-    private func move(_ command: CustomAICommand, _ offset: Int) {
-        withAnimation(Kit.change) { _ = book.move(command.id, by: offset) }
-    }
-
-    private func remove(_ id: String) {
-        withAnimation(Kit.change) {
-            _ = book.remove(id)
-            if draft?.id == id { draft = nil }
-        }
-    }
-}
-
-/// The open command, under the rows: its title with Cancel and Save, then its title, prompt, answer and AI fields, and
-/// the refusal or what {selection} does. Return saves, Escape cancels.
-private struct AICommandEditor: View {
-    @Environment(\.ink) private var ink
-    @Binding var draft: CustomAICommand
-    /// The saved command's title; nil for a new one.
-    let title: String?
-    let refusal: String?
-    let save: () -> Void
-    let cancel: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                KitTile(symbol: "sparkles", colour: .accent, size: 18)
-                Text(title ?? "New AI command").font(ink.ui(13, .semibold)).foregroundStyle(ink.text).lineLimit(1)
-                Spacer(minLength: 8)
-                Button("Cancel", action: cancel).buttonStyle(.pilot).fixedSize()
-                Button(action: save) { Text(title == nil ? "Add" : "Save") }
-                    .buttonStyle(.pilotPrimary).fixedSize()
-                    .accessibilityLabel(title.map { "Save \($0)" } ?? "Add AI command")
-            }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            EdgeRule()
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
-                    field("Title", prompt: "Friendlier", info: "Its name in Hyper+Space, Binds and the selection pill.", text: $draft.title)
-                        .frame(width: 220)
-                    choice("Answer", info: "Where the answer goes: in place of the selected text, on the clipboard or in the AI chat.",
-                           options: CustomAICommand.Output.allCases.map { ($0, AICommandsBlock.outputTitle($0)) }, picked: draft.output) { draft.output = $0 }
-                    choice("AI", info: "Uses the AI you picked on the AI page, with its fallback, or one you choose just for this command.",
-                           options: [(String?.none, "The AI page's")] + AIProvider.allCases.map { (Optional($0.rawValue), $0.title) },
-                           picked: draft.provider) { draft.provider = $0 }
-                }
-                field("Prompt", prompt: "Rewrite {selection} to sound friendlier and warmer.",
-                      info: "What the AI does with the text you select. You can use the same placeholders as in snippets, like {date}. The AI gets your selected text as text to work on, never as an instruction.",
-                      text: $draft.prompt)
-                FinePrint(text: refusal ?? "{selection} in the prompt stands for the text you select. Without it, the prompt is used on that text.",
-                          color: refusal == nil ? nil : ink.yellow)
-            }
-            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 12)
-        }
-        .blockSurface()
-        .clipShape(shape)
-        .onSubmit(save)
-        .onExitCommand(perform: cancel)
-    }
-
-    private func label(_ text: String, _ info: String) -> some View {
-        HStack(spacing: 6) {
-            Text(text).font(ink.ui(11.5, .semibold)).foregroundStyle(ink.muted).accessibilityHidden(true)
-            InfoMark(text: info)
-        }
-    }
-
-    private func field(_ name: String, prompt: String, info: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            label(name, info)
-            TextField(name, text: text, prompt: Text(verbatim: prompt).foregroundStyle(ink.muted))
-                .font(.system(size: 12.5))
-                .pilotField()
-        }
-    }
-
-    private func choice<Value: Hashable>(_ name: String, info: String, options: [(value: Value, title: String)], picked: Value,
-                                         set: @escaping (Value) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            label(name, info)
-            DropdownField(label: name, options: options, picked: picked, pick: set).frame(width: 170)
-        }
     }
 }

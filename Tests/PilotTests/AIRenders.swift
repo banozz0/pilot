@@ -12,7 +12,7 @@ import Testing
 /// columns) and 760 by 760 (one); the empty chat with an unready provider picked (one line and Set up…, and Setup with
 /// it); the empty chat with Claude Code (the Skills bubble, P29) at both sizes and its Skills list open, with an API key
 /// (no /extension, Q193), with codex signed in (the same skills, Q203) and with codex not yet signed in to Pilot's own Codex home (Sign in to Codex); a
-/// provider's set-up popover's content; and the Ask AI panel. Fake
+/// provider's set-up, as its popup holds it; and the Ask AI panel. Fake
 /// Keychain, network and CLIs: nothing is read, run or sent. Glass draws nothing offscreen; Sven's screenshot proves it.
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> PILOT_RESOURCES=Packaging swift test --filter AIRenders` (the skills)
 extension SharedLook {
@@ -129,12 +129,12 @@ struct AIRenders {
             }
         }
 
-        // A provider's set-up, as its line's button opens it: an API with no key, and the picked subscription.
+        // A provider's set-up, as its button opens it: an API with no key, and the picked subscription.
         for (name, style, theme) in Self.looks {
             (look.style, look.themeID) = (style, theme)
             for (state, route, ai) in [("setup-openai-no-key", AIProvider.openAI, unready), ("setup-claude-signed-in", .claudeCode, talking)]
             where only.map("\(name)-\(state)".contains) ?? true {
-                let view = OnSurface { AIProviderSetup(route: route, settings: ai) }
+                let view = OnSurface { AIProviderSetup(route: route, settings: ai, state: AISetupState()) }
                     .environment(engine).styled(.page(.ai), look: look).pilotTheme(look: look)
                 let rep = try #require(try await snapshot(rendering: view, scale: 1))
                 try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(name)-\(state).png"))
