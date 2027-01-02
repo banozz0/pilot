@@ -418,19 +418,24 @@ final class DrawnMenuItem: NSMenuItem {
 /// The system's own pop-up button, as SwiftUI's Picker shows one.
 final class DrawnPopUp: NSPopUpButton {
     private var pick: ((Int) -> Void)?
+    /// What it says: the page may not draw it anew after a pick.
+    private var shown = -1
     convenience init(_ label: String, _ titles: [String], at index: Int, pick: @escaping (Int) -> Void) {
         self.init(frame: .zero, pullsDown: false)
         addItems(withTitles: titles)
         selectItem(at: index)
-        self.pick = pick
+        (self.pick, shown) = (pick, index)
         target = self
         action = #selector(picked)
         setAccessibilityLabel(label)
     }
-    /// Picked by keyboard too: the page counts as used.
+    /// Picked by keyboard too: the page counts as used. A pick of what it says already changes nothing: the page may say
+    /// None or the default while a choice that can't be used now stays saved.
     @objc private func picked() {
         sequence(first: self as NSView, next: \.superview).lazy.compactMap { $0 as? DrawnView }.first?.touched()
-        pick?(indexOfSelectedItem)
+        guard indexOfSelectedItem != shown else { return }
+        shown = indexOfSelectedItem
+        pick?(shown)
     }
 
     private static var sizes: [[String]: CGSize] = [:]
