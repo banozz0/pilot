@@ -229,7 +229,7 @@ struct MenuBarStatusItemsTests {
     func captureClick() throws {
         let store = BarItemsStore(defaults: try Self.defaults()) { [:] }
         let host = Host()
-        var sources = Self.sources(SystemSamplerTests.sampler(SystemSamplerTests.Counter()))
+        let sources = Self.sources(SystemSamplerTests.sampler(SystemSamplerTests.Counter()))
         var ran: [String] = []
         sources.registered = { ids in Dictionary(uniqueKeysWithValues: ids.filter { $0 != "captures.editLast" }.map { ($0, $0 == "captures.area" ? "⇪ S" : nil) }) }
         sources.runAction = { ran.append($0) }

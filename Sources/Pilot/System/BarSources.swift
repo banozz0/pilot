@@ -18,9 +18,9 @@ final class BarSources {
     /// The Pilot icon's number, or off, or ! for secure input (Engine.menuBarTitle).
     let pilotTitle: @MainActor () -> String
     /// Accessibility is missing: Pilot's icon warns.
-    var pilotAlert: @MainActor () -> Bool = { false }
+    let pilotAlert: @MainActor () -> Bool
     /// Pilot's dropdown (card agent-bo-95422912), hung from Pilot's item in either bar.
-    var dropdown: @MainActor () -> AnyView = { AnyView(EmptyView()) }
+    let dropdown: @MainActor () -> AnyView
     /// Opens an app by bundle id: the clock's date opens Calendar (card agent-bo-95423011); a fake in tests.
     var openApp: @MainActor (String) -> Void = { bundle in RunCaller.with("bar item") { _ = AppsModule.open(bundle: bundle) } }
     /// Runs the Power item's lock, sleep, restart, shut down and log out; a fake in tests.
@@ -48,12 +48,10 @@ final class BarSources {
     var cycleLayout: @MainActor (String) -> Void = { Engine.shared?.layouts.cycle($0) }
 
     init(readings: BarReadings, observers: EngineObservers, sampler: SystemSampler, keepAwake: KeepAwake, timer: ExtensionTimer,
-         extensionBar: ExtensionBar = .shared, pilotTitle: @escaping @MainActor () -> String, pilotAlert: (@MainActor () -> Bool)? = nil,
-         dropdown: (@MainActor () -> AnyView)? = nil) {
+         extensionBar: ExtensionBar = .shared, pilotTitle: @escaping @MainActor () -> String, pilotAlert: @escaping @MainActor () -> Bool = { false },
+         dropdown: @escaping @MainActor () -> AnyView = { AnyView(EmptyView()) }) {
         self.readings = readings; self.observers = observers; self.sampler = sampler; self.keepAwake = keepAwake; self.timer = timer
-        self.extensionBar = extensionBar; self.pilotTitle = pilotTitle
-        if let pilotAlert { self.pilotAlert = pilotAlert }
-        if let dropdown { self.dropdown = dropdown }
+        self.extensionBar = extensionBar; self.pilotTitle = pilotTitle; self.pilotAlert = pilotAlert; self.dropdown = dropdown
     }
 
     func inputs(for entries: [BarEntry]) -> BarInputs {

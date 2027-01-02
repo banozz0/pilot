@@ -3,7 +3,7 @@
 /// change makes a new one and no other holder sees it. For values made once and held in many places, never one a hot loop changes.
 @propertyWrapper
 public struct Held<Value> {
-    private final class Box {
+    fileprivate final class Box {
         let value: Value
         init(_ value: Value) { self.value = value }
     }
@@ -20,5 +20,5 @@ extension Held: Equatable where Value: Equatable {
     public static func == (a: Held, b: Held) -> Bool { a.box === b.box || a.box.value == b.box.value }
 }
 
-/// Checked by hand: the box never changes once made.
-extension Held: @unchecked Sendable where Value: Sendable {}
+extension Held.Box: Sendable where Value: Sendable {}
+extension Held: Sendable where Value: Sendable {}
