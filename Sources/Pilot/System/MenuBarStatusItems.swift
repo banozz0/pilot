@@ -25,7 +25,7 @@ final class BarItemsStore {
     var settings: BarSettings {
         didSet {
             guard loadError == nil else { _settings = oldValue; return }
-            if held == nil { save() }
+            if held == nil, settings != oldValue { save() }
         }
     }
     /// The settings as they stood when a drag began changing them in memory (the spacer's stretch): while held a change
@@ -39,13 +39,42 @@ final class BarItemsStore {
     func release(restore: Bool = false) {
         guard let before = held else { return }
         if restore { settings = before }
+        // The main app's bar changed meanwhile: the drag's width goes into that one, as the bar goes back whole.
+        let width = settings.entry(.spacer).width
+        if var now = late, width != before.entry(.spacer).width {
+            now.setSpacer(width: width)
+            (settings, late) = (now, nil)
+        }
         held = nil
-        if settings != before { save() }
+        defer { late = nil }
+        if let late { takeLate(late) } else if settings != before { save() }
     }
 
     private func save() {
-        guard loadError == nil else { return }
-        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.key) }
+        guard loadError == nil, let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: Self.key)
+        // The settings window edits a copy of its own: each change goes there too, but not one it just sent.
+        if !SettingsRole.isOn { StoreSync.changed(Self.key, data, itsOwn: taking) }
+    }
+    @ObservationIgnored private var taking = false
+    /// The bar as the main app changed it during a drag here: taken once the drag ends.
+    @ObservationIgnored private var late: BarSettings?
+    /// It goes the way any change from there goes, so it is not sent back as the window's own.
+    @ObservationIgnored var takeLate: @MainActor (BarSettings) -> Void = { now in
+        if let data = try? JSONEncoder().encode(now) { StoreSync.adopt("defaults:\(BarItemsStore.key)", data) }
+    }
+
+    /// The main app's: what the settings window sent (StoreSync).
+    func take(_ sent: BarSettings) {
+        taking = true
+        settings = sent
+        taking = false
+    }
+
+    /// The settings window's: takes what the main app holds after a change there; nil where there is nothing to take.
+    func adopt(_ now: BarSettings) -> (() -> Void)? {
+        guard loadError == nil, held == nil else { late = now; return nil }
+        return now == settings ? nil : { self.settings = now }
     }
     /// Which bar the Menu bar page shows and + edits (Menu bar, Top bar or Both), kept across launches: it was the page's
     /// own state, so every launch opened on Menu bar (Sven, 2026-10-10).

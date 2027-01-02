@@ -394,6 +394,23 @@ struct SettingsProcessRouteTests {
         #expect(!main.isHidden(["route-page-mic"], in: .soundInput))
     }
 
+    @Test("What the bar keeps in its own data is not also sent as settings, which reached Pilot's old bar first (review of the lost edits, 2027-01-02)")
+    func barKeysGoWithTheBar() throws {
+        let child = Self.materialSide(), before = SettingsForwarder.read(child.schema)
+        child.schema.registerStatsBar(child.bar)
+        child.bar.background = .clear
+        child.bar.settings.clock = try #require(TopBarClockFormat.presets.map(\.format).first { $0 != child.bar.settings.clock })
+        child.bar.settings.set(.clock, style: try #require(BarKind.clock.styles.first { $0 != child.bar.settings.entry(.clock).style }))
+        child.bar.settings.clockZone = "Asia/Tokyo"
+        child.bar.settings.clockEvents.toggle()
+        child.bar.settings.combineProcesses.toggle()
+        child.bar.settings.setReadingsLook(try #require(BarSettings.ReadingsLook.allCases.first { $0 != child.bar.settings.readingsLook }))
+        let now = SettingsForwarder.read(child.schema)
+        #expect(SettingsForwarder.moved(now, since: before, seeded: true).map(\.key) == ["bar.background"])
+        // A window that could not start from Pilot's own bar sends no bar, so there they still go.
+        #expect(SettingsForwarder.moved(now, since: before, seeded: false).count == 7)
+    }
+
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
     func anExtensionsSettingReachesTheMainApp() async throws {
         let verbs = ControlVerbs()
@@ -414,4 +431,80 @@ struct SettingsProcessRouteTests {
                                          peer: Self.child)
         #expect(!notJSON.ok, "bytes that are no settings object never replace the file")
     }
+}
+
+extension SharedLook {
+/// The bar both processes edit, in the suites that change it one at a time.
+@MainActor @Suite("The bar in the settings window")
+struct BarInTheWindowTests {
+    @Test("An edit on the Menu bar page keeps what changed in the bar outside the settings window while it was open (review of the Menu bar page, 2027-01-02)")
+    func aBarChangeOutsideTheWindowStays() async throws {
+        let main = BarItemsStore.shared, verbs = ControlVerbs(), kept = main.settings, name = "defaults:\(BarItemsStore.key)"
+        defer { main.settings = kept }
+        StoreSync.registerVerb(verbs)
+        let sent = OSAllocatedUnfairLock(initialState: [Data]())
+        let watcher = ControlWatch.shared.add([.store]) { event in
+            guard event.fields["name"]?.string == name, let data = event.fields["data"]?.string.flatMap({ Data(base64Encoded: $0) }) else { return }
+            sent.withLock { $0.append(data) }
+        }
+        defer { ControlWatch.shared.remove(watcher) }
+        // The window's copy as it opened, then a change in the real bar, then an edit on the page, which saves the copy whole.
+        let page = BarItemsStore(defaults: try SettingsProcessRouteTests.defaults()) { [:] }
+        page.settings = main.settings
+        page.takeLate = { page.adopt($0)?() }
+        let (outside, inside) = (!main.settings.entry(.memory).on, !main.settings.entry(.cpu).on)
+        main.settings.set(.memory, on: outside)
+        // It comes during a drag on the page that is then given up.
+        page.hold()
+        if let data = sent.withLock({ $0.last }) { page.adopt(try JSONDecoder().decode(BarSettings.self, from: data))?() }
+        page.release(restore: true)
+        page.settings.set(.cpu, on: inside)
+        // The page's store tells too in this one process, so only what comes after its send counts as sent back.
+        let window = page.settings, told = sent.withLock { $0.count }
+        let answer = await verbs.answer(ControlRequest(verb: "store-write", args: [name, try JSONEncoder().encode(window).base64EncodedString()]), peer: SettingsProcessRouteTests.child)
+        #expect(answer.ok, "\(answer.error?.message ?? "")")
+        #expect(main.settings.entry(.cpu).on == inside, "the page's own edit arrived")
+        #expect(main.settings.entry(.memory).on == outside, "the change made outside the window was put back")
+        #expect(!sent.withLock { $0 }.dropFirst(told).contains { (try? JSONDecoder().decode(BarSettings.self, from: $0)) == window }, "what the window sent is not sent back to it")
+    }
+
+    @Test("A change in the bar that came during a drag is handed on as Pilot's, not kept as the window's own")
+    func lateChangeIsPilots() throws {
+        let page = BarItemsStore(defaults: try SettingsProcessRouteTests.defaults()) { [:] }, before = page.settings
+        var (handed, outside) = ([BarSettings](), before)
+        outside.set(.memory, on: !before.entry(.memory).on)
+        page.takeLate = { handed.append($0) }
+        page.hold()
+        #expect(page.adopt(outside) == nil)
+        page.release()
+        #expect(handed == [outside] && page.settings == before)
+    }
+
+    @Test("What a command changed in the bar during a spacer's drag stays, whether the drag changed the width or not (review of the lost edits, 2027-01-02)", arguments: [true, false], [true, false])
+    func commandDuringADragStays(_ stretched: Bool, _ switched: Bool) async throws {
+        let page = BarItemsStore.shared, kept = page.settings, take = page.takeLate, seeded = SettingsSeed.seeded, zone = "bar.clockZone"
+        let old = try SettingsSchema.live.get(zone)
+        page.takeLate = { page.adopt($0)?() }
+        SettingsSeed.seeded = true
+        // `pilot set bar.clockZone`, and with `switched` an item too: Pilot tells the bar, then the setting.
+        var outside = kept
+        outside.clockZone = "Asia/Tokyo"
+        if switched { outside.set(.memory, on: !kept.entry(.memory).on) }
+        page.hold()
+        #expect(page.adopt(outside) == nil)
+        await SettingsForwarder.adopt(zone, .string("Asia/Tokyo"))
+        #expect(page.settings.clockZone == "Asia/Tokyo", "the setting told on its own is left out")
+        if stretched {
+            page.settings.setSpacer(width: 77)
+            outside.setSpacer(width: 77)
+        }
+        page.release()
+        #expect(page.settings == outside)
+        let saved = UserDefaults.pilot().data(forKey: BarItemsStore.key).flatMap { try? JSONDecoder().decode(BarSettings.self, from: $0) }
+        #expect(!stretched || saved == outside, "the drag's width is not saved")
+        await SettingsForwarder.adopt(zone, old)
+        (page.takeLate, SettingsSeed.seeded) = (take, seeded)
+        page.settings = kept
+    }
+}
 }
