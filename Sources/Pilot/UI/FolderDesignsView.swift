@@ -534,7 +534,7 @@ struct FolderDesignsView: View {
         .contextMenu {
             if item.design != .own {
                 let starred = FolderStars.shared.contains(item.design.id)
-                Button(starred ? "Unstar" : "Star") { FolderStars.shared.set(item.design.id, !starred) }
+                Button(starred ? FolderStars.unstar : FolderStars.star) { FolderStars.shared.set(item.design.id, !starred) }
             }
             if let remove { Button("Remove from Your designs", action: remove) }
         }

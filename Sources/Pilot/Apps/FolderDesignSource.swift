@@ -45,7 +45,7 @@ final class FolderDesignSource: MenuSource {
         // A design of yours wears its picture, read from Pilot's copy. Star is second, so the footer shows its ⌘S.
         func design(_ d: FolderDesign, icon: MenuIcon, section: String) -> MenuEntry {
             var row = MenuEntry(title: d.title, target: .action("folders.design:\(d.id)"), keywords: "folder design", icon: icon)
-            row.ownActions = [apply, stars.contains(d.id) ? "Unstar" : "Star", own] + (include.map { [$0] } ?? [])
+            row.ownActions = [apply, stars.contains(d.id) ? FolderStars.unstar : FolderStars.star, own] + (include.map { [$0] } ?? [])
             row.ownKeys = [nil, Self.starKey, Self.ownKey] + (include == nil ? [] : [Self.includeKey])
             row.section = stars.contains(d.id) ? "Starred" : section
             return row
@@ -89,7 +89,7 @@ final class FolderDesignSource: MenuSource {
             }
         }
         if index == 1, row.ownKeys?[1] == Self.starKey {
-            let on = row.ownActions?[1] == "Star"
+            let on = row.ownActions?[1] == FolderStars.star
             return .keep(clear: false, back: false) { [self] in
                 FolderStars.shared.set(String(id.dropFirst("folders.design:".count)), on)
                 show(rows())

@@ -13,8 +13,9 @@ extension ControlVerbs {
 
 extension SettingsSchema {
     /// The app's settings, on the live stores the pages bind to, made on the first `get`, `set` or `settings`, so launch
-    /// opens no store (nor AISettings' Keychain checks) early.
-    static let live: SettingsSchema = {
+    /// opens no store (nor AISettings' Keychain checks) early. Kept once made with the engine up; before, each ask makes its own.
+    static var live: SettingsSchema {
+        if let made { return made }
         let schema = SettingsSchema()
         schema.registerPart1(general: Engine.shared.map { ($0.settings, $0.hyperSwitch) }, look: .shared, clipboard: .shared, recording: .clipboard,
                              files: .shared, passwords: .shared, folders: .shared, giphy: Giphy.keychain, ai: .shared)
@@ -39,11 +40,13 @@ extension SettingsSchema {
                                  bar: .shared, topBar: engine.topBar, wallpaper: .shared, pilotSwitch: engine.pilotSwitch)
             schema.registerDock(engine.dock)
             schema.registerMaterial(.of(.shared))
+            made = schema
         } else {
-            log.error("settings: asked before the engine was up, so General and part 2's keys are missing until Pilot restarts")
+            log.error("settings: asked before the engine was up, so this answer lacks General and part 2's keys")
         }
         return schema
-    }()
+    }
+    static var made: SettingsSchema?
 
     /// Part 1's families, one per page; the app and the tests register the same ones.
     /// General's needs the engine's settings and Hyper switch, so it is left out until the engine is up.

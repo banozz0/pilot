@@ -11,6 +11,8 @@ import PilotCore
 final class FolderStars {
     static let shared = FolderStars()
     static let key = "folders.starred"
+    /// What the menus' action on a design is called: one that puts its star on, one that takes it off.
+    static let star = "Star", unstar = "Unstar"
 
     private(set) var ids: [String] { didSet { defaults.set(ids, forKey: Self.key) } }
     @ObservationIgnored private let defaults: UserDefaults

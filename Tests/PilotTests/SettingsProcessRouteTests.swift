@@ -600,9 +600,25 @@ extension SharedLook {
 /// The bar both processes edit, in the suites that change it one at a time.
 @MainActor @Suite("The bar in the settings window")
 struct BarInTheWindowTests {
-    /// A change in the bar reads every setting, and one of these tests may be the run's first to: read with no engine up, the
-    /// live list lacks General and part 2's for the rest of the run.
-    init() { withExtendedLifetime(Engine()) { _ = SettingsSchema.live } }
+    /// A change in the bar reads every setting, and one of these tests may be the run's first to: the live list has General
+    /// and part 2's only once an engine was up. An engine takes `shared` as it starts: another test's goes back.
+    init() {
+        let was = Engine.shared
+        withExtendedLifetime(Engine()) { _ = SettingsSchema.live }
+        Engine.shared = was
+    }
+
+    @Test("The settings list asked for before the engine is up has General's and the bar's keys once it is (the bar's suites, 2027-01-02)")
+    func settingsAskedEarlyAreNotKept() throws {
+        let (was, made) = (Engine.shared, SettingsSchema.made)
+        defer { (Engine.shared, SettingsSchema.made) = (was, made) }
+        (Engine.shared, SettingsSchema.made) = (nil, nil)
+        #expect(throws: ControlError.self) { try SettingsSchema.live.setting("zoom.modifier") }
+        try withExtendedLifetime(Engine()) {
+            for key in ["zoom.modifier", "bar.clockZone"] { _ = try SettingsSchema.live.setting(key) }
+            #expect(SettingsSchema.live === SettingsSchema.live)
+        }
+    }
 
     @Test("An edit on the Menu bar page keeps what changed in the bar outside the settings window while it was open (review of the Menu bar page, 2027-01-02)")
     func aBarChangeOutsideTheWindowStays() async throws {

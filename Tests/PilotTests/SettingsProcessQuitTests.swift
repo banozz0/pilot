@@ -88,8 +88,7 @@ struct SettingsProcessLightTests {
         private(set) var spares: [(pid: pid_t, output: FileHandle)] = []
 
         init() {
-            // A spare's start reads every setting: read first with no engine up, the live list lacks General and part 2's for
-            // the rest of the run.
+            // A spare's start reads every setting: the live list has General and part 2's only once an engine was up.
             withExtendedLifetime(Engine()) { _ = SettingsSchema.live }
             process.staysWarm = .milliseconds(300)
             // Weak: a start still waiting when its test has given up comes after the rig is gone.
