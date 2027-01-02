@@ -140,6 +140,7 @@ public final class Diagnostics: Sendable {
             if ticks {
                 tick(nanos: now)
                 MemoryLog.looking?.look()
+                MemoryLog.shared?.closeStep()
             }
             let next = min(look, due)
             // A stall's own line stays sharp; an idle look may come a quarter second late, so the kernel batches its wakeup.
