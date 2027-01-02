@@ -36,7 +36,7 @@ struct BarActionsWiringTests {
 
     @Test("A click anywhere on the clock opens its popover, never Calendar (SPEC story 168)")
     func clockOpensPopover() {
-        var sources = Self.sources(Engine())
+        let sources = Self.sources(Engine())
         var opened: [String] = []
         sources.openApp = { opened.append($0) }
         let parts = BarParts.parts(BarSettings.defaults.entry(.clock), BarInputs())!

@@ -294,7 +294,7 @@ struct ExplainerFilmRenders {
             let windows = try AeroWindow.parse(Self.windows(state.spaces))
             let observers = EngineObservers()
             observers.tiler.seed(focused: state.focused, occupied: OccupiedWorkspace.list(windows), windows: windows, perMonitor: monitors)
-            var sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
+            let sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
                                      timer: ExtensionTimer(), pilotTitle: { state.focused })
             sources.extensionBar = weather.bar
             try writeRender(InstrumentTopBarRenders.Bar(sides: sides, sources: sources, look: Look.shared, lights: BarDropLights(open: state.lit))
@@ -307,7 +307,7 @@ struct ExplainerFilmRenders {
         let windows = try AeroWindow.parse(Self.windows(["1", "1", "2"]))
         let observers = EngineObservers()
         observers.tiler.seed(focused: "1", occupied: OccupiedWorkspace.list(windows), windows: windows, perMonitor: monitors)
-        var sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
+        let sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
                                  timer: ExtensionTimer(), pilotTitle: { "1" })
         sources.extensionBar = tea.bar
         try writeRender(InstrumentTopBarRenders.Bar(sides: sides, sources: sources, look: Look.shared).frame(width: 1920, height: 32),
@@ -980,7 +980,7 @@ struct ExplainerFilmRenders {
         observers.tiler.seed(focused: "1", occupied: OccupiedWorkspace.list(windows), windows: windows, perMonitor: monitors)
         // The page's own strip shows the film's workspaces too.
         engine.observers.tiler.seed(focused: "1", occupied: OccupiedWorkspace.list(windows), windows: windows, perMonitor: monitors)
-        var sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
+        let sources = BarSources(readings: bar, observers: observers, sampler: .shared, keepAwake: KeepAwake(power: SetupKeepAwakeTests.FakePower()),
                                  timer: ExtensionTimer(), pilotTitle: { "1" })
         sources.extensionBar = weather.bar
         var moved = s
