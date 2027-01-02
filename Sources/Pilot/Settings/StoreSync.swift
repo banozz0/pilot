@@ -45,7 +45,7 @@ enum StoreSync {
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
         "defaults:\(BarItemsStore.key)": { data in
             let store = BarItemsStore.shared, before = store.settings.extensionItems
-            store.settings = try JSONDecoder().decode(BarSettings.self, from: data)
+            store.take(try JSONDecoder().decode(BarSettings.self, from: data))
             // One just placed says something at once, as the page's own nudge asks where no process is between.
             if store.settings.extensionItems != before { ExtensionBar.shared.nudge() }
         },
@@ -127,15 +127,24 @@ enum StoreSync {
 
     static func fields(_ key: String, _ data: Data) -> [String: JSONValue] { ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())] }
 
-    /// The child's: the dock as the main app holds it now. An edit here not sent yet wins, as it is the newer one.
+    /// The child's: a blob as the main app holds it now. An edit here not sent yet wins, as it is the newer one.
     static func adopt(_ name: String, _ data: Data) {
-        guard name == "defaults:\(DockController.settingsKey)", let suite = UserDefaults.runStore, let dock = Engine.shared?.dock, waiting[name] == nil,
-              !SettingsForwarder.isUnsent(DockController.settingsKey), let held = try? JSONDecoder().decode(DockSettings.self, from: data) else { return }
-        dock.adopt(held)
-        known[name] = suite.data(forKey: DockController.settingsKey)
-        SettingsForwarder.took(DockController.settingsKey)
+        let key = String(name.dropFirst("defaults:".count))
+        guard let suite = UserDefaults.runStore, let adopt = adopts[key], waiting[name] == nil, !SettingsForwarder.isUnsent(key),
+              SettingsForwarder.taking(key, { adopt(data) }) else { return }
+        known[name] = suite.data(forKey: key)
         storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
     }
+
+    /// How the child takes each blob; false where it holds that already, or cannot take it.
+    private static let adopts: [String: @MainActor (Data) -> Bool] = [
+        BarItemsStore.key: { data in (try? JSONDecoder().decode(BarSettings.self, from: data)).map(BarItemsStore.shared.adopt) ?? false },
+        DockController.settingsKey: { data in
+            guard let dock = Engine.shared?.dock, let held = try? JSONDecoder().decode(DockSettings.self, from: data), held.saved != dock.stored else { return false }
+            dock.adopt(held)
+            return true
+        },
+    ]
 
     /// The child's: the main app wrote `name`, so its store reads the file again.
     static func reload(_ name: String) {

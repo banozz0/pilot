@@ -82,15 +82,16 @@ enum WatchFeeds {
         }
     }
 
-    /// A followed kind's last fields, for a new watcher.
-    static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
-        // The dock may have changed between the window's copy of the settings and its watch.
+    /// A followed kind's last fields, for a new watcher: an event each.
+    static func now(_ kind: ControlWatch.Kind) -> [[String: JSONValue]] {
+        // The bar and the dock may have changed between the window's copy of the settings and its watch.
         if kind == .store {
-            guard let dock = Engine.shared?.dock, let data = try? JSONEncoder().encode(dock.stored) else { return nil }
-            return StoreSync.fields(DockController.settingsKey, data)
+            let bar = BarItemsStore.shared.loadError == nil ? try? JSONEncoder().encode(BarItemsStore.shared.settings) : nil
+            let dock = (Engine.shared?.dock).flatMap { try? JSONEncoder().encode($0.stored) }
+            return [bar.map { StoreSync.fields(BarItemsStore.key, $0) }, dock.map { StoreSync.fields(DockController.settingsKey, $0) }].compactMap(\.self)
         }
-        guard case .object(let fields)? = last[kind] else { return nil }
-        return fields
+        guard case .object(let fields)? = last[kind] else { return [] }
+        return [fields]
     }
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
