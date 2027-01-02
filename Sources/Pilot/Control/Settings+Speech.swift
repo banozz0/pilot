@@ -29,7 +29,7 @@ extension SettingsSchema {
     /// The apps where Hyper+drag shows no selection pill (Sven Q215), on AI › Setup's keys.
     func registerSelection(_ tools: SelectionTools) {
         register([
-            .text(SelectionPill.skipKey, "Apps without the selection pill", note: "Hyper+drag shows no pill there. Separate bundle ids with commas.", page: "ai",
+            .text(SelectionPill.skipKey, "Apps without the selection pill", note: "Hyper+drag shows no pill there. Separate bundle ids with commas.", page: "aiKeys",
                   standard: SelectionPill.standardSkip.joined(separator: ","),
                   read: { tools.skipped.joined(separator: ",") },
                   write: { tools.skipped = $0.split(separator: ",").map(String.init) }),
