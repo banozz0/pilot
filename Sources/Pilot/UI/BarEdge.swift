@@ -45,33 +45,48 @@ extension View {
 
 private struct EdgeFade: ViewModifier {
     let edges: VerticalEdge.Set
-    /// How far into the fade each edge is; still once past it, so a long scroll redraws nothing.
-    @State private var depth = Depth()
-
-    struct Depth: Equatable {
-        var top: CGFloat = 0, bottom: CGFloat = 0
-    }
+    @State private var depth = EdgeDepth()
 
     func body(content: Content) -> some View {
-        let depth = BarEdge.lined ? Depth() : depth, edges = edges
+        let edges = edges
         content
-            .onScrollGeometryChange(for: Depth.self) { scroll in
+            .onScrollGeometryChange(for: EdgeDepth.Edges.self) { scroll in
                 let above = scroll.contentOffset.y + scroll.contentInsets.top
                 let below = scroll.contentSize.height - scroll.containerSize.height - above
-                return Depth(top: edges.contains(.top) ? BarEdge.depth(above) : 0, bottom: edges.contains(.bottom) ? BarEdge.depth(below) : 0)
-            } action: { self.depth = $1 }
+                return .init(top: edges.contains(.top) ? BarEdge.depth(above) : 0, bottom: edges.contains(.bottom) ? BarEdge.depth(below) : 0)
+            } action: { depth.edges = $1 }
             // The content fades, not a strip of ground over it: on glass a strip would show.
-            .mask {
-                VStack(spacing: 0) {
-                    if depth.top > 0 { ramp(depth.top, .top, .bottom) }
-                    Color.black
-                    if depth.bottom > 0 { ramp(depth.bottom, .bottom, .top) }
-                }
-            }
+            .mask { EdgeMask(edges: edges, depth: depth) }
+    }
+}
+
+/// How far into the fade each edge is; still once past it, so a long scroll redraws nothing. Held apart from EdgeFade, which
+/// never reads it: a step of the fade redraws the mask alone.
+@MainActor @Observable private final class EdgeDepth {
+    struct Edges: Equatable {
+        var top: CGFloat = 0, bottom: CGFloat = 0
+    }
+    var edges = Edges()
+}
+
+/// A fixed ramp at each edge, covered as far as the edge is not in the fade: only the cover's opacity changes as it scrolls.
+private struct EdgeMask: View {
+    let edges: VerticalEdge.Set
+    let depth: EdgeDepth
+
+    var body: some View {
+        let depth = BarEdge.lined ? EdgeDepth.Edges() : depth.edges
+        VStack(spacing: 0) {
+            if edges.contains(.top) { ramp(depth.top, .top, .bottom) }
+            Color.black
+            if edges.contains(.bottom) { ramp(depth.bottom, .bottom, .top) }
+        }
     }
 
     private func ramp(_ depth: CGFloat, _ from: UnitPoint, _ to: UnitPoint) -> some View {
-        LinearGradient(colors: [.black.opacity(1 - depth / BarEdge.fade), .black], startPoint: from, endPoint: to).frame(height: BarEdge.fade)
+        LinearGradient(colors: [.clear, .black], startPoint: from, endPoint: to)
+            .overlay { Color.black.opacity(1 - depth / BarEdge.fade) }
+            .frame(height: BarEdge.fade)
     }
 }
 
