@@ -47,12 +47,13 @@ struct GiphyRenders {
     }
 
     /// Stickers and GIFs with "dance" typed: one GIF of the folder, then GIPHY's (or the key row).
+    /// Its name has no "fl": Vision read "dance floor" as "dance tloor" once the lines round the list were gone.
     static func model(web: Bool, key: Bool = true, kind: Giphy.Kind = .gifs) throws -> MenuModel {
         AppsModule.keepWebThumbnails(Dictionary(uniqueKeysWithValues: try gifs.enumerated().map { ($1.id, try gif(CGFloat($0) * 0.3)) }))
         var nav = MenuNavigator(entries: [], branch: .stickers)
         nav.provide(.file, home: .stickers, [Stickers.folderRow])
         nav.query = "dance"
-        let local = MenuEntry(title: "dance floor", target: .sticker(.image("/tmp/pilot-render/dance floor.gif")), home: .stickers,
+        let local = MenuEntry(title: "dance moves", target: .sticker(.image("/tmp/pilot-render/dance moves.gif")), home: .stickers,
                               inSearch: false)
         let giphy = key ? (web ? Giphy.entries(gifs, query: "dance") : []) : [Giphy.keyRow(refused: false, query: "dance")]
         nav.provide(.sticker, home: .stickers, [local] + giphy)
@@ -110,9 +111,9 @@ struct GiphyRenders {
         defer { look.style = saved }
         for style in PilotStyle.allCases {
             look.style = style
-            for (name, model, lines) in [("web", try Self.model(web: true), ["GIFs", "Stickers", "Happy Dance", "Dance Party", "Dancing Cat", "dance floor", "Powered by", "GIPHY"]),
+            for (name, model, lines) in [("web", try Self.model(web: true), ["GIFs", "Stickers", "Happy Dance", "Dance Party", "Dancing Cat", "dance moves", "Powered by", "GIPHY"]),
                                          ("stickers", try Self.model(web: true, kind: .stickers), ["GIFs", "Stickers", "Happy Dance", "Powered by"]),
-                                         ("no-key", try Self.model(web: false, key: false), ["GIFs", "Stickers", "Add a GIPHY key", "dance floor"])] {
+                                         ("no-key", try Self.model(web: false, key: false), ["GIFs", "Stickers", "Add a GIPHY key", "dance moves"])] {
                 let rep = try Self.render(model)
                 if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                     try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "giphy-\(style.rawValue)-\(name).png"))
