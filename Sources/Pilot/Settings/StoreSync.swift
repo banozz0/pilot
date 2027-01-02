@@ -210,7 +210,7 @@ enum StoreSync {
     }
 
     private static var chain: Task<Void, Never>?
-    /// Each store's newest bytes not sent yet: a burst of saves goes as its last.
+    /// Each store's newest bytes not sent yet: a burst of saves goes as its last, a list's changes each.
     private static var waiting: [String: Data] = [:]
     /// The store sent last, until the main app has answered it.
     private static var unanswered: String?
@@ -241,20 +241,25 @@ enum StoreSync {
     /// Where a queued verb goes; a test records it.
     static var sender: @MainActor (ControlRequest) async -> ControlAnswer = { await SettingsMirror.shared.send($0) }
 
-    /// One store's bytes to the main app, after the ones before it.
-    static func send(_ name: String, _ data: Data) {
+    /// Where a store's bytes go; a test records it.
+    static var writer: @MainActor (ControlRequest) async -> ControlAnswer? = { await SettingsLink()?.send($0) }
+
+    /// One store's bytes to the main app, after the ones before it. `each`: a change to a list, not the list, so every one
+    /// goes, in order.
+    static func send(_ name: String, _ data: Data, each: Bool = false) {
         guard targets[name] != nil || extensionID(name) != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
         // A blob only once the stores started as the main app's; never bytes the main app already holds.
-        guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), known[name] != data else { return }
+        guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), each || known[name] != data else { return }
         known[name] = data
-        guard waiting.updateValue(data, forKey: name) == nil else { return }
+        let place = each ? UUID().uuidString : name
+        guard waiting.updateValue(data, forKey: place) == nil else { return }
         let before = chain
         chain = Task { @MainActor in
             await before?.value
-            guard let data = waiting.removeValue(forKey: name), let link = SettingsLink() else { return }
+            guard let data = waiting.removeValue(forKey: place) else { return }
             unanswered = name
             defer { unanswered = nil }
-            let answer = await link.send(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()]))
+            guard let answer = await writer(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()])) else { return }
             storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
         }
     }

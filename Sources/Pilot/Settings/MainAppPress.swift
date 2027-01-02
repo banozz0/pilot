@@ -28,6 +28,11 @@ enum MainApp {
     static let valueRoute: SendValue? = PilotFolder.readOnly ? forward : nil
     private static func forward(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data) } }
 
+    /// The same for one change to a list the main app changes too: it goes alone and is made to the main app's own list, so
+    /// what changed there while the window was open stays. None is merged with the next.
+    static let changeRoute: SendValue? = PilotFolder.readOnly ? change : nil
+    static func change(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data, each: true) } }
+
     /// A list's edit as its collection's verbs: a remove for each entry gone, then an add for each new one.
     static func send(_ send: Send, from old: some Sequence<String>, to new: some Sequence<String>,
                      remove: (String) -> [String], add: (String) -> [String]) {

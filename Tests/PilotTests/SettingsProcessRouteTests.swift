@@ -411,6 +411,23 @@ struct SettingsProcessRouteTests {
         #expect(SettingsForwarder.moved(now, since: before, seeded: false).count == 7)
     }
 
+    @Test("A theme favourite from the settings window keeps what the carousel changed while it was open")
+    func themeFavouritesKeepTheCarousels() throws {
+        let main = WallpaperSettings(defaults: try Self.defaults())
+        main.toggleThemeFavourite("nord")
+        main.toggleThemeFavourite("gruvbox")
+        // The window's copy as it opened; then one more in the carousel, and a theme deleted.
+        let window = WallpaperSettings(defaults: try Self.defaults())
+        for id in main.themeFavourites { window.toggleThemeFavourite(id) }
+        window.mainValue = { _, data in try? main.adoptThemeFavourites(data) }
+        main.toggleThemeFavourite("everforest")
+        main.forgetThemeFavourite("gruvbox")
+        window.toggleThemeFavourite("tokyo-night")
+        #expect(main.themeFavourites == ["nord", "everforest", "tokyo-night"])
+        window.toggleThemeFavourite("nord")
+        #expect(main.themeFavourites == ["everforest", "tokyo-night"])
+    }
+
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
     func anExtensionsSettingReachesTheMainApp() async throws {
         let verbs = ControlVerbs()
