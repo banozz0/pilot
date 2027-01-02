@@ -61,7 +61,7 @@ private struct EdgeFade: ViewModifier {
 }
 
 /// How far into the fade each edge is; still once past it, so a long scroll redraws nothing. Held apart from EdgeFade, which
-/// never reads it: a step of the fade redraws the mask alone, at about half the cost.
+/// never reads it: a step of the fade redraws the mask alone.
 @MainActor @Observable private final class EdgeDepth {
     struct Edges: Equatable {
         var top: CGFloat = 0, bottom: CGFloat = 0
