@@ -4,7 +4,7 @@ import PilotCore
 import Testing
 @testable import Pilot
 
-/// The terminal suites, one at a time: each starts shells under /usr/bin/login, and TerminalSurface.shellPID tells its
+/// The terminal suites, one at a time: they start shells under /usr/bin/login (but for NoLogin's), and TerminalSurface.shellPID tells its
 /// shell by the one login that appeared since it started, so two suites starting shells at once would blur it.
 @Suite(.serialized) @MainActor struct TerminalSuites {}
 

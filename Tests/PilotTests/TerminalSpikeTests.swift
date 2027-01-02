@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import MachO
 import Testing
 @testable import Pilot
 
@@ -13,8 +14,8 @@ extension TerminalSuites {
 
         static func until(_ seconds: Double, _ done: () -> Bool) -> Bool { TerminalDropTests.until(seconds, done) }
 
-        /// A started shell at its prompt, in a window holding its view.
-        static func shell(_ command: String = "/bin/zsh -f") -> (NSWindow, TerminalSurface) {
+        /// A started shell at its prompt, in a window holding its view; without `login`, as NoLogin says.
+        static func shell(_ command: String = "/bin/zsh -f", login: Bool = true) -> (NSWindow, TerminalSurface) {
             // PILOT_GHOSTTY_USER_CONFIG=1 runs every check under Sven's own Ghostty config, as the drop does.
             TerminalDropTests.useBuiltResources()
             TerminalDropTests.chooseConfig()
@@ -23,6 +24,9 @@ extension TerminalSuites {
             window.isReleasedWhenClosed = false
             window.contentView = term
             window.makeFirstResponder(term)
+            _ = GhosttyRuntime.app   // its config asks for the user too, and is to get him
+            let back = login ? nil : NoLogin.begin()
+            defer { back?() }
             term.start()
             #expect(until(15) { term.screenText().contains("%") }, "no prompt: \(term.screenText())")
             return (window, term)
@@ -34,7 +38,7 @@ extension TerminalSuites {
 
         @Test("A shell echoes a marker read off Ghostty's screen; hidden, it still answers")
         func marker() throws {
-            let (window, term) = Self.shell()
+            let (window, term) = Self.shell(login: false)
             defer { term.terminate(); window.close() }
             term.type("echo SPIKE_$((6*7))\r")
             #expect(Self.until(10) { term.screenText().contains("SPIKE_42") }, "\(term.screenText())")
@@ -45,7 +49,7 @@ extension TerminalSuites {
 
         @Test("Escape, Control+C and Shift+Return reach the shell through Ghostty's own key handling")
         func keys() throws {
-            let (window, term) = Self.shell()
+            let (window, term) = Self.shell(login: false)
             defer { term.terminate(); window.close() }
             term.type("cat -v\r")
             #expect(Self.until(5) { term.screenText().contains("cat -v") })
@@ -92,13 +96,13 @@ extension TerminalSuites {
         }
 
         /// Ghostty's own terminfo and shell integration are found (build-ghosttykit.sh's, which Pilot.app carries): TERM is
-        /// xterm-ghostty and the shell can read its entry.
+        /// xterm-ghostty and the shell can read its entry there, not in a copy of the Mac's own (~/.terminfo), which infocmp falls back to.
         @Test("TERM is xterm-ghostty and its terminfo resolves")
         func terminfo() throws {
-            let (window, term) = Self.shell()
+            let (window, term) = Self.shell(login: false)
             defer { term.terminate(); window.close() }
-            term.type("echo TERM_IS_$TERM; infocmp \"$TERM\" >/dev/null && echo TI_OK\r")
-            #expect(Self.until(10) { term.screenText().contains("TERM_IS_xterm-ghostty") && term.screenText().contains("TI_OK") }, "\(term.screenText())")
+            term.type("echo TERM_IS_$TERM; infocmp -A \"$TERMINFO\" \"$TERM\" >/dev/null && echo TI_$((6*7))\r")
+            #expect(Self.until(10) { term.screenText().contains("TERM_IS_xterm-ghostty") && term.screenText().contains("TI_42") }, "\(term.screenText())")
         }
 
         /// The idle cost the terminal adds (PILOT_SPIKE_IDLE=1): footprint and CPU of this test host, before Ghostty, shown,
@@ -130,5 +134,52 @@ extension TerminalSuites {
             print(String(format: "[ghostty] idle: before %.1f MB %.2f%% · shown +%.1f MB %.2f%% · hidden 60 s +%.1f MB %.2f%%",
                          before, beforeCPU, shown - before, shownCPU, hidden - before, hiddenCPU))
         }
+    }
+}
+
+/// Ghostty starts every shell under /usr/bin/login, which macOS refuses inside a sandbox, where agents run their tests. Told
+/// there is no such user it starts /bin/sh itself (its own fallback, termio/Exec.zig's "empty passwd"), inside the same
+/// sandbox. So the loaded pack's one import of getpwuid_r answers "no user" while a shell starts; the file, which the pin
+/// guards, stays as it is. These tests say nothing about login: after a change to the terminal it is opened once by hand.
+private enum NoLogin {
+    typealias Lookup = @convention(c) (uid_t, UnsafeMutablePointer<passwd>?, UnsafeMutablePointer<CChar>?, Int,
+                                       UnsafeMutablePointer<UnsafeMutablePointer<passwd>?>?) -> Int32
+    static let nobody: Lookup = { _, _, _, _, found in
+        found?.pointee = nil
+        return 0
+    }
+
+    /// Starts answering "no user"; the closure puts the real lookup back.
+    @MainActor static func begin() -> (() -> Void)? {
+        guard let real = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "getpwuid_r"), let slot = slot(holding: real) else {
+            Issue.record("the terminal pack no longer imports getpwuid_r where this looks for it")
+            return nil
+        }
+        set(slot, unsafeBitCast(nobody, to: UnsafeMutableRawPointer.self))
+        return { set(slot, real) }
+    }
+
+    /// Where the pack keeps the address of `function`, in its table of imports.
+    @MainActor private static func slot(holding function: UnsafeMutableRawPointer) -> UnsafeMutablePointer<UnsafeMutableRawPointer?>? {
+        var image = Dl_info(), size: UInt = 0
+        guard let api = GhosttyRuntime.loaded?.api, dladdr(unsafeBitCast(api.surface_free, to: UnsafeRawPointer.self), &image) != 0,
+              let header = image.dli_fbase?.assumingMemoryBound(to: mach_header_64.self),
+              let table = getsectiondata(header, "__DATA_CONST", "__got", &size) else { return nil }
+        let count = Int(size) / MemoryLayout<UnsafeMutableRawPointer?>.stride
+        return table.withMemoryRebound(to: UnsafeMutableRawPointer?.self, capacity: count) { slots in
+            (0..<count).first { slots[$0] == function }.map { slots + $0 }
+        }
+    }
+
+    /// Writes one import; dyld leaves the table read-only.
+    private static func set(_ slot: UnsafeMutablePointer<UnsafeMutableRawPointer?>, _ function: UnsafeMutableRawPointer) {
+        let size = Int(getpagesize())
+        let page = UnsafeMutableRawPointer(bitPattern: UInt(bitPattern: slot) & ~UInt(size - 1))
+        guard mprotect(page, size, PROT_READ | PROT_WRITE) == 0 else {
+            Issue.record("the pack's imports stay read-only: \(String(cString: strerror(errno)))")
+            return
+        }
+        slot.pointee = function
+        mprotect(page, size, PROT_READ)
     }
 }
