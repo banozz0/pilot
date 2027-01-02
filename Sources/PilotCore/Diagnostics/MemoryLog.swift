@@ -137,9 +137,10 @@ public final class MemoryLog: Sendable {
             s.uses[mark, default: 0] += 1
             return (s.used.insert(mark).inserted, s.growth.joins(mark, at: now))
         }
-        // Read off the main thread, at once: what the use allocates is to come after it.
+        // Read off the main thread, at once: what the use allocates is to come after it, so it never waits in `queue` behind a
+        // line being written (about 40 ms).
         if !joined {
-            shared.queue.async(qos: .userInteractive, flags: .enforceQoS) {
+            DispatchQueue.global(qos: .userInteractive).async {
                 guard shared.isKept else { return }
                 let heap = heap()
                 shared.state.withLock { $0.growth.opens(mark, at: now, heap: heap) }
