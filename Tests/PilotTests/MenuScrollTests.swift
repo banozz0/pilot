@@ -75,8 +75,8 @@ struct MenuScrollTests {
         #expect(Self.bottomGap(scroll) <= 1, "last action: visible \(scroll.documentVisibleRect), document \(document.bounds)")
     }
 
-    /// The bind editor's search list gives up room to two rows under a warning: the pick stays whole there, with a heading
-    /// and the next row under it (review of the faded edges, 2027-01-01).
+    /// A list can give up room to two rows, as the bind editor's search does under a warning: the pick stays whole there,
+    /// also when the next row is taller than what is left, as one with its heading is (review of the faded edges, 2027-01-01).
     @Test("A pick in a list two rows high stays whole")
     func picksWholeInALowList() async throws {
         testApp()
@@ -108,8 +108,11 @@ struct MenuScrollTests {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(0..<8, id: \.self) { row in
-                            if row == 3 { Color.clear.frame(height: 28) }
-                            Color.gray.frame(height: 36).id(row)
+                            VStack(spacing: 0) {
+                                if row == 3 { Color.clear.frame(height: 28) }
+                                Color.gray.frame(height: 36)
+                            }
+                            .id(row)
                         }
                     }
                 }
