@@ -127,15 +127,29 @@ final class DockPageView: DrawnPageView {
         }
         if ringLands, let ringed {
             ringLands = false
-            if let row = rows[ringed] { page.scrollToVisible(row.offsetBy(dx: look.frame.minX, dy: look.frame.minY).insetBy(dx: 0, dy: -30)) }
+            if ringed == "dock.on" { toTop() } else if let row = rows[ringed] { page.scrollToVisible(row.offsetBy(dx: look.frame.minX, dy: look.frame.minY).insetBy(dx: 0, dy: -30)) }
+        }
+        if opened != state.focus.opened {
+            opened = state.focus.opened
+            toTop()
         }
         return y + side - gap
+    }
+    /// The widget opens (DockPageFocus.opened) the page has scrolled up for.
+    private lazy var opened = state.focus.opened
+
+    /// The switch and the dock in sight, once everything stands: place() scrolls back to the block landed on last.
+    private func toTop() {
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated { self.map { _ = $0.page.scrollToVisible(CGRect(x: 0, y: 0, width: 1, height: 1)) } }
+        }
     }
 
     override func frame(of place: AppSection) -> CGRect? {
         switch place {
         case .dockLook: look.frame
-        case .dockTray: wide ? .zero : tray.frame
+        // A widget searched for that is in the dock is picked there, its settings under it.
+        case .dockTray: wide || state.focus.editing != nil ? .zero : tray.frame
         case .dockSets: docks.frame
         default: nil
         }
@@ -164,6 +178,8 @@ final class DockPageView: DrawnPageView {
             height = form.frame.height + 8
         }
         if height != formHeight { (formHeight, deck.stale) = (height, true) }
+        // Another piece is being dragged out: the card says so, over no widget's settings; its height stays.
+        form?.isHidden = state.leaving
     }
 
     // MARK: The switch
@@ -261,6 +277,7 @@ final class DockPageView: DrawnPageView {
     private func underDock() -> Piece {
         let kit = kit, colors = colors, width = inner, pad = style.density.padding, settings = state.settings
         var parts: [Piece] = []
+        _ = state.focus.opened // a right click on the widget picked already: stand() scrolls up to it
         if !settings.sets.isEmpty { parts.append(showsOn(width - pad * 2).boxed(side: pad, rise: 12)) }
         parts.append((state.picked.map { pickedRow($0, width - pad * 2) } ?? hint(width - pad * 2)).boxed(side: pad))
         let body = Piece.column(parts.flatMap { [Self.rule(width), $0] }), radius = style.radii.card, depth = style.depth.card
@@ -487,7 +504,8 @@ final class DockPageView: DrawnPageView {
         let adds = new("New dock")
         var chips = settings.everyDock.map { dock -> Piece in
             let on = dock?.id == set?.id, name = dock?.name ?? DockSet.all, shows = dock?.id == onScreen
-            let numbers = settings.workspaces(of: dock?.id), tail = shows ? "on screen now" : numbers.isEmpty ? nil : "workspace \(numbers.joined(separator: ", "))"
+            let numbers = settings.workspaces(of: dock?.id), rest = settings.active == dock?.id ? "all other workspaces" : nil
+            let tail = shows ? "on screen now" : numbers.isEmpty ? rest : "workspace \(numbers.joined(separator: ", "))"
             return chip(name, tail, adds.size.height, on: on, tick: shows) { state.dock = DockSet.key(dock?.id) }
         }
         chips.append(adds)
@@ -535,7 +553,7 @@ final class DockPageView: DrawnPageView {
         let kit = kit, colors = colors, state = state, settings = state.settings, set = state.set, id = set?.id, name = set?.name ?? DockSet.all
         let everywhere = settings.active == id
         var chips = [kit.text("Shows on", \.body, colors.text2).boxed(height: 26),
-                     kit.chip("All workspaces", on: everywhere, tip: everywhere ? "\(name) shows on every workspace that has no other dock" : "Show \(name) on every workspace that has no other dock") {
+                     kit.chip("All workspaces", on: everywhere, tip: everywhere ? "\(name) shows on every workspace that has no other dock." + (set == nil ? " To pick workspaces for it, put another dock on all workspaces first." : "") : "Show \(name) on every workspace that has no other dock") {
                          _ = state.docks { $0.active = everywhere ? nil : id }
                      }]
         var notes: [String] = []

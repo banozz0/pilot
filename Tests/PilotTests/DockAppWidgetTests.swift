@@ -101,6 +101,16 @@ struct DockAppWidgetTests {
         func ask() async { asks += 1 }
     }
 
+    /// A search's widget was looked for in the dock on screen, and the page stayed on the other dock it had open.
+    @Test func aSearchedWidgetOpensTheDockItIsIn() {
+        let focus = DockPageFocus()
+        var settings = DockSettings()
+        settings.widgets = [.widget(.battery)]
+        focus.dock = "work"
+        focus.find("battery", in: settings)
+        #expect(focus.editing == .widget(.battery) && focus.dock == nil)
+    }
+
     @Test func calendarAllowedElsewhereIsRead() async {
         let asked = ClockPopoverTests.FakeStore(), calendar = DockCalendar(store: { asked })
         calendar.follow(now: Date())

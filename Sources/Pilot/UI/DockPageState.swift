@@ -10,22 +10,26 @@ final class DockPageFocus {
     var editing: DockSlot?
     /// The dock picked among the page's docks (DockSet.key); nil is the one on screen.
     var dock: String?
+    /// How often a widget was opened here: the page scrolls up to it each time.
+    private(set) var opened = 0
 
     /// The Dock page on the dock on screen, with `slot`'s settings open (none: nothing picked).
     func open(_ slot: DockSlot?) {
-        (dock, editing) = (nil, slot)
+        (dock, editing, opened) = (nil, slot, opened + 1)
         AppWindowController.shared.open(AppPlace(.dock), widget: slot?.name ?? "none")
     }
 
     /// The same in the window's own process, from the open's words (`--widget`).
     func take(_ words: ControlArguments) {
-        if let name = words.value("widget") { (dock, editing) = (nil, DockSlot(name: name)) }
+        if let name = words.value("widget") { (dock, editing, opened) = (nil, DockSlot(name: name), opened + 1) }
     }
 
     /// The widget a search named, picked where it is in the dock; one that is not waits in the tray, as an app does.
     func find(_ words: String, in settings: DockSettings) {
         let words = words.trimmingCharacters(in: .whitespaces)
         editing = words.isEmpty ? nil : settings.showing(settings.shown?.id).widgets.first { $0.widget?.title.localizedCaseInsensitiveContains(words) == true }
+        // It is in the dock on screen, and another may be open on the page.
+        if editing != nil { dock = nil }
     }
 
     /// The extension whose preferences a widget's settings show: the one it reads, or for Focus timer Pomodoro, which
