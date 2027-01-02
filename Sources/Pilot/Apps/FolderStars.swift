@@ -34,6 +34,9 @@ final class FolderStars {
         return change.on
     }
 
+    /// What a menu's Star or Unstar said as it opened.
+    func set(_ id: String, _ on: Bool) { if contains(id) != on { toggle(id) } }
+
     /// A design gone (one of Your designs removed) takes its star with it.
     func forget(_ id: String) {
         guard contains(id) else { return }

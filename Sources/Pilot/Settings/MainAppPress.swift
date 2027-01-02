@@ -27,7 +27,12 @@ enum MainApp {
     /// merged with the next. Nil in the main app; in order with the verbs.
     typealias SendValue = @MainActor (_ key: String, _ data: Data) -> Void
     static let changeRoute: SendValue? = PilotFolder.readOnly ? change : nil
-    static func change(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data, each: true) } }
+    static func change(_ key: String, _ data: Data) {
+        let name = "value:\(key)"
+        // Counted at once: a list Pilot told before this change may come in before the send's turn.
+        StoreSync.changes(name)
+        Task { StoreSync.send(name, data, each: true) }
+    }
 
     /// A list's edit as its collection's verbs: a remove for each entry gone, then an add for each new one.
     static func send(_ send: Send, from old: some Sequence<String>, to new: some Sequence<String>,

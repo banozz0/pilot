@@ -190,4 +190,21 @@ struct SettingsLastChangeTests {
         await StoreSync.drain()
         #expect(kept && window.ids == was + ["lagoon", "mint"], "\(window.ids)")
     }
+
+    @Test("A held arrow on Your menu keeps every step, though Pilot's list from before them comes in between (review, 2027-01-02)")
+    func heldArrowKeepsItsSteps() async throws {
+        let menu = MenuRootSettings.shared, kept = menu.root, real = StoreSync.writer, name = "value:\(MenuRootSettings.placesKey)"
+        defer { (StoreSync.writer, menu.mainApp) = (real, nil); menu.root = kept }
+        menu.mainApp = nil
+        menu.root = MenuRoot()
+        StoreSync.writer = { _ in nil }
+        let row = MenuRoot.Row.branch(MenuBranch.top[0]), older = try #require(StoreSync.listsNow()[name]?.string.flatMap { Data(base64Encoded: $0) })
+        menu.mainApp = MainApp.change
+        for _ in 1...3 {
+            menu.move(row, to: try #require(menu.root.rows().firstIndex(of: row)) + 1)
+            StoreSync.adopt(name, older)
+        }
+        #expect(menu.root.rows().firstIndex(of: row) == 3)
+        await StoreSync.drain()
+    }
 }

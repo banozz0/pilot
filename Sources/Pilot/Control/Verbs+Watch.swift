@@ -24,7 +24,7 @@ final class ControlWatch {
             case .workspace: "the focused workspace changed: workspace"
             case .reading: "the bar's readings for Menu bar's preview, at most one a second"
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
-            case .store: "a store was written: name (the settings process reads its file again), and the bar's and the dock's with their data"
+            case .store: "a store was written: name (the settings process reads its file again), and the bar's, the dock's, the stars', the theme favourites', Your menu's and the overlay picks' with their data"
             case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
             case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
             case .open: "an open named a place while the window's process is open: words (--page, --tab, --setup), which it moves to"
@@ -38,7 +38,7 @@ final class ControlWatch {
         /// agent's own `pilot` may not read either.
         var spawnedOnly: Bool { self == .chat || self == .dock || self == .extensions }
         /// Goes to a new watcher once, after its answer: a settings process that started before an apply holds the old
-        /// wallpapers, or the bar and the dock as they were a moment before, and holds no extension's bar item; the AI page shows the
+        /// wallpapers, or the bar, the dock and the lists as they were a moment before, and holds no extension's bar item; the AI page shows the
         /// conversation so far at once.
         var pushedOnStart: Bool { self == .wallpaper || self == .chat || self == .store || self == .extensions }
     }
@@ -54,7 +54,7 @@ final class ControlWatch {
     /// The binds' change count since launch: a `binds` event carries it, the client reads the binds again.
     private(set) var bindsVersion = 0
 
-    /// `spawned`: the settings process Pilot spawned, the one that is sent the bar and the dock as it signs up; to any other watcher a
+    /// `spawned`: the settings process Pilot spawned, the one that is sent the bar, the dock and the lists as it signs up; to any other watcher a
     /// `store` event says a write.
     func add(_ kinds: Set<Kind>, spawned: Bool = false, push: @escaping @Sendable (JSONValue) -> Void) -> Int {
         next += 1

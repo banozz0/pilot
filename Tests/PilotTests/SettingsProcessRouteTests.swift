@@ -467,6 +467,33 @@ struct SettingsProcessRouteTests {
         #expect(last.main.root.shown() == [top[0]])
     }
 
+    @Test("A right-click menu's Star and Favourite do what they said as the menu opened, though the list changed meanwhile (review, 2027-01-02)")
+    func menuDoesWhatItSaid() throws {
+        let stars = FolderStars(defaults: try Self.defaults()), wallpapers = WallpaperSettings(defaults: try Self.defaults())
+        (stars.mainValue, wallpapers.mainValue) = (nil, nil)
+        for on in [true, false] {
+            // Made outside while the menu was open.
+            stars.toggle("lagoon")
+            wallpapers.toggleThemeFavourite("nord")
+            stars.set("lagoon", on)
+            wallpapers.setThemeFavourite("nord", on)
+            #expect(stars.contains("lagoon") == on && wallpapers.themeFavourites.contains("nord") == on)
+        }
+    }
+
+    @Test("Saving a bind leaves its overlay pick as it is now unless the checkbox was changed (review, 2027-01-02)")
+    func bindSaveKeepsAnOutsidePick() {
+        func saved(_ now: Set<String>, _ edited: String?, _ target: String, listed: Bool, opened: Bool) -> Set<String> {
+            BindEditor.picks(now, edited: edited, freed: true, target: target, listed: listed, opened: opened)
+        }
+        #expect(saved(["a"], "a", "a", listed: false, opened: false) == ["a"])
+        #expect(saved([], "a", "a", listed: true, opened: true) == [])
+        #expect(saved(["a"], "a", "a", listed: false, opened: true) == [])
+        #expect(saved([], "a", "a", listed: true, opened: false) == ["a"])
+        #expect(saved(["a"], "a", "b", listed: true, opened: true) == ["b"])
+        #expect(saved([], nil, "b", listed: true, opened: false) == ["b"])
+    }
+
     @Test("In the overlay in the Binds editor keeps the picks the pilot command changed while the settings window was open")
     func overlayPicksKeepTheCommands() throws {
         let main = PilotSettings(defaults: try Self.defaults()), window = PilotSettings(defaults: try Self.defaults())

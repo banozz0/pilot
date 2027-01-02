@@ -229,6 +229,8 @@ final class WallpaperSettings: ScreenPausing {
         if let mainValue, let data = try? JSONEncoder().encode([id: on]) { mainValue(Self.themeFavouritesRoute, data) }
         return on
     }
+    /// What a menu's Favourite or Remove from Favourites said as it opened.
+    func setThemeFavourite(_ id: String, _ on: Bool) { if themeFavourites.contains(id) != on { toggleThemeFavourite(id) } }
     @ObservationIgnored var mainValue = MainApp.changeRoute
     static let themeFavouritesRoute = themeFavouritesKey
     /// The main app's: a theme favourite put on or taken off in the settings process.

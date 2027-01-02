@@ -192,7 +192,7 @@ private struct ThemePackControls: View {
         ThemeCardMenu(apply: { id in tryOn(id); press(id) },
                       remove: { id in deleting = packs.first { $0.id == id } },
                       isFavourite: { WallpaperSettings.shared.themeFavourites.contains($0) },
-                      favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) })
+                      favourite: { WallpaperSettings.shared.setThemeFavourite($0, $1) })
     }
 
     /// The page's bar: More… with what a theme pack takes, Restore default once a theme is applied, Apply theme.
@@ -543,7 +543,8 @@ struct ThemeCards: View {
                         .contextMenu {
                             if let menu {
                                 Button("Apply") { menu.apply(theme.id) }
-                                Button(menu.isFavourite(theme.id) ? "Remove from Favourites" : "Favourite") { menu.favourite(theme.id) }
+                                let favourite = menu.isFavourite(theme.id)
+                                Button(favourite ? "Remove from Favourites" : "Favourite") { menu.favourite(theme.id, !favourite) }
                                 Button("Remove…", role: .destructive) { menu.remove(theme.id) }
                             }
                         }
@@ -566,7 +567,7 @@ struct ThemeCardMenu {
     let apply: (String) -> Void
     let remove: (String) -> Void
     var isFavourite: (String) -> Bool = { _ in false }
-    var favourite: (String) -> Void = { _ in }
+    var favourite: (_ id: String, _ on: Bool) -> Void = { _, _ in }
 }
 
 /// Sven's theme card: three palette dots, a small window in the theme, the name in the theme's own display face, its

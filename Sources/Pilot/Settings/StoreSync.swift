@@ -100,6 +100,9 @@ enum StoreSync {
         storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
     }
 
+    /// The window changed the list `name`; its send (`each`) follows.
+    static func changes(_ name: String) { changing[name, default: 0] += 1 }
+
     private static func answered(_ name: String) {
         changing[name] = changing[name].flatMap { $0 > 1 ? $0 - 1 : nil }
         if changing[name] == nil, let data = told.removeValue(forKey: name) { adoptList(name, data) }
@@ -287,7 +290,6 @@ enum StoreSync {
         known[name] = data
         let place = each ? UUID().uuidString : name
         guard waiting.updateValue(data, forKey: place) == nil else { return }
-        if each { changing[name, default: 0] += 1 }
         let before = chain
         chain = Task { @MainActor in
             await before?.value
