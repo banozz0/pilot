@@ -55,8 +55,15 @@ enum SettingsForwarder {
 
     /// A page saved this blob and it has not been looked at yet. Before `start` nothing is sent, so nothing waits.
     static func isUnsent(_ key: String) -> Bool { observer != nil && UserDefaults.runStore?.data(forKey: key) != blobs[key] }
-    /// What the suite holds for it now came from the main app: nothing to send, and the next change there is taken at once.
-    static func took(_ key: String) { blobs[key] = UserDefaults.runStore?.data(forKey: key) }
+    /// `take` puts the main app's blob in the child's store. Neither it nor a setting read out of it (the clock's format) is
+    /// the child's own change, so none is sent, and the next change there is taken at once.
+    static func taking(_ key: String, _ take: () -> Bool) -> Bool {
+        let before = read()
+        guard take() else { return false }
+        for (name, value) in read() where before[name] != value { baseline[name] = value }
+        blobs[key] = UserDefaults.runStore?.data(forKey: key)
+        return true
+    }
 
     private static func checkBlobs() {
         guard let suite = UserDefaults.runStore else { return }

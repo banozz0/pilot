@@ -25,7 +25,7 @@ final class BarItemsStore {
     var settings: BarSettings {
         didSet {
             guard loadError == nil else { _settings = oldValue; return }
-            if held == nil { save() }
+            if held == nil, settings != oldValue { save() }
         }
     }
     /// The settings as they stood when a drag began changing them in memory (the spacer's stretch): while held a change
@@ -40,12 +40,33 @@ final class BarItemsStore {
         guard let before = held else { return }
         if restore { settings = before }
         held = nil
-        if settings != before { save() }
+        defer { late = nil }
+        if settings != before { save() } else if let late { settings = late }
     }
 
     private func save() {
-        guard loadError == nil else { return }
-        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.key) }
+        guard loadError == nil, let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: Self.key)
+        // The settings window edits a copy of its own: each change goes there too, but not one it just sent.
+        if !SettingsRole.isOn { StoreSync.changed(Self.key, data, itsOwn: taking) }
+    }
+    @ObservationIgnored private var taking = false
+    /// What the main app changed during a drag here: taken once a drag that changed nothing ends.
+    @ObservationIgnored private var late: BarSettings?
+
+    /// The main app's: what the settings window sent (StoreSync).
+    func take(_ sent: BarSettings) {
+        taking = true
+        settings = sent
+        taking = false
+    }
+
+    /// The settings window's: what the main app holds after a change there. False where nothing was taken.
+    func adopt(_ now: BarSettings) -> Bool {
+        guard loadError == nil, held == nil else { late = now; return false }
+        guard now != settings else { return false }
+        settings = now
+        return true
     }
     /// Which bar the Menu bar page shows and + edits (Menu bar, Top bar or Both), kept across launches: it was the page's
     /// own state, so every launch opened on Menu bar (Sven, 2026-10-10).

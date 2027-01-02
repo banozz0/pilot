@@ -415,3 +415,39 @@ struct SettingsProcessRouteTests {
         #expect(!notJSON.ok, "bytes that are no settings object never replace the file")
     }
 }
+
+extension SharedLook {
+/// The bar both processes edit, in the suites that change it one at a time.
+@MainActor @Suite("The bar in the settings window")
+struct BarInTheWindowTests {
+    @Test("An edit on the Menu bar page keeps what changed in the bar outside the settings window while it was open (review of the Menu bar page, 2027-01-02)")
+    func aBarChangeOutsideTheWindowStays() async throws {
+        let main = BarItemsStore.shared, verbs = ControlVerbs(), kept = main.settings, name = "defaults:\(BarItemsStore.key)"
+        defer { main.settings = kept }
+        StoreSync.registerVerb(verbs)
+        let sent = OSAllocatedUnfairLock(initialState: [Data]())
+        let watcher = ControlWatch.shared.add([.store]) { event in
+            guard event.fields["name"]?.string == name, let data = event.fields["data"]?.string.flatMap({ Data(base64Encoded: $0) }) else { return }
+            sent.withLock { $0.append(data) }
+        }
+        defer { ControlWatch.shared.remove(watcher) }
+        // The window's copy as it opened, then a change in the real bar, then an edit on the page, which saves the copy whole.
+        let page = BarItemsStore(defaults: try SettingsProcessRouteTests.defaults()) { [:] }
+        page.settings = main.settings
+        let (outside, inside) = (!main.settings.entry(.memory).on, !main.settings.entry(.cpu).on)
+        main.settings.set(.memory, on: outside)
+        // It comes during a drag on the page that is then given up.
+        page.hold()
+        if let data = sent.withLock({ $0.last }) { _ = page.adopt(try JSONDecoder().decode(BarSettings.self, from: data)) }
+        page.release(restore: true)
+        page.settings.set(.cpu, on: inside)
+        // The page's store tells too in this one process, so only what comes after its send counts as sent back.
+        let window = page.settings, told = sent.withLock { $0.count }
+        let answer = await verbs.answer(ControlRequest(verb: "store-write", args: [name, try JSONEncoder().encode(window).base64EncodedString()]), peer: SettingsProcessRouteTests.child)
+        #expect(answer.ok, "\(answer.error?.message ?? "")")
+        #expect(main.settings.entry(.cpu).on == inside, "the page's own edit arrived")
+        #expect(main.settings.entry(.memory).on == outside, "the change made outside the window was put back")
+        #expect(!sent.withLock { $0 }.dropFirst(told).contains { (try? JSONDecoder().decode(BarSettings.self, from: $0)) == window }, "what the window sent is not sent back to it")
+    }
+}
+}
