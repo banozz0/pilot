@@ -57,12 +57,11 @@ enum SettingsForwarder {
     static func isUnsent(_ key: String) -> Bool { observer != nil && UserDefaults.runStore?.data(forKey: key) != blobs[key] }
     /// `take` puts the main app's blob in the child's store. Neither it nor a setting read out of it (the clock's format) is
     /// the child's own change, so none is sent, and the next change there is taken at once.
-    static func taking(_ key: String, _ take: () -> Bool) -> Bool {
+    static func taking(_ key: String, _ take: () -> Void) {
         let before = read()
-        guard take() else { return false }
+        take()
         for (name, value) in read() where before[name] != value { baseline[name] = value }
         blobs[key] = UserDefaults.runStore?.data(forKey: key)
-        return true
     }
 
     private static func checkBlobs() {
@@ -88,6 +87,7 @@ enum SettingsForwarder {
 
     private static func flush() async {
         checkBlobs()
+        if SettingsSeed.seeded { for key in inBar { baseline[key] = try? SettingsSchema.live.get(key) } }
         for (key, _) in moved(read(), since: baseline) {
             // Read again: another send may have taken a newer value while this one waited for an answer.
             guard let value = try? SettingsSchema.live.get(key), baseline[key] != value else { continue }
@@ -109,6 +109,8 @@ enum SettingsForwarder {
     /// answer to it comes back as its own event.
     static func adopt(_ key: String, _ value: JSONValue) async {
         let schema = SettingsSchema.live
+        // The bar itself brings these.
+        if SettingsSeed.seeded, inBar.contains(key) { return }
         guard let setting = try? schema.setting(key), setting.kind != .secret, let now = try? schema.get(key) else { return }
         guard now != value else { baseline[key] = value; return }
         guard baseline[key] == nil || baseline[key] == now else { return }
@@ -119,14 +121,19 @@ enum SettingsForwarder {
     }
 
     /// What a flush sends: each setting in `now` that moved since `baseline`, but a reading of others.
-    static func moved(_ now: [String: JSONValue], since baseline: [String: JSONValue]) -> [(key: String, value: JSONValue)] {
-        now.filter { baseline[$0.key] != $0.value && !readings.contains($0.key) }.map { (key: $0.key, value: $0.value) }
+    static func moved(_ now: [String: JSONValue], since baseline: [String: JSONValue],
+                      seeded: Bool = SettingsSeed.seeded) -> [(key: String, value: JSONValue)] {
+        now.filter { baseline[$0.key] != $0.value && !readings.contains($0.key) && !(seeded && inBar.contains($0.key)) }.map { (key: $0.key, value: $0.value) }
     }
 
     /// Settings read from others, never sent: Look's Material is the top bar's Background, the dock's style and Look's
     /// Glass and Blur added up (LookMaterial), and each of those goes as itself. Sent, its Custom was refused and the
     /// put-back picked the old Material in the child, undoing the page's change (Sven, 2026-12-11: Clear back to Glass).
     private static let readings: Set<String> = ["look.material"]
+
+    /// Settings kept in the bar's own data (BarSettings), which goes whole. Sent too, each left before the bar: the main app
+    /// put it into its old bar and told the window of that one.
+    private static let inBar: Set<String> = ["bar.readingsLook", "bar.clock", "bar.clockStyle", "bar.clockZone", "bar.clockEvents", "stats.combineProcesses"]
 
     /// Every setting's value in the child's own stores, secrets left out.
     static func read(_ schema: SettingsSchema = .live) -> [String: JSONValue] {

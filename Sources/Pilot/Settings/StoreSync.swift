@@ -132,18 +132,18 @@ enum StoreSync {
     static func adopt(_ name: String, _ data: Data) {
         let key = String(name.dropFirst("defaults:".count))
         guard let suite = UserDefaults.runStore, let adopt = adopts[key], waiting[name] == nil, unanswered != name, !SettingsForwarder.isUnsent(key),
-              SettingsForwarder.taking(key, { adopt(data) }) else { return }
+              let take = adopt(data) else { return }
+        SettingsForwarder.taking(key, take)
         known[name] = suite.data(forKey: key)
         storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
     }
 
-    /// How the child takes each blob; false where it holds that already, or cannot take it.
-    private static let adopts: [String: @MainActor (Data) -> Bool] = [
-        BarItemsStore.key: { data in (try? JSONDecoder().decode(BarSettings.self, from: data)).map(BarItemsStore.shared.adopt) ?? false },
+    /// How the child takes each blob; nil where it holds that already, or cannot take it.
+    private static let adopts: [String: @MainActor (Data) -> (() -> Void)?] = [
+        BarItemsStore.key: { data in (try? JSONDecoder().decode(BarSettings.self, from: data)).flatMap(BarItemsStore.shared.adopt) },
         DockController.settingsKey: { data in
-            guard let dock = Engine.shared?.dock, let held = try? JSONDecoder().decode(DockSettings.self, from: data), held.saved != dock.stored else { return false }
-            dock.adopt(held)
-            return true
+            guard let dock = Engine.shared?.dock, let held = try? JSONDecoder().decode(DockSettings.self, from: data), held.saved != dock.stored else { return nil }
+            return { dock.adopt(held) }
         },
     ]
 

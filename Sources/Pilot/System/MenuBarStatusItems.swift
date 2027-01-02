@@ -41,7 +41,7 @@ final class BarItemsStore {
         if restore { settings = before }
         held = nil
         defer { late = nil }
-        if settings != before { save() } else if let late { settings = late }
+        if settings != before { save() } else if let late { takeLate(late) }
     }
 
     private func save() {
@@ -53,6 +53,10 @@ final class BarItemsStore {
     @ObservationIgnored private var taking = false
     /// What the main app changed during a drag here: taken once a drag that changed nothing ends.
     @ObservationIgnored private var late: BarSettings?
+    /// It goes the way any change from there goes, so it is not sent back as the window's own.
+    @ObservationIgnored var takeLate: @MainActor (BarSettings) -> Void = { now in
+        if let data = try? JSONEncoder().encode(now) { StoreSync.adopt("defaults:\(BarItemsStore.key)", data) }
+    }
 
     /// The main app's: what the settings window sent (StoreSync).
     func take(_ sent: BarSettings) {
@@ -61,12 +65,10 @@ final class BarItemsStore {
         taking = false
     }
 
-    /// The settings window's: what the main app holds after a change there. False where nothing was taken.
-    func adopt(_ now: BarSettings) -> Bool {
-        guard loadError == nil, held == nil else { late = now; return false }
-        guard now != settings else { return false }
-        settings = now
-        return true
+    /// The settings window's: takes what the main app holds after a change there; nil where there is nothing to take.
+    func adopt(_ now: BarSettings) -> (() -> Void)? {
+        guard loadError == nil, held == nil else { late = now; return nil }
+        return now == settings ? nil : { self.settings = now }
     }
     /// Which bar the Menu bar page shows and + edits (Menu bar, Top bar or Both), kept across launches: it was the page's
     /// own state, so every launch opened on Menu bar (Sven, 2026-10-10).
