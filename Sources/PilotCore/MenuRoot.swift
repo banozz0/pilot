@@ -150,6 +150,41 @@ public struct MenuRoot: Equatable, Sendable {
         order = list.map(\.id)
     }
 
+    /// One edit of the order and the hidden branches, to be made to a root that has changed since: the rows moved, each to
+    /// stand after the nearest row before it in `order` that is there, and the branches shown or hidden. Which extras are
+    /// on is no part of it.
+    public struct Change: Codable, Equatable, Sendable {
+        public var order: [String] = [], moved: [String] = [], shown: [String: Bool] = [:], reset = false
+
+        public static let reset = Change(reset: true)
+
+        /// What turned `old` into `new`; nil for nothing.
+        public init?(from old: MenuRoot, to new: MenuRoot) {
+            order = new.rows().map(\.id)
+            let was = old.rows().map(\.id)
+            for case .insert(_, let id, _) in order.filter(was.contains).difference(from: was.filter(order.contains)) { moved.append(id) }
+            for id in old.hidden.symmetricDifference(new.hidden) { shown[id] = !new.hidden.contains(id) }
+            if moved.isEmpty, shown.isEmpty { return nil }
+        }
+
+        private init(reset: Bool) { self.reset = reset }
+    }
+
+    public mutating func make(_ change: Change) {
+        if change.reset { (order, hidden) = ([], []) }
+        for (id, on) in change.shown { if on { hidden.remove(id) } else { hidden.insert(id) } }
+        guard !change.moved.isEmpty else { return }
+        // An extra with a place counts as on: its switch may come after its move.
+        let placed = MenuRoot(order: order, extras: extras.union(Self.extraRows.map(\.id).filter { order.contains(Row.id(extra: $0)) }))
+        var ids = placed.rows().map(\.id)
+        for id in change.moved {
+            ids.removeAll { $0 == id }
+            let before = change.order.prefix { $0 != id }.reversed().lazy.compactMap { ids.firstIndex(of: $0) }.first
+            ids.insert(id, at: before.map { $0 + 1 } ?? 0)
+        }
+        order = ids
+    }
+
     /// Whether it lists exactly today's branches with the extras switched on after them: unknown ids left in the store
     /// change nothing; which extras are on is their own switches.
     public func isDefault() -> Bool { rows() == MenuRoot(extras: extras).rows() && MenuBranch.top.allSatisfy(isShown) }
