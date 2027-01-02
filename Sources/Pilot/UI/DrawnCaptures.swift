@@ -208,24 +208,25 @@ final class DrawnCapturesView: DrawnPageView {
                 NSWorkspace.shared.open(folder)
             },
             kit.button("Change…", label: "Change the \(name) folder") { [weak self] in self?.choose(kind) },
-        ] + (own ? [kit.button("Default", label: "Use the default \(name) folder") { [weak self] in self?.set(kind, nil) }] : []), gap: 8)
+        ] + (own ? [kit.button("Default", label: "Use the default \(name) folder") { [weak self] in if let self { Self.set(kind, nil, in: self.store) } }] : []), gap: 8)
         let words = kit.titled(name, PilotCapture.shortPath(folder), width: width - buttons.size.width - 70)
         return .ends(.row([kit.icon(capture ? "folder" : "film", colors.text3).boxed(width: 20), words, kit.info(capture ? CapturesPage.Info.capturesFolder : CapturesPage.Info.recordingsFolder)], gap: 10),
                      buttons, width: width, height: Self.foot)
     }
 
-    private func set(_ kind: CaptureKind, _ path: String?) {
+    private static func set(_ kind: CaptureKind, _ path: String?, in store: CaptureSettingsStore) {
         if kind == .capture { store.settings.capturesFolder = path } else { store.settings.recordingsFolder = path }
     }
 
-    /// Panels begin rather than run modal, so the main run loop and the tap keep going while one is open.
+    /// Panels begin rather than run modal, so the main run loop and the tap keep going while one is open. The pick counts
+    /// when the page has gone meanwhile too.
     private func choose(_ kind: CaptureKind) {
         let panel = NSOpenPanel()
         (panel.canChooseDirectories, panel.canChooseFiles, panel.canCreateDirectories) = (true, false, true)
         panel.directoryURL = store.folder(kind)
-        panel.begin { [weak self] response in
+        panel.begin { [store] response in
             guard response == .OK, let url = panel.url else { return }
-            self?.set(kind, url.path(percentEncoded: false))
+            Self.set(kind, url.path(percentEncoded: false), in: store)
         }
     }
 

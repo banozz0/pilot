@@ -81,7 +81,7 @@ struct CapturesPage: View {
                 state.popup = popup
                 landing.landed()
             }
-            .onDisappear { state.popup = nil }
+            .onPageLeave { state.popup = nil }
     }
 
     /// The keys on the front; the rest are in More keys.
