@@ -238,6 +238,9 @@ enum StoreSync {
     /// Where a queued verb goes; a test records it.
     static var sender: @MainActor (ControlRequest) async -> ControlAnswer = { await SettingsMirror.shared.send($0) }
 
+    /// Where a store's bytes go; a test records it.
+    static var writer: @MainActor (ControlRequest) async -> ControlAnswer? = { await SettingsLink()?.send($0) }
+
     /// One store's bytes to the main app, after the ones before it.
     static func send(_ name: String, _ data: Data) {
         guard targets[name] != nil || extensionID(name) != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
@@ -248,8 +251,8 @@ enum StoreSync {
         let before = chain
         chain = Task { @MainActor in
             await before?.value
-            guard let data = waiting.removeValue(forKey: name), let link = SettingsLink() else { return }
-            let answer = await link.send(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()]))
+            guard let data = waiting.removeValue(forKey: name),
+                  let answer = await writer(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()])) else { return }
             storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
         }
     }

@@ -18,4 +18,20 @@ struct FolderStarsTests {
         window.toggle("mint")
         #expect(main.ids == ["lagoon"])
     }
+
+    @Test("Two stars put on right after each other in the settings window both arrive")
+    func quickStarsBothArrive() async throws {
+        let main = FolderStars(defaults: .pilot()), window = FolderStars(defaults: .pilot()), real = StoreSync.writer
+        defer { StoreSync.writer = real }
+        StoreSync.writer = { request in
+            if let data = Data(base64Encoded: request.args[1]) { try? main.adopt(data) }
+            return nil
+        }
+        main.mainValue = nil
+        window.mainValue = MainApp.change
+        window.toggle("lagoon")
+        window.toggle("mint")
+        await StoreSync.drain()
+        #expect(main.ids == ["lagoon", "mint"])
+    }
 }

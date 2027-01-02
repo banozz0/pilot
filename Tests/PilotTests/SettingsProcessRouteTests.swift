@@ -394,6 +394,56 @@ struct SettingsProcessRouteTests {
         #expect(!main.isHidden(["route-page-mic"], in: .soundInput))
     }
 
+    @Test("A theme favourite from the settings window keeps what the carousel changed while it was open")
+    func themeFavouritesKeepTheCarousels() throws {
+        let main = WallpaperSettings(defaults: try Self.defaults())
+        main.toggleThemeFavourite("nord")
+        main.toggleThemeFavourite("gruvbox")
+        // The window's copy as it opened; then one more in the carousel, and a theme deleted.
+        let window = WallpaperSettings(defaults: try Self.defaults())
+        for id in main.themeFavourites { window.toggleThemeFavourite(id) }
+        window.mainValue = { _, data in try? main.adoptThemeFavourites(data) }
+        main.toggleThemeFavourite("everforest")
+        main.forgetThemeFavourite("gruvbox")
+        window.toggleThemeFavourite("tokyo-night")
+        #expect(main.themeFavourites == ["nord", "everforest", "tokyo-night"])
+        window.toggleThemeFavourite("nord")
+        #expect(main.themeFavourites == ["everforest", "tokyo-night"])
+    }
+
+    @Test("An edit on Your menu keeps the rows the pilot command moved and hid while the settings window was open")
+    func yourMenuKeepsTheCommands() throws {
+        let main = MenuRootSettings(defaults: try Self.defaults()), window = MenuRootSettings(defaults: try Self.defaults())
+        window.mainApp = { _, data in try? main.adopt(data) }
+        main.root.show(.learn, false)
+        main.root.move(.clean, to: 0)
+        window.root.move(.system, to: 1)
+        window.root.show(.about, false)
+        #expect(main.root.shown() == [.clean, .apps, .system, .trigger, .install, .remove, .update, .extensions], "\(main.root.shown())")
+        // A row just switched on is moved before its switch has arrived: it stands there once it has.
+        let qr = try #require(MenuRoot.extraRows.first { $0.id == "qr" })
+        window.root.show(extra: "qr", true)
+        window.root.move(.extra(qr), to: 0)
+        window.root.move(.about, to: 0)
+        main.root.show(extra: "qr", true)
+        #expect(main.root.shownRows().first == .extra(qr), "\(main.root.shownRows().map(\.id))")
+        window.reset()
+        #expect(main.root.isDefault() && main.root.extras == ["qr"])
+    }
+
+    @Test("In the overlay in the Binds editor keeps the picks the pilot command changed while the settings window was open")
+    func overlayPicksKeepTheCommands() throws {
+        let main = PilotSettings(defaults: try Self.defaults()), window = PilotSettings(defaults: try Self.defaults())
+        main.overlayPicks = ["apps.clipboard", "ai.chat"]
+        window.overlayPicks = main.overlayPicks
+        window.mainValue = { _, data in try? main.adoptPicks(data) }
+        main.overlayPicks = ["apps.clipboard", "dictation.toggle"]
+        window.editPicks(window.overlayPicks.union(["engine.reload"]))
+        #expect(main.overlayPicks == ["apps.clipboard", "dictation.toggle", "engine.reload"])
+        window.editPicks(window.overlayPicks.subtracting(["apps.clipboard"]))
+        #expect(main.overlayPicks == ["dictation.toggle", "engine.reload"])
+    }
+
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
     func anExtensionsSettingReachesTheMainApp() async throws {
         let verbs = ControlVerbs()

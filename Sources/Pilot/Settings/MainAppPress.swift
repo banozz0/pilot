@@ -27,6 +27,7 @@ enum MainApp {
     typealias SendValue = @MainActor (_ key: String, _ data: Data) -> Void
     static let valueRoute: SendValue? = PilotFolder.readOnly ? forward : nil
     private static func forward(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data) } }
+    static func change(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data) } }
 
     /// A list's edit as its collection's verbs: a remove for each entry gone, then an add for each new one.
     static func send(_ send: Send, from old: some Sequence<String>, to new: some Sequence<String>,
