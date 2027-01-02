@@ -3,6 +3,7 @@
 
     Scripts/tests-for-changes                 the branch's changes since main, committed or not; runs the pick
     Scripts/tests-for-changes <rev>           one commit's changes (<a>..<b> for a range); runs the pick in this checkout
+    Scripts/tests-for-changes <rev>..         what changed since rev, committed or not: for a branch off a release candidate
     Scripts/tests-for-changes --list [rev]    names the pick and its swift test command; runs nothing
     Scripts/tests-for-changes --all           the full suite, every test target
 
@@ -14,6 +15,10 @@ The pick, per changed file (no build, no index: names and Package.swift only):
   fewer than 3 files), or carries the file's name (Foo.swift, Foo+Bar.swift: FooTests, FooBarRenders and the like);
 - any other file under Sources or Tests (a resource, a dump) picks the test files of those targets that name it;
 - any changed file picks the test files, in any target, that name it as Foo.swift (a test that reads the source);
+- words a source file no longer says pick the test files that quote them, each named with its line: those tests turn red
+  for the old wording, and --list says so with no build;
+- a source file that draws (a View, a modifier, a style) picks the tests that read words in a picture, which show shared
+  pieces they never name;
 - Package.swift and Package.resolved ask for the full suite (--all); files elsewhere, and an AGENTS.md, are not Swift tests.
 A wide pick runs whole: it is never trimmed to save time.
 
@@ -59,6 +64,8 @@ EXTENSION = re.compile(r"^" + MODS + r"extension\s+[A-Za-z_][\w.<>, ]*\{?[^\n]*\
 MEMBER = re.compile(r"^ {4}(?:@\w+(?:\([^)\n]*\))?\s+)*(?!private\b|fileprivate\b)(?:(?:public|internal|static|class|"
                     r"final|override|nonisolated|mutating|convenience|@MainActor)\s+)*(?:func|var|let|case)\s+([A-Za-z_]\w*)",
                     re.M)
+DRAWS = re.compile(r":[^{\n]*\b(?:View|ViewModifier|ButtonStyle|Shape|NSView|NSViewRepresentable)\b[^{\n]*\{|\bextension View\b")
+READS_PICTURES = {"recognisedText", "pageText"}
 ANY_MEMBER = r"(^|[^A-Za-z0-9_])(func|var|let|case)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*"   # git grep: POSIX ERE
 GENERIC_AT = 3   # a member name declared in this many files or more (body, run, title) names no one file
 # A suite is a top-level type (or extension of one) whose body holds @Test; Swift Testing names it Target.Type/test().
@@ -105,7 +112,9 @@ def reach(name, graph, seen=None):
 def changes(spec):
     """(label, tree to read new files from or None for the working tree, base rev, [(status, path)])."""
     if spec is None:
-        base_ref = "main" if git("rev-parse", "--verify", "-q", "main", check=False) else "origin/main"
+        spec = ("main" if git("rev-parse", "--verify", "-q", "main", check=False) else "origin/main") + ".."
+    if spec.endswith(".."):
+        base_ref = spec[:-2]
         base = git("merge-base", "HEAD", base_ref).strip()
         rows = [l.split("\t") for l in git("diff", "--name-status", "--no-renames", base).splitlines()]
         rows += [["A", p] for p in git("ls-files", "--others", "--exclude-standard").splitlines()]
@@ -115,7 +124,28 @@ def changes(spec):
     return spec, git("rev-parse", "--short", new).strip(), old, rows
 
 
+TEXTS = {}   # (tree, path) -> text, for what read_all fetched
+
+
+def read_all(tree, paths):
+    """Reads many files of a tree with one git process, for read to find; a process a file costs seconds."""
+    paths = [p for p in paths if tree is not None and (tree, p) not in TEXTS]
+    if not paths:
+        return
+    out = subprocess.run(["git", "cat-file", "--batch"], input="".join(f"{tree}:{p}\n" for p in paths).encode(),
+                         capture_output=True, cwd=ROOT).stdout
+    at = 0
+    for p in paths:
+        end = out.index(b"\n", at)
+        head, at = out[at:end], end + 1
+        size = 0 if head.endswith(b" missing") else int(head.split()[-1])
+        TEXTS[tree, p] = out[at:at + size].decode(errors="replace")
+        at += 0 if head.endswith(b" missing") else size + 1
+
+
 def read(tree, path):
+    if (tree, path) in TEXTS:
+        return TEXTS[tree, path]
     if tree is None:
         try:
             return open(os.path.join(ROOT, path), errors="replace").read()
@@ -133,6 +163,82 @@ def grep_files(tree, words, dirs):
     args += ["--untracked"] if tree is None else [tree]
     out = git(*args, "--", *[f"{d}/*.swift" for d in dirs], check=False)
     return {l.split(":", 1)[1] if tree else l for l in out.splitlines()}
+
+
+def spoken(code):
+    """The texts in Swift code, each as its parts between the values put into it: "Hold for \\(n) s" is "Hold for " and " s"."""
+    texts, i, end = [], 0, len(code)
+
+    def text(i):
+        """The text that opens at i, kept in texts; where the code goes on."""
+        mark = '"""' if code.startswith('"""', i) else '"'
+        i, parts = i + len(mark), [""]
+        while i < end and not code.startswith(mark, i):
+            if code.startswith("\\(", i):
+                i, parts = value(i + 2), parts + [""]
+            elif code[i] == "\n" and mark == '"':
+                break
+            else:
+                step = 2 if code[i] == "\\" else 1
+                parts[-1] += code[i:i + step]
+                i += step
+        texts.append(tuple(parts))
+        return i + len(mark)
+
+    def value(i):
+        depth = 1
+        while i < end and depth:
+            if code[i] == '"':
+                i = text(i)
+                continue
+            depth += {"(": 1, ")": -1}.get(code[i], 0)
+            i += 1
+        return i
+
+    while True:
+        i = code.find('"', i)
+        if i < 0:
+            return texts
+        i = text(i)
+
+
+def says(text, quote):
+    """Whether text, as its parts, says quote: within one part, or from the end of a part on into the value after it, which
+    may be anything ("Hold for 0.4 s" is in "Hold for " and a value)."""
+    if any(re.search(r"(?<!\w)" + re.escape(quote) + r"(?!\w)", p) for p in text if quote in p):
+        return True
+    return any(quote.startswith(p[at:]) and len(p[at:].split()) > 1 and not p[at - 1:at].isalnum()
+               for p in text[:-1] for at in range(max(0, len(p) - len(quote) + 1), len(p) - 4))
+
+
+@functools.cache
+def quotes_in(tree, dirs):
+    """(test file, line, text, words in it, first word) for each text of a test that may quote the app's: one word alone
+    only where the test looks for it in a text (contains, hasPrefix, hasSuffix)."""
+    out, files = [], sorted(f for d in dirs for f in test_files(tree, d))
+    read_all(tree, files)
+    for path in files:
+        for n, line in enumerate(read(tree, path).splitlines(), 1):
+            if '"' not in line or line.lstrip().startswith(("//", "@Test(", "@Suite(")):
+                continue
+            for quote in {max(t, key=len) for t in spoken(line)}:
+                words = len(re.findall(r"[A-Za-z']{2,}", quote))
+                if words > 1 or words and any(f'{f}("{quote}"' in line for f in ("contains", "hasPrefix", "hasSuffix")):
+                    out.append((path, n, quote, words, re.search(r"\w+", quote)[0]))
+    return out
+
+
+def quoting(tree, changed, dirs, near):
+    """The (test file, line, text) that quote what a source file of the change no longer says; changed is its [(texts taken
+    out, texts it has now)]. Three words tie a test to the change, fewer only in a file of `near`, those its names picked."""
+    new, found = {t for _, now in changed for t in now}, set()
+    for gone, now in changed:
+        starts = {w for t in gone for p in t for w in re.findall(r"\w+", p)}
+        for path, n, quote, words, first in quotes_in(tree, tuple(dirs)):
+            if first in starts and (words > 2 or path in near) and any(says(t, quote) for t in gone) \
+                    and not any(says(t, quote) for t in (new if words > 2 else now)):
+                found.add((path, n, quote))
+    return sorted(found, key=lambda q: (-len(q[2]), q))   # the longest is the surest
 
 
 @functools.cache
@@ -183,7 +289,9 @@ def pick(spec):
     tests = {k: v[1] for k, v in graph.items() if v[0] == "testTarget"}
     users = {t: {t} | reach(t, graph) for t in tests}   # test target -> every target it reaches
     label, tree, base, rows = changes(spec)
-    picked, full, other, unmapped = set(), [], [], []
+    picked, full, other, unmapped, reworded = set(), [], [], [], []
+    read_all(tree, [p for status, p in rows if status != "D"])
+    read_all(base, [p for status, p in rows if status != "A"])
     for status, path in rows:
         if path in FULL_SUITE:
             full.append(path)
@@ -193,14 +301,13 @@ def pick(spec):
             other.append(path)
             continue
         # Both sides of the change: a type it removed or renamed names the tests that used it.
-        versions = ([read(tree, path)] if status != "D" else []) + ([git("show", f"{base}:{path}", check=False)]
-                                                                     if status != "A" else [])
+        versions = ([read(tree, path)] if status != "D" else []) + ([read(base, path)] if status != "A" else [])
         stem = os.path.splitext(os.path.basename(path))[0]
         dirs = [tests[target]] if target in tests else [d for t, d in tests.items() if target in users[t]]
         hits = set()
         if path.endswith(".swift"):
-            words = set()
-            for code in map(strip_comments, versions):
+            words, codes = set(), [strip_comments(v) for v in versions]
+            for code in codes:
                 own = suite_names(code) if target in tests else set()
                 if own and status != "D":
                     hits.add(path)
@@ -213,6 +320,13 @@ def pick(spec):
             names = {stem.replace("+", "")} | set(stem.split("+")[1:])
             hits |= {f for d in dirs for f in test_files(tree, d)
                      if TEST_SUFFIX.sub("", os.path.splitext(os.path.basename(f))[0]) in names}
+            if target not in tests:
+                if any(map(DRAWS.search, codes)):
+                    hits |= grep_files(tree, READS_PICTURES, dirs)
+                said = [set(spoken(code)) for code in codes]
+                now = said[0] if status != "D" else set()
+                if gone := said[-1] - now:   # an added file has one version, so nothing is gone
+                    reworded.append((gone, now))
         else:
             hits |= grep_files(tree, {stem, *path.split("/")[2:3]}, dirs)
         # A test that reads the file itself (a source check, a fixture) names it, whatever it links.
@@ -220,13 +334,15 @@ def pick(spec):
         if not hits and status != "D":
             unmapped.append(path)
         picked |= hits
-    return label, tree, picked, full, other, unmapped, tests
+    quotes = quoting(tree, reworded, list(tests.values()), picked)
+    return label, tree, picked | {f for f, _, _ in quotes}, full, other, unmapped, quotes, tests
 
 
 def suites(tree, picked, tests):
     """{test target: sorted suite names} for the picked files."""
     dirs = [(d, t) for t, d in tests.items()]
     out = {}
+    read_all(tree, sorted(picked))
     for f in sorted(picked):
         target, names = owner(f, dirs), suite_names(strip_comments(read(tree, f)))
         if target and names:
@@ -368,10 +484,13 @@ def main(argv):
     if any(a.startswith("-") for a in rest) or len(rest) > 1:
         print(__doc__.strip().split("\n\n")[1])
         return 2
-    label, tree, picked, full, other, unmapped, tests = pick(rest[0] if rest else None)
+    label, tree, picked, full, other, unmapped, quotes, tests = pick(rest[0] if rest else None)
     by_target = suites(tree, picked, tests)
     count = sum(len(s) for s in by_target.values())
     lines = [f"Change: {label}"]
+    if quotes:
+        lines.append(f"Tests that quote words this change took out, {len(quotes)}, look at each: "
+                     + short([f'{os.path.basename(f)}:{n} "{q}"' for f, n, q in quotes], 500))
     lines.append(f"Pick: {count} suites from {len(picked)} test files" if count else "Pick: no Swift test touches it")
     lines += [f"  {t}: {short(s)}" for t, s in by_target.items()]
     if full:
