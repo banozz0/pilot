@@ -24,6 +24,9 @@ extension TilerTreeTests {
             let delay: Duration, process: Process, window: UInt32
             var isOpen = true, isMinimised = false
             var frames: [(at: ContinuousClock.Instant, rect: CGRect)] = []
+            /// What it was asked about its window, and when.
+            var asked: [(what: String, at: ContinuousClock.Instant)] = []
+            func answer(_ what: String) async throws { asked.append((what, .now)); try await Task.sleep(for: delay) }
             /// When it answered which windows it has.
             var answers: [ContinuousClock.Instant] = []
 
@@ -39,12 +42,12 @@ extension TilerTreeTests {
                 }
             }
             override func refreshAndGetAliveWindowIds(frontmostAppBundleId: String?) async throws -> [UInt32] {
-                try await Task.sleep(for: delay)
+                try await answer("windows")
                 answers.append(.now)
                 return isOpen ? [window] : []
             }
-            override func isMacosNativeFullscreen(_: UInt32, _: CancellationMode) async throws -> Bool? { try await Task.sleep(for: delay); return false }
-            override func isMacosNativeMinimized(_: UInt32, _: CancellationMode) async throws -> Bool? { try await Task.sleep(for: delay); return isMinimised }
+            override func isMacosNativeFullscreen(_: UInt32, _: CancellationMode) async throws -> Bool? { try await answer("full screen"); return false }
+            override func isMacosNativeMinimized(_: UInt32, _: CancellationMode) async throws -> Bool? { try await answer("minimised"); return isMinimised }
             override func getAxRect(_: UInt32, _: CancellationMode) async throws -> Rect? { nil }
             override func getAxSize(_: UInt32, _: CancellationMode) async throws -> CGSize? { nil }
             override func getFocusedWindow(_: CancellationMode) async throws -> Window? { nil }
@@ -59,7 +62,7 @@ extension TilerTreeTests {
         enum Way: CaseIterable { case closed, minimised, quit }
 
         /// One window goes, `told` at once or found by the complete refresh: when the others had their last frame, and the frames.
-        private func leave(_ way: Way, _ delays: [Duration], told: Bool, switching: Bool = false) async throws -> (took: Duration, beforeTheSlowest: Bool, beforeItsApp: Bool, frames: [CGRect], writes: Int, minimised: Bool) {
+        private func leave(_ way: Way, _ delays: [Duration], told: Bool, switching: Bool = false) async throws -> (took: Duration, beforeTheSlowest: Bool, beforeItsApp: Bool, othersAsked: Int, frames: [CGRect], writes: Int, minimised: Bool) {
             try setUpWorkspacesForTests()
             isTilerEnabled = true
             leftApps = [:]
@@ -72,12 +75,16 @@ extension TilerTreeTests {
             }
             defer {
                 MacApp.refreshesInTests = false
-                for app in apps { MacApp.allAppsMap[app.pid] = nil; MacWindow.allWindowsMap[app.window] = nil }
+                for app in apps {
+                    MacApp.allAppsMap[app.pid] = nil
+                    // Out of the container of minimised windows too, which every test shares: the next round would ask about it.
+                    _ = try? MacWindow.allWindowsMap.removeValue(forKey: app.window)?.unbindFromParent()
+                }
                 leftApps = [:]
                 isTilerEnabled = false
             }
             await runHeavyCompleteRefreshSession(.pilotCall("test"), assumeCancellable: false)
-            for app in apps { (app.frames, app.answers) = ([], []) }
+            for app in apps { (app.frames, app.answers, app.asked) = ([], [], []) }
 
             let going = apps[0], stay = apps.dropFirst()
             switch way {
@@ -96,8 +103,13 @@ extension TilerTreeTests {
                 return try #require(app.frames.first { $0.rect == end }).at
             }
             let end = try #require(last.max())
+            if ProcessInfo.processInfo.environment["PILOT_RETILE"] == "trace", told {
+                let all = apps.flatMap { app in app.asked.map { ($0.at, "\(app.pid % 100) asked \($0.what)") } + app.frames.map { ($0.at, "\(app.pid % 100) frame \($0.rect)") } }
+                for (at, what) in all.sorted(by: { $0.0 < $1.0 }) { print("TRACE \(way) \(apps.count) | \(Int((at - start) / .milliseconds(1))) ms | \(what)") }
+                print("TRACE \(way) \(apps.count) | minimised windows kept: \(macosMinimizedWindowsContainer.children.count) | end \(Int((end - start) / .milliseconds(1)))")
+            }
             let drawn = try #require(stay.compactMap(\.frames.first?.at).max())
-            return (end - start, end < (try #require(stay.compactMap(\.answers.last).max())), going.answers.first.map { drawn < $0 } ?? true, stay.compactMap(\.frames.last?.rect), stay.map(\.frames.count).max() ?? 0,
+            return (end - start, end < (try #require(stay.compactMap(\.answers.last).max())), going.answers.first.map { drawn < $0 } ?? true, stay.flatMap(\.asked).count { $0.at < end }, stay.compactMap(\.frames.last?.rect), stay.map(\.frames.count).max() ?? 0,
                     MacWindow.allWindowsMap[going.window]?.parent is MacosMinimizedWindowsContainer)
         }
 
@@ -106,6 +118,7 @@ extension TilerTreeTests {
             let before = try await leave(way, delays, told: false), after = try await leave(way, delays, told: true)
             // By order, not by the clock: a busy Mac stretches every time here.
             #expect(after.beforeTheSlowest && !before.beforeTheSlowest, "\(before.took) before, \(after.took) after")
+            #expect(after.othersAsked == 0 && before.othersAsked > 0, "only the app that lost the window is asked first")
             #expect(after.frames == before.frames && after.writes == 1)
             #expect(after.minimised == (way == .minimised) && before.minimised == after.minimised)
         }
