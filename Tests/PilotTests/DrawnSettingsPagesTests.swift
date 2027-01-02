@@ -15,6 +15,8 @@ extension SharedLook {
                 _ = button.target?.perform(button.action, with: button)
             }
             #expect(picks == [2, 0])
+            // Two models can have one name: each keeps its row, or a pick below them is another model.
+            #expect(DrawnPopUp("Answers with", ["Opus", "Opus", "Haiku"], at: 2) { _ in }.itemTitles == ["Opus", "Opus", "Haiku"])
         }
 
         @Test("A link to a card stays on it as what is above grows, until the page is scrolled or used")

@@ -89,6 +89,13 @@ struct AISettingsTests {
         #expect(failure(ai.runner())?.hint?.contains("address") == true)
     }
 
+    @Test("A model the server lists twice is there once")
+    func repeatedModel() throws {
+        let defaults = try #require(UserDefaults(suiteName: testSuite())), route = AIProvider.openAICompatible
+        defaults.set(["one", "two", "one", "three"], forKey: AISettings.listKey(route))
+        #expect(settings(defaults).models(for: route).map(\.id) == ["one", "two", "three"])
+    }
+
     @Test("A typed model the server's list lacks is a choice of its own; a listed one is there once")
     func typedModelIsAChoice() throws {
         let defaults = try #require(UserDefaults(suiteName: testSuite())), route = AIProvider.openAICompatible

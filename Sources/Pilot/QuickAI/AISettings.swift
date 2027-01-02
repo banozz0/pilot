@@ -108,8 +108,10 @@ final class AISettings {
     /// The provider's fixed models, then those its last Refresh listed, each under the name that Refresh gave it.
     func models(for provider: AIProvider) -> [AIModelChoice] {
         let fixed = provider.models, named = titles[provider] ?? [:]
+        // A server may list a model twice.
+        var seen = Set(fixed.map(\.id))
         return fixed.map { AIModelChoice($0.id, named[$0.id ?? ""] ?? $0.title, effort: $0.effort) }
-            + (fetched[provider] ?? []).filter { id in !fixed.contains { $0.id == id } }.map { AIModelChoice($0, named[$0] ?? $0, effort: false) }
+            + (fetched[provider] ?? []).filter { seen.insert($0).inserted }.map { AIModelChoice($0, named[$0] ?? $0, effort: false) }
     }
 
     /// The pick when it is still offered (the endpoint's typed id always is), else the default; nil when Ollama or the

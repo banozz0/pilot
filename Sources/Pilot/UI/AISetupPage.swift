@@ -115,7 +115,8 @@ struct AISetupPage: View {
                     case .command(let command): AICommandPopup(book: book, draft: command)
                     }
                 }
-                // Kept with its page, so a command or a key half typed is there on the way back.
+                // Kept with its page, so what is half typed is there on the way back from another page. A search for another
+                // account opens that one in its place, and a key half typed goes; a command stays (below).
                 .holdsPage().pilotSheet()
             }
             .task(id: settings.provider) {

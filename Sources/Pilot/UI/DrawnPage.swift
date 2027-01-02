@@ -422,7 +422,8 @@ final class DrawnPopUp: NSPopUpButton {
     private var shown = -1
     convenience init(_ label: String, _ titles: [String], at index: Int, pick: @escaping (Int) -> Void) {
         self.init(frame: .zero, pullsDown: false)
-        addItems(withTitles: titles)
+        // `addItems(withTitles:)` drops a repeated title, and the rows below it would be off by one.
+        titles.forEach { menu?.addItem(NSMenuItem(title: $0, action: nil, keyEquivalent: "")) }
         selectItem(at: index)
         (self.pick, shown) = (pick, index)
         target = self
