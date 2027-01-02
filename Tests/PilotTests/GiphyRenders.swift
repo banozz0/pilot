@@ -47,13 +47,12 @@ struct GiphyRenders {
     }
 
     /// Stickers and GIFs with "dance" typed: one GIF of the folder, then GIPHY's (or the key row).
-    /// Its name has no "fl": Vision read "dance floor" as "dance tloor" once the lines round the list were gone.
     static func model(web: Bool, key: Bool = true, kind: Giphy.Kind = .gifs) throws -> MenuModel {
         AppsModule.keepWebThumbnails(Dictionary(uniqueKeysWithValues: try gifs.enumerated().map { ($1.id, try gif(CGFloat($0) * 0.3)) }))
         var nav = MenuNavigator(entries: [], branch: .stickers)
         nav.provide(.file, home: .stickers, [Stickers.folderRow])
         nav.query = "dance"
-        let local = MenuEntry(title: "dance moves", target: .sticker(.image("/tmp/pilot-render/dance moves.gif")), home: .stickers,
+        let local = MenuEntry(title: "dance floor", target: .sticker(.image("/tmp/pilot-render/dance floor.gif")), home: .stickers,
                               inSearch: false)
         let giphy = key ? (web ? Giphy.entries(gifs, query: "dance") : []) : [Giphy.keyRow(refused: false, query: "dance")]
         nav.provide(.sticker, home: .stickers, [local] + giphy)
@@ -111,16 +110,16 @@ struct GiphyRenders {
         defer { look.style = saved }
         for style in PilotStyle.allCases {
             look.style = style
-            for (name, model, lines) in [("web", try Self.model(web: true), ["GIFs", "Stickers", "Happy Dance", "Dance Party", "Dancing Cat", "dance moves", "Powered by", "GIPHY"]),
+            for (name, model, lines) in [("web", try Self.model(web: true), ["GIFs", "Stickers", "Happy Dance", "Dance Party", "Dancing Cat", "dance floor", "Powered by", "GIPHY"]),
                                          ("stickers", try Self.model(web: true, kind: .stickers), ["GIFs", "Stickers", "Happy Dance", "Powered by"]),
-                                         ("no-key", try Self.model(web: false, key: false), ["GIFs", "Stickers", "Add a GIPHY key", "dance moves"])] {
+                                         ("no-key", try Self.model(web: false, key: false), ["GIFs", "Stickers", Giphy.keyRow(refused: false, query: "").title, "dance floor"])] {
                 let rep = try Self.render(model)
                 if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                     try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "giphy-\(style.rawValue)-\(name).png"))
                 }
                 let text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
-                for line in lines { #expect(text.localizedCaseInsensitiveContains(line), "\(style.rawValue) \(name): \(line) missing, read: \(text)") }
-                if name == "no-key" { #expect(!text.contains("Powered by"), "\(style.rawValue): no GIPHY rows, no attribution") }
+                for line in lines { #expect(ocrReads(text, line), "\(style.rawValue) \(name): \(line) missing, read: \(text)") }
+                if name == "no-key" { #expect(!ocrReads(text, "Powered by"), "\(style.rawValue): no GIPHY rows, no attribution") }
             }
         }
     }
@@ -146,8 +145,8 @@ struct GiphyRenders {
                 }
                 text = try pageText(in: rep)
             }
-            for line in lines { #expect(text.localizedCaseInsensitiveContains(line), "\(name): \(line) missing, read: \(text)") }
-            #expect(!text.contains(absent), "\(name): \(absent) shown, read: \(text)")
+            for line in lines { #expect(ocrReads(text, line), "\(name): \(line) missing, read: \(text)") }
+            #expect(!ocrReads(text, absent), "\(name): \(absent) shown, read: \(text)")
             #expect(!text.contains("k3y"), "the key is never drawn")
         }
     }

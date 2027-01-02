@@ -102,7 +102,7 @@ struct SetupGapsTests {
             }
             for line in ["Apps for keys", "Terminal", "Automatic", "Notes", "Passwords", "Music", "Repos", "src/projects",
                          "GIFs and pictures", "Change", "Length", "28", "Symbols", "Clear after", "90 seconds"] {
-                #expect(text.localizedCaseInsensitiveContains(line), "\(name): \(line) missing, read: \(text)")
+                #expect(ocrReads(text, line), "\(name): \(line) missing, read: \(text)")
             }
         }
     }

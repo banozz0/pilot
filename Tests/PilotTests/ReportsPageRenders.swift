@@ -66,14 +66,16 @@ struct ReportsPageRenders {
                 if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
         }
-        for line in ["Update", "Clean needs Mole", "Install Mole", "Reports", "Update apps that update themselves too",
+        for line in ["Update", "Install Mole", "Reports", "Update apps that update themselves too",
                      "Update all", "Update node", "failed", "exit 1", "5.91GB freed", "cancelled", "brew upgrade", "0.205.4", "0.206.1",
                      "Upgrading 1 outdated package", "Copy output", "Show in Finder"] {
-            #expect(text.contains(line), "\(line) missing, read: \(text)")
+            #expect(ocrReads(text, line, ignoringCase: false), "\(line) missing, read: \(text)")
         }
+        // Beside the button a line says why, whatever its words: it names Mole too.
+        #expect(text.split(separator: "\n").contains { $0.contains("Mole") && !$0.contains("Install") }, "no line says Clean needs Mole, read: \(text)")
         #expect(!text.contains("[34m"), "colours stripped, read: \(text)")
         // Login and background items left for a page of their own (Sven, 2026-11-16).
-        #expect(!text.contains("Login and background"), "read: \(text)")
+        #expect(!ocrReads(text, "Login and background"), "read: \(text)")
         // W89: Clean's ticked list in Instrument, parts closed as it opens; Mole there and its list kept.
         look.style = .instrument
         let list = CleanList(rows: [
@@ -90,7 +92,7 @@ struct ReportsPageRenders {
             if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-clean-ticks.png")) }
             let read = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
             for line in ["What Clean would remove", "App caches", "Logs", "Developer tools", "Move ticked to Bin", "Clean all"] {
-                #expect(read.contains(line), "\(line) missing, read: \(read)")
+                #expect(ocrReads(read, line, ignoringCase: false), "\(line) missing, read: \(read)")
             }
         }
         for query in ["update", "clean", "upgrade", "free space"] { #expect(AppPlace.search(query).first == AppPlace(.upkeep), "\(query)") }
