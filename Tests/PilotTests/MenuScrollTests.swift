@@ -90,8 +90,11 @@ struct MenuScrollTests {
         PanelTestSupport.pump()
         let scroll = try #require(Self.scrollViews(in: window.contentView).first)
         pick.at = 2
-        // Each scroll comes a turn later, and a turn only comes while the test waits.
-        for _ in 0..<10 {
+        // Each scroll comes a turn later, and a turn only comes while the test waits: long in a full run, whose tests share the
+        // main actor. The last one leaves the pick at the top, 72; the ones before it stand at 36, the pick whole there too,
+        // and at 100.
+        let end = ContinuousClock.now + .seconds(10)
+        while abs(scroll.documentVisibleRect.minY - 72) > 0.5, ContinuousClock.now < end {
             PanelTestSupport.pump(0.03)
             try await Task.sleep(for: .milliseconds(10))
         }
