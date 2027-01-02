@@ -162,7 +162,7 @@ final class DrawnAISetupView: DrawnPageView {
         let tail = Piece.row(buttons, gap: 8), face = icon(route, 76), room = max(120, width - face.size.width - 18 - tail.size.width - 12)
         let name = Piece.row([kit.text(AIPage.lineName(route), \.pageTitle, colors.text, width: room - 24, heading: true), kit.info(route.detail)], gap: 10)
         let head = Piece.row([face, .column([kit.text("Answers now", \.eyebrow, colors.text3), name, said(route, words, ready, width: room)], gap: 4)], gap: 18)
-        let models = settings.models(for: route), model = settings.model(for: route)
+        let models = settings.choices(for: route), model = settings.model(for: route)
         let refresh = kit.button("Refresh", label: "Refresh the models", enabled: state.listing != .running) { Task { await state.list(settings) } }
         let pick: Piece = models.isEmpty
             ? .row([kit.text(model?.title ?? "No model yet", \.body, colors.text2), kit.button("Change…", label: "Change the model") { state.popup = .account(route) }], gap: 10)
@@ -302,7 +302,9 @@ final class DrawnAISetupView: DrawnPageView {
     private func skipRow(_ width: CGFloat) -> Piece {
         let kit = kit, ids = skipped, row = AppSkipRow.pill, name = named(row.title, row.info)
         let add = kit.small("Add app", symbol: "plus", label: "Add an app without the pill", act: { [weak self] in
-            if let id = row.choose(), !ids.contains(id) { self?.skip(ids + [id]) }
+            // Held while the panel is open, whatever page shows then.
+            guard let self, let id = row.choose(), !ids.contains(id) else { return }
+            skip(ids + [id])
         })
         let chips = ids.map { id in kit.small(AppsModule.displayName(id), tip: id, act: {}, remove: { [weak self] in self?.skip(ids.filter { $0 != id }) }) }
         let list = Piece.flow(chips, width: max(160, width - name.size.width - add.size.width - 28), gap: 6, line: 6)

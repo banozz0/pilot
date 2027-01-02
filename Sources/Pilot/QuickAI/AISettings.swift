@@ -123,6 +123,13 @@ final class AISettings {
         return offered.first
     }
 
+    /// The list to pick from, with the typed id in use first when the list lacks it; empty while there is no list.
+    func choices(for provider: AIProvider) -> [AIModelChoice] {
+        let offered = models(for: provider)
+        guard !offered.isEmpty, let now = model(for: provider), !offered.contains(where: { $0.id == now.id }) else { return offered }
+        return [now] + offered
+    }
+
     func setModel(_ id: String?, for provider: AIProvider) {
         let id = id?.trimmingCharacters(in: .whitespacesAndNewlines)
         picked[provider] = id?.isEmpty == false ? id : nil

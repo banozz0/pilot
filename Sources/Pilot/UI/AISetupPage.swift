@@ -115,7 +115,8 @@ struct AISetupPage: View {
                     case .command(let command): AICommandPopup(book: book, draft: command)
                     }
                 }
-                .pilotSheet()
+                // Kept with its page, so a command or a key half typed is there on the way back.
+                .holdsPage().pilotSheet()
             }
             .task(id: settings.provider) {
                 await AIPage.refresh(settings)
@@ -123,6 +124,8 @@ struct AISetupPage: View {
             }
             .onChange(of: settings.provider) { state.changed() }
             .onChange(of: ring, initial: true) {
+                // Never in place of a command being written.
+                if case .command = state.popup { return }
                 if let route = ring.flatMap(Self.account) { state.popup = .account(route) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.cameBack(settings) }

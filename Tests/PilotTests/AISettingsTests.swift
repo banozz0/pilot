@@ -89,6 +89,17 @@ struct AISettingsTests {
         #expect(failure(ai.runner())?.hint?.contains("address") == true)
     }
 
+    @Test("A typed model the server's list lacks is a choice of its own; a listed one is there once")
+    func typedModelIsAChoice() throws {
+        let defaults = try #require(UserDefaults(suiteName: testSuite())), route = AIProvider.openAICompatible
+        defaults.set(["one", "two"], forKey: AISettings.listKey(route))
+        let ai = settings(defaults)
+        ai.setModel("my/own", for: route)
+        #expect(ai.choices(for: route).map(\.id) == ["my/own", "one", "two"])
+        ai.setModel("two", for: route)
+        #expect(ai.choices(for: route).map(\.id) == ["one", "two"])
+    }
+
     @Test("A saved key goes to its provider's store item trimmed, never into UserDefaults; an empty one removes it")
     func key() throws {
         let suite = testSuite(), defaults = try #require(UserDefaults(suiteName: suite)), keys = FakeKeys()
