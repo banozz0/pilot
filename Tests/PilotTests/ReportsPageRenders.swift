@@ -47,7 +47,7 @@ struct ReportsPageRenders {
         #expect(store.list().map(\.end) == [.done, .failed(1), .done, .cancelled(nil)])
         let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"].map { URL(filePath: $0) }
         let look = LookPageTests().look().0
-        var text = ""
+        var text = "", front = ""
         for style in PilotStyle.allCases {
             look.style = style
             // The front, then the popup's runs (simpler Settings, Sven 2026-12-29, Q870).
@@ -55,7 +55,7 @@ struct ReportsPageRenders {
             try LookPageTests().hosted(page, height: 1500) { host in
                 let rep = try #require(snapshot(host, scale: 3))
                 if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-\(style.rawValue).png")) }
-                if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
+                if style == .instrument { front = try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
             let records = store.list()
             let runs = ReportsGround { ReportsBlock(store: store, records: records, picked: .constant(nil), output: records.first.map { store.output($0.id) } ?? "").frame(width: 920, height: 900, alignment: .top) }
@@ -66,13 +66,15 @@ struct ReportsPageRenders {
                 if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
         }
+        text = front + text
         for line in ["Update", "Install Mole", "Reports", "Update apps that update themselves too",
                      "Update all", "Update node", "failed", "exit 1", "5.91GB freed", "cancelled", "brew upgrade", "0.205.4", "0.206.1",
                      "Upgrading 1 outdated package", "Copy output", "Show in Finder"] {
             #expect(ocrReads(text, line, ignoringCase: false), "\(line) missing, read: \(text)")
         }
-        // Beside the button a line says why, whatever its words: it names Mole too.
-        #expect(text.split(separator: "\n").contains { $0.contains("Mole") && !$0.contains("Install") }, "no line says Clean needs Mole, read: \(text)")
+        // Beside the button a line says why, whatever its words: it names Mole too. On the page alone: a run in the popup
+        // names Mole as well.
+        #expect(front.split(separator: "\n").contains { $0.contains("Mole") && !$0.contains("Install") }, "no line says Clean needs Mole, read: \(front)")
         #expect(!text.contains("[34m"), "colours stripped, read: \(text)")
         // Login and background items left for a page of their own (Sven, 2026-11-16).
         #expect(!ocrReads(text, "Login and background"), "read: \(text)")
