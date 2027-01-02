@@ -448,6 +448,19 @@ struct SettingsProcessRouteTests {
         #expect(main.root.isDefault() && main.root.extras == ["qr"])
     }
 
+    @Test("In the overlay in the Binds editor keeps the picks the pilot command changed while the settings window was open")
+    func overlayPicksKeepTheCommands() throws {
+        let main = PilotSettings(defaults: try Self.defaults()), window = PilotSettings(defaults: try Self.defaults())
+        main.overlayPicks = ["apps.clipboard", "ai.chat"]
+        window.overlayPicks = main.overlayPicks
+        window.mainValue = { _, data in try? main.adoptPicks(data) }
+        main.overlayPicks = ["apps.clipboard", "dictation.toggle"]
+        window.editPicks(window.overlayPicks.union(["engine.reload"]))
+        #expect(main.overlayPicks == ["apps.clipboard", "dictation.toggle", "engine.reload"])
+        window.editPicks(window.overlayPicks.subtracting(["apps.clipboard"]))
+        #expect(main.overlayPicks == ["dictation.toggle", "engine.reload"])
+    }
+
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
     func anExtensionsSettingReachesTheMainApp() async throws {
         let verbs = ControlVerbs()

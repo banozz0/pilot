@@ -57,7 +57,7 @@ enum StoreSync {
 
     /// Plain defaults no schema key holds: Open with's picks (the editor, and each role's app for its key), Your menu's
     /// order and hidden branches, the Binds editor's overlay picks, Look's theme favourites and the starred folder designs
-    /// (MainApp.valueRoute).
+    /// (MainApp.changeRoute).
     private static let values: [String: @MainActor (Data) throws -> Void] = {
         var values: [String: @MainActor (Data) throws -> Void] = [
             "value:\(EditorChoice.key)": { data in EditorChoice.shared.pick = try JSONDecoder().decode(String?.self, from: data) },
