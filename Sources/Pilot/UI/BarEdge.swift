@@ -92,23 +92,39 @@ private struct EdgeMask: View {
 
 extension Cut {
     /// Brings the picked row, `new` of `ids`, into view clear of the fade, wherever the list was scrolled to: the row, then
-    /// the one before and after it (`step` away in a grid), each in a turn of its own, as only a turn's last scroll counts,
-    /// and the row again, which a list too low for all three would lose.
+    /// the one before and after it (`step` away in a grid), each once the one before is drawn, as a scroll is worked out from
+    /// where the list was last drawn, and the row again, which a list too low for all three would lose. A yield was not
+    /// enough: with the main thread busy the last one found the row still in view and did nothing. The next pick ends these.
     /// The first line's rows bring the list's very top, heading and all, and the last line's its end. A list under
     /// `fadesAtEdges` whose keys move a pick scrolls with this.
-    @MainActor static func near<IDs: RandomAccessCollection>(_ proxy: ScrollViewProxy, to new: Int?, in ids: IDs, step: Int = 1)
+    @MainActor static func near<IDs: RandomAccessCollection>(_ proxy: ScrollViewProxy, to new: Int?, in ids: IDs, step: Int = 1,
+                                                                list file: String = #fileID, _ line: Int = #line)
         where IDs.Index == Int, IDs.Element: Hashable {
         guard let new, ids.indices.contains(new) else { return }
+        let list = "\(file):\(line)"
+        steps[list]?.cancel()
         if new < step { return proxy.scrollTo(ids[new], anchor: .bottom) }
         if new >= ids.count - step { return proxy.scrollTo(ids[new], anchor: .top) }
         let before = ids[new - step], picked = ids[new], after = ids[new + step]
         proxy.scrollTo(picked)
-        Task {
-            proxy.scrollTo(before)
-            await Task.yield()
-            proxy.scrollTo(after)
-            await Task.yield()
-            proxy.scrollTo(picked)
+        steps[list] = Task {
+            for row in [before, after, picked] {
+                await drawn()
+                if Task.isCancelled { return }
+                proxy.scrollTo(row)
+            }
+        }
+    }
+
+    /// Each list's own, by the line that scrolls it, so a pick in one leaves another's alone.
+    @MainActor private static var steps: [String: Task<Void, Never>] = [:]
+
+    /// The main run loop has done all it had and drawn: its last observer before it waits.
+    @MainActor private static func drawn() async {
+        await withCheckedContinuation { done in
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in done.resume() }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
     }
 }

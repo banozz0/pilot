@@ -80,26 +80,37 @@ struct MenuScrollTests {
     @Test("A pick in a list two rows high stays whole")
     func picksWholeInALowList() async throws {
         testApp()
-        let pick = LowPick()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 72), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: LowList(pick: pick))
-        (window.alphaValue, window.ignoresMouseEvents) = (0, true)
-        defer { window.close() }
-        window.orderFront(nil)
-        PanelTestSupport.pump()
-        let scroll = try #require(Self.scrollViews(in: window.contentView).first)
-        pick.at = 2
-        // Each scroll comes a turn later, and a turn only comes while the test waits: long in a full run, whose tests share the
-        // main actor. The last one leaves the pick at the top, 72; the ones before it stand at 36, the pick whole there too,
-        // and at 100.
-        let end = ContinuousClock.now + .seconds(10)
-        while abs(scroll.documentVisibleRect.minY - 72) > 0.5, ContinuousClock.now < end {
-            PanelTestSupport.pump(0.03)
-            try await Task.sleep(for: .milliseconds(10))
+        // Other work on the main thread while the list scrolls: without it each step is drawn in time anyway. Before each step
+        // waited for the one before to be drawn, 7 of 20 picks stayed cut beside 5 ms pieces of it and 9 beside 8 ms ones
+        // (2027-01-02), so twelve rounds.
+        for round in 1...12 {
+            let pick = LowPick()
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 72), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: LowList(pick: pick))
+            (window.alphaValue, window.ignoresMouseEvents) = (0, true)
+            defer { window.close() }
+            window.orderFront(nil)
+            PanelTestSupport.pump(0.1)
+            let scroll = try #require(Self.scrollViews(in: window.contentView).first)
+            let busy = Task { @MainActor in
+                while !Task.isCancelled {
+                    let end = Date.now + (round.isMultiple(of: 2) ? 0.008 : 0.005)
+                    while Date.now < end {}
+                    await Task.yield()
+                }
+            }
+            defer { busy.cancel() }
+            pick.at = 2
+            // The last step leaves the pick at the top, 72; the ones before it stand at 36, the pick whole there too, and at 100.
+            let end = ContinuousClock.now + .seconds(10)
+            while abs(scroll.documentVisibleRect.minY - 72) > 0.5, ContinuousClock.now < end {
+                PanelTestSupport.pump(0.03)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let seen = scroll.documentVisibleRect
+            try #require(seen.minY <= 72.5 && seen.maxY >= 107.5, "round \(round): the picked row, 72 to 108, is cut: \(seen)")
         }
-        let seen = scroll.documentVisibleRect
-        #expect(seen.minY <= 72.5 && seen.maxY >= 107.5, "the picked row, 72 to 108, is cut: \(seen)")
     }
 
     @Observable @MainActor final class LowPick { var at = 0 }
