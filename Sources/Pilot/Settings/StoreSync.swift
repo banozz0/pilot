@@ -127,9 +127,10 @@ enum StoreSync {
 
     static func fields(_ key: String, _ data: Data) -> [String: JSONValue] { ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())] }
 
-    /// The child's: the dock as the main app holds it now. An edit here not sent yet wins, as it is the newer one.
+    /// The child's: the dock as the main app holds it now. An edit here wins until the main app has answered it, as it is the
+    /// newer one: a size changed with it arrives first, and the main app tells the dock from before the edit.
     static func adopt(_ name: String, _ data: Data) {
-        guard name == "defaults:\(DockController.settingsKey)", let suite = UserDefaults.runStore, let dock = Engine.shared?.dock, waiting[name] == nil,
+        guard name == "defaults:\(DockController.settingsKey)", let suite = UserDefaults.runStore, let dock = Engine.shared?.dock, waiting[name] == nil, unanswered != name,
               !SettingsForwarder.isUnsent(DockController.settingsKey), let held = try? JSONDecoder().decode(DockSettings.self, from: data) else { return }
         dock.adopt(held)
         known[name] = suite.data(forKey: DockController.settingsKey)
@@ -202,6 +203,8 @@ enum StoreSync {
     private static var chain: Task<Void, Never>?
     /// Each store's newest bytes not sent yet: a burst of saves goes as its last.
     private static var waiting: [String: Data] = [:]
+    /// The store sent last, until the main app has answered it.
+    private static var unanswered: String?
 
     /// Every send made before this has its answer. A save's or a verb's own turn on the main actor (install,
     /// MainApp.forward) comes before the one taken here, so it is in the chain by then.
@@ -240,6 +243,8 @@ enum StoreSync {
         chain = Task { @MainActor in
             await before?.value
             guard let data = waiting.removeValue(forKey: name), let link = SettingsLink() else { return }
+            unanswered = name
+            defer { unanswered = nil }
             let answer = await link.send(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()]))
             storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
         }
