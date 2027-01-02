@@ -9,33 +9,33 @@ extension SettingsSchema {
     @MainActor func registerAI(_ ai: AISettings) {
         ControlVerbs.aiStore = ai
         var keys: [SettingKey] = [
-            .choice("ai.provider", "AI uses", page: "ai", AIProvider.allCases, standard: .claudeCode, confirms: true,
+            .choice("ai.provider", "AI uses", page: "aiSetup", AIProvider.allCases, standard: .claudeCode, confirms: true,
                     read: { ai.provider }, write: { ai.provider = $0 }),
-            .choice("ai.fallback", "Fallback", page: "ai", ["none"] + AIProvider.allCases.map(\.rawValue), standard: "none", confirms: true,
+            .choice("ai.fallback", "Fallback", page: "aiFallback", ["none"] + AIProvider.allCases.map(\.rawValue), standard: "none", confirms: true,
                     read: { ai.fallback?.rawValue ?? "none" },
                     write: { word in ai.fallback = AIProvider(rawValue: word) }),
-            .choice("ai.chatReset", "A new chat after", page: "ai", AIChat.Reset.allCases, standard: .standard,
+            .choice("ai.chatReset", "A new chat after", page: "aiNewChat", AIChat.Reset.allCases, standard: .standard,
                     read: { ai.chatReset }, write: { ai.chatReset = $0 }),
-            .choice("ai.answerStyle", "Answer style", page: "ai", AIChat.AnswerStyle.allCases, standard: .standard,
+            .choice("ai.answerStyle", "Answer style", page: "aiNewChat", AIChat.AnswerStyle.allCases, standard: .standard,
                     read: { ai.answerStyle }, write: { ai.answerStyle = $0 }),
         ]
         for provider in AIProvider.allCases {
             let id = provider.rawValue
             // null is no model yet: Ollama or the endpoint before a Refresh or a typed id.
-            keys.append(.text("ai.model.\(id)", "\(provider.name)'s model", page: "ai", standard: provider.models.first.map(Self.word),
+            keys.append(.text("ai.model.\(id)", "\(provider.name)'s model", page: "aiSetup", standard: provider.models.first.map(Self.word),
                               read: { ai.model(for: provider).map(Self.word) },
                               write: { word throws(ControlError) in ai.setModel(try Self.model(word, of: provider, in: ai), for: provider) }))
             if provider.takesEffort {
-                keys.append(.choice("ai.effort.\(id)", "\(provider.name)'s effort", page: "ai", AIEffort.allCases, standard: .low,
+                keys.append(.choice("ai.effort.\(id)", "\(provider.name)'s effort", page: "aiSetup", AIEffort.allCases, standard: .low,
                                     read: { ai.effort(for: provider) }, write: { ai.setEffort($0, for: provider) }))
             }
             if provider.editsBaseURL {
-                keys.append(.text("ai.baseURL.\(id)", "\(provider.name)'s address", page: "ai", standard: provider.defaultBaseURL ?? "", confirms: true,
+                keys.append(.text("ai.baseURL.\(id)", "\(provider.name)'s address", page: "aiSetup", standard: provider.defaultBaseURL ?? "", confirms: true,
                                   read: { ai.address(for: provider) },
                                   write: { word throws(ControlError) in try Self.checkAddress(word); ai.setAddress(word, for: provider) }))
             }
             if provider.key != .none {
-                keys.append(.secret("ai.key.\(id)", "\(provider.name)'s API key", page: "ai", isSet: { ai.hasKey(provider) },
+                keys.append(.secret("ai.key.\(id)", "\(provider.name)'s API key", page: "aiSetup", isSet: { ai.hasKey(provider) },
                                     save: { try ai.setKey($0, for: provider) }))
             }
         }

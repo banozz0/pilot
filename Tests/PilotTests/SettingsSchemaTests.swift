@@ -340,7 +340,7 @@ struct SettingsSchemaTests {
         guard case .object(let index) = rig.verbs.schemaIndex, case .array(let listed)? = index["verbs"],
               let entry = listed.first(where: { if case .object(let o) = $0 { o["name"] == .string("settings") } else { false } }),
               case .object(let part) = entry else { Issue.record("no settings entry"); return }
-        #expect(part["part"] == .object(["pages": .array(["abilities", "ai", "binds", "clipboard", "cursor", "cursorEffects", "files", "finderCut", "focusedDim", "general", "home", "look", "menu", "system", "tiling", "widgets"].map(JSONValue.string))]))
+        #expect(part["part"] == .object(["pages": .array(["abilities", "ai", "aiFallback", "aiNewChat", "aiSetup", "binds", "clipboard", "cursor", "cursorEffects", "extras", "files", "finderCut", "focusedDim", "general", "home", "look", "menu", "system", "tiling", "widgets"].map(JSONValue.string))]))
         #expect(await rig.ask("get", "look.glass", "--page", "look").error?.code == .unknownFlag)
         #expect(await rig.ask("set", "look.glass", "on", "--force").error?.code == .unknownFlag && !rig.look.glass)
     }

@@ -150,7 +150,7 @@ struct CameraBubbleView: View {
 
     var body: some View {
         let d = CGFloat(size.diameter)
-        let outline = RoundedRectangle(cornerRadius: shape == .circle ? d / 2 : d * 0.22, style: shape == .circle ? .circular : .continuous)
+        let outline = shape.outline(d)
         ZStack(alignment: .bottom) {
             CameraView(picture: picture).id(generation)
                 .frame(width: d, height: d)
@@ -430,5 +430,12 @@ final class CameraStage {
 
     nonisolated static func clamped(_ origin: CGPoint, size: CGSize, in frame: CGRect) -> CGPoint {
         CGPoint(x: min(max(origin.x, frame.minX), frame.maxX - size.width), y: min(max(origin.y, frame.minY), frame.maxY - size.height))
+    }
+}
+
+extension CaptureSettings.BubbleShape {
+    /// The camera's outline, `side` across.
+    func outline(_ side: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: self == .circle ? side / 2 : side * 0.22, style: self == .circle ? .circular : .continuous)
     }
 }

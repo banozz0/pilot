@@ -100,9 +100,9 @@ struct LoomRecordingRenders {
         for size in CaptureSettings.BubbleSize.allCases {
             try save(CameraBubbleView(picture: .still(face), size: size, hovering: size == .medium).padding(12), "bubble-\(size.rawValue)")
         }
-        // Captures › Recording, its Camera block with a picture picked.
+        // Captures, its Camera with a picture picked.
         store.settings.cameraBackground = .picture
-        try writeRender(CapturesPage(store: store, recording: true).environment(Engine()).pilotTheme().frame(width: 1100, height: 900)
+        try writeRender(CapturesPage(store: store).environment(Engine()).pilotTheme().frame(width: 1100, height: 900)
             .background(Theme.background), to: dir.appendingPathComponent("page.png"), wait: 3)
         store.settings.cameraBackground = .none
         // The camera with each background, as the compositor draws it.

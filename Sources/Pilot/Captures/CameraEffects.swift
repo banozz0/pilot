@@ -102,7 +102,7 @@ final class CameraCompositor {
             image = image.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: behind(image, person, all),
                                                                         kCIInputMaskImageKey: person])
         }
-        image = filtered(image)
+        image = Self.filtered(image, look.filter)
         guard let out = buffer(size) else { return nil }
         context.render(image, to: out, bounds: all, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         // Says what it was drawn in, so the layer shows it as bright as it is.
@@ -121,8 +121,8 @@ final class CameraCompositor {
     }
 
     /// The whole picture in the look's filter; a filter alone never asks Vision.
-    private func filtered(_ image: CIImage) -> CIImage {
-        switch look.filter {
+    static func filtered(_ image: CIImage, _ filter: CaptureSettings.CameraFilter) -> CIImage {
+        switch filter {
         case .none: image
         case .mono: image.applyingFilter("CIPhotoEffectMono")
         case .warm: image.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 1.08, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 1.01, z: 0, w: 0),

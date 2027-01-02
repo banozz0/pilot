@@ -15,7 +15,7 @@ struct AnyPageRenders {
     nonisolated static let env = ProcessInfo.processInfo.environment
 
     @Test("Each named page in the window", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil && env["PILOT_PAGES"] != nil))
-    func render() throws {
+    func render() async throws {
         let (_, dir) = try LookRenders.setUp()
         let still = WallpaperScreen.thumbnail(try LookRenders.shippedPicture("tokyo-night"), size: 640)
         let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
@@ -43,10 +43,12 @@ struct AnyPageRenders {
                 // A popup is a window of its own, which macOS may put on the screen: only when asked for.
                 if place.section?.popupCard != nil, Self.env["PILOT_POPUPS"] != "1" { continue }
                 model.go(place)
-                RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+                // Asleep first: what a page reads off the main thread comes back only then.
+                try await Task.sleep(for: .seconds(0.9))
+                PanelTestSupport.pump(0.3)
                 if let down = Self.env["PILOT_SCROLL"].flatMap(Double.init) {
                     Self.scrolls(in: frame).forEach { $0.contentView.scroll(to: NSPoint(x: 0, y: down)); $0.reflectScrolledClipView($0.contentView) }
-                    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                    PanelTestSupport.pump(0.4)
                 }
                 frame.layoutSubtreeIfNeeded()
                 try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
@@ -59,7 +61,7 @@ struct AnyPageRenders {
                 try #require(snapshot(sheet, scale: 2)?.representation(using: .png, properties: [:]))
                     .write(to: dir.appendingPathComponent("popup-\(name)-\(theme)\(at).png"))
                 window.endSheet(popup)
-                RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                PanelTestSupport.pump(0.4)
             }
         }
     }

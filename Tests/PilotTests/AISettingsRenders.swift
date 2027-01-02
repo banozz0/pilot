@@ -32,7 +32,7 @@ struct AISettingsRenders {
         let saved = (look.themeID, look.style)
         defer { (look.themeID, look.style) = saved }
 
-        let path = NSHomeDirectory() + "/.local/bin/claude"
+        let path = NSHomeDirectory() + "/.local/bin/claude", engine = try HomeRenders.engine(), window = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
         func block(_ provider: AIProvider, key: String? = nil, cli: AISettings.CLIStatus = .missing,
                    test: AIPage.Test? = nil, setUp: (UserDefaults) -> Void = { _ in }) throws -> AISetupPage {
             let keys = AISettingsTests.FakeKeys()
@@ -83,14 +83,28 @@ struct AISettingsRenders {
             look.themeID = theme
             look.style = style
             for (state, block) in states where theme == "tokyo-night" || state.hasPrefix("1") || state.hasPrefix("5") || state.hasPrefix("c1") {
-                let page = Ground { block.frame(width: 760, height: 2000, alignment: .top) }.styled(.page(.ai)).pilotTheme(look: look)
+                let page = Ground { block.frame(width: 760, height: 2000, alignment: .top) }.environment(engine).environment(window).styled(.page(.ai)).pilotTheme(look: look)
                 try RestyledRenders.writeTrimmed(rendered(page), from: 0, to: dir.appendingPathComponent("\(name)-\(theme)-\(state).png"))
             }
             // The key field with the keyboard: the line under it says why Hyper waits (T48).
-            let noKey = try block(.anthropicAPI)
-            let typing = Ground { noKey.frame(width: 760, height: 2000, alignment: .top) }
-                .environment(\.showsSecureFieldTip, true).styled(.page(.ai)).pilotTheme(look: look)
+            let noKey = AISettings(defaults: try #require(UserDefaults(suiteName: testSuite())), keys: AISettingsTests.FakeKeys(), http: AISettingsTests.NoNetwork())
+            noKey.checkCLI = { _ in .missing }
+            let typing = Ground { AIAccountPopup(route: .anthropicAPI, settings: noKey, state: AISetupState()).pilotSheet() }
+                .environment(\.showsSecureFieldTip, true).environment(engine).environment(window).styled(.page(.ai)).pilotTheme(look: look)
             try RestyledRenders.writeTrimmed(rendered(typing), from: 0, to: dir.appendingPathComponent("\(name)-\(theme)-4b-api-key-typing.png"))
+            // The popups of an account in use, one that lists nothing yet, and a command.
+            let claude = try block(.claudeCode, cli: .signedIn(path: path)).given!
+            await claude.refreshCLIs()
+            let book = AICommandBook(url: FileManager.default.temporaryDirectory.appending(path: testSuite()))
+            let friendlier = CustomAICommand(id: "", title: "Make it friendlier", prompt: "Rewrite {selection} to sound friendlier and warmer.", provider: nil, output: .replace)
+            let popups: [(String, AnyView)] = [
+                ("claude", AnyView(AIAccountPopup(route: .claudeCode, settings: claude, state: AISetupState()))), ("endpoint", AnyView(AIAccountPopup(route: .openAICompatible, settings: claude, state: AISetupState()))),
+                ("command", AnyView(AICommandPopup(book: book, draft: friendlier))),
+            ]
+            for (popup, view) in popups {
+                let card = Ground { view.pilotSheet() }.environment(engine).environment(window).styled(.page(.ai), look: look).pilotTheme(look: look)
+                try RestyledRenders.writeTrimmed(rendered(card), from: 0, to: dir.appendingPathComponent("\(name)-\(theme)-popup-\(popup).png"))
+            }
         }
     }
 

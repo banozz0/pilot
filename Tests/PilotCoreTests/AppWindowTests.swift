@@ -70,9 +70,10 @@ struct AppWindowTests {
         #expect(AppPage.binds.tabs.map(\.title) == ["Keyboard", "Mouse", "All actions"] && AppSection.exportImport.onFront)
         // The page map (Sven 2026-10-17): AI holds its setup, Captures its recording.
         #expect(AppPage.ai.tabs.map(\.title) == ["Chat", "Setup"])
-        // Captures' More went (pages-fill): its capture blocks on Capture, a recording's quality on Recording.
-        #expect(AppPage.captures.tabs.map(\.title) == ["Capture", "Recording", "History"])
-        #expect(AppSection.captureOptions.onFront && AppSection.captureOptions.frontTab == nil && AppSection.recordingQuality.frontTab == .recording)
+        // Recordings are beside pictures on Captures' front (Q945), what is set once in popups.
+        #expect(AppPage.captures.tabs.map(\.title) == ["Captures", "History"])
+        #expect([AppSection.recordingQuality, .captureOptions, .captureKeys, .captureCamera, .captureTalk].allSatisfy { $0.onFront && $0.frontTab == nil && $0.popupCard == $0 })
+        #expect(AppSection.recording.onFront && AppSection.recording.popupCard == nil)
         // Menu bar is one page again (Sven, 2027-01-01): its items and the bell's cards are on it.
         #expect(AppPage.menuBar.tabs.isEmpty && AppSection.menuBarItems.onFront && AppSection.notifications.frontTab == nil)
         // Workspaces' More went (Sven, 2026-11-23): its blocks are on the page.

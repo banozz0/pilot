@@ -6,6 +6,19 @@ import Testing
 /// What the drawn settings pages share (DrawnPageView), on the Launcher page.
 extension SharedLook {
     @MainActor @Suite("Drawn settings pages") struct DrawnSettingsPagesTests {
+        @Test("A pop-up button passes on a pick, never one of what it says already")
+        func popUpPicks() {
+            var picks: [Int] = []
+            let button = DrawnPopUp("If it fails", ["None", "Claude Code", "Codex"], at: 0) { picks.append($0) }
+            for index in [0, 2, 2, 0] {
+                button.selectItem(at: index)
+                _ = button.target?.perform(button.action, with: button)
+            }
+            #expect(picks == [2, 0])
+            // Two models can have one name: each keeps its row, or a pick below them is another model.
+            #expect(DrawnPopUp("Answers with", ["Opus", "Opus", "Haiku"], at: 2) { _ in }.itemTitles == ["Opus", "Opus", "Haiku"])
+        }
+
         @Test("A link to a card stays on it as what is above grows, until the page is scrolled or used")
         func landsAndStays() async throws {
             let look = Look.shared, home = LauncherHome.shared, was = (look.launcherLook, home.groups)

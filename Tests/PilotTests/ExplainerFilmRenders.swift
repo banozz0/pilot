@@ -1223,7 +1223,7 @@ struct ExplainerFilmRenders {
                 }
             }
             await ai.refreshCLIs()
-            try page(AISetupPage(settings: ai, test: signedIn ? .passed : nil), name, width: 760, on: .page(.ai), wait: 1.5)
+            try page(AISetupPage(settings: ai, test: signedIn ? .passed : nil).environment(HomeRenders.engine()).environment(AppWindowModel(defaults: #require(UserDefaults(suiteName: testSuite())))), name, width: 760, on: .page(.ai), wait: 1.5)
         }
 
         // Files › Open with on the film's made-up defaults (FilmDefaultApps), never LaunchServices; every kind open (Sven's cut 6 note).

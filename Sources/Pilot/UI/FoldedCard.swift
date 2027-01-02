@@ -70,6 +70,8 @@ struct SettingsPopup<Trailing: View, Content: View, Foot: View>: View {
     var detail: String?
     /// The glyph on the tile beside its title.
     var symbol: String?
+    /// A picture in the glyph's place.
+    var icon: MenuIcon?
     var size = CGSize(width: 640, height: 500)
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
@@ -78,7 +80,7 @@ struct SettingsPopup<Trailing: View, Content: View, Foot: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                if let symbol { KitTile(symbol: symbol, colour: .neutral, size: 42).padding(.trailing, 6) }
+                if let icon { IconTile(icon: icon, size: 42).padding(.trailing, 6) } else if let symbol { KitTile(symbol: symbol, colour: .neutral, size: 42).padding(.trailing, 6) }
                 TitledText(title: Text(title).font(ink.ui(15, .semibold)), detail: detail)
                 Spacer(minLength: 12)
                 trailing
