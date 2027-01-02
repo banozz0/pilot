@@ -489,8 +489,12 @@ def main(argv):
     count = sum(len(s) for s in by_target.values())
     lines = [f"Change: {label}"]
     if quotes:
+        # One line (emit keeps few), but whole: the one left out is the one that turns red.
+        by_file = {}
+        for f, n, q in quotes:
+            by_file.setdefault(os.path.basename(f), []).append(f'{n} "{q if len(q) < 50 else q[:49] + "…"}"')
         lines.append(f"Tests that quote words this change took out, {len(quotes)}, look at each: "
-                     + short([f'{os.path.basename(f)}:{n} "{q}"' for f, n, q in quotes], 500))
+                     + "; ".join(f"{f}:{', '.join(at)}" for f, at in by_file.items()))
     lines.append(f"Pick: {count} suites from {len(picked)} test files" if count else "Pick: no Swift test touches it")
     lines += [f"  {t}: {short(s)}" for t, s in by_target.items()]
     if full:
