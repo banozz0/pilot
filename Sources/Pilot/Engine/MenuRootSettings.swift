@@ -71,6 +71,12 @@ final class MenuRootSettings {
         root.extras = saved.extras
         saved = root
     }
+    /// The settings window's: the order and the hidden branches as the main app holds them. Which extras are on comes as settings.
+    func take(order: [String], hidden: [String]) {
+        var now = saved
+        (now.order, now.hidden) = (order, Set(hidden))
+        saved = now
+    }
     /// The browser switches the two browser rows follow; nil (a test's store) lists neither.
     @ObservationIgnored private let browsers: BrowserSettings?
     /// Your fallbacks (spec launcher-best T4): what a search that finds nothing offers, in order (MenuFallbacks ids);

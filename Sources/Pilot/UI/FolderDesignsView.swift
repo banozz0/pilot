@@ -532,7 +532,10 @@ struct FolderDesignsView: View {
         }
         .overlay(alignment: .topTrailing) { star(item, on: on) }
         .contextMenu {
-            if item.design != .own { Button(FolderStars.shared.contains(item.design.id) ? "Unstar" : "Star") { FolderStars.shared.toggle(item.design.id) } }
+            if item.design != .own {
+                let starred = FolderStars.shared.contains(item.design.id)
+                Button(starred ? "Unstar" : "Star") { FolderStars.shared.set(item.design.id, !starred) }
+            }
             if let remove { Button("Remove from Your designs", action: remove) }
         }
         .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])

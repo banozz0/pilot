@@ -467,6 +467,33 @@ struct SettingsProcessRouteTests {
         #expect(last.main.root.shown() == [top[0]])
     }
 
+    @Test("A right-click menu's Star and Favourite do what they said as the menu opened, though the list changed meanwhile (review, 2027-01-02)")
+    func menuDoesWhatItSaid() throws {
+        let stars = FolderStars(defaults: try Self.defaults()), wallpapers = WallpaperSettings(defaults: try Self.defaults())
+        (stars.mainValue, wallpapers.mainValue) = (nil, nil)
+        for on in [true, false] {
+            // Made outside while the menu was open.
+            stars.toggle("lagoon")
+            wallpapers.toggleThemeFavourite("nord")
+            stars.set("lagoon", on)
+            wallpapers.setThemeFavourite("nord", on)
+            #expect(stars.contains("lagoon") == on && wallpapers.themeFavourites.contains("nord") == on)
+        }
+    }
+
+    @Test("Saving a bind leaves its overlay pick as it is now unless the checkbox was changed (review, 2027-01-02)")
+    func bindSaveKeepsAnOutsidePick() {
+        func saved(_ now: Set<String>, _ edited: String?, _ target: String, listed: Bool, opened: Bool) -> Set<String> {
+            BindEditor.picks(now, edited: edited, freed: true, target: target, listed: listed, opened: opened)
+        }
+        #expect(saved(["a"], "a", "a", listed: false, opened: false) == ["a"])
+        #expect(saved([], "a", "a", listed: true, opened: true) == [])
+        #expect(saved(["a"], "a", "a", listed: false, opened: true) == [])
+        #expect(saved([], "a", "a", listed: true, opened: false) == ["a"])
+        #expect(saved(["a"], "a", "b", listed: true, opened: true) == ["b"])
+        #expect(saved([], nil, "b", listed: true, opened: false) == ["b"])
+    }
+
     @Test("In the overlay in the Binds editor keeps the picks the pilot command changed while the settings window was open")
     func overlayPicksKeepTheCommands() throws {
         let main = PilotSettings(defaults: try Self.defaults()), window = PilotSettings(defaults: try Self.defaults())
@@ -478,6 +505,40 @@ struct SettingsProcessRouteTests {
         #expect(main.overlayPicks == ["apps.clipboard", "dictation.toggle", "engine.reload"])
         window.editPicks(window.overlayPicks.subtracting(["apps.clipboard"]))
         #expect(main.overlayPicks == ["dictation.toggle", "engine.reload"])
+    }
+
+    @Test("A list changed outside the settings window shows there, and the window kept ready goes, so the next open shows it too")
+    func outsideListChangesShow() async throws {
+        let engine = Engine(), stars = FolderStars.shared, wallpapers = WallpaperSettings.shared, menu = MenuRootSettings.shared
+        defer { withExtendedLifetime(engine) {} }
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        Engine.shared = engine
+        let watcher = ControlWatch.shared.add([.store]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+        // Each list, and a change that undoes itself when made again.
+        let lists: [(name: String, held: () -> [String], flip: () -> Void)] = [
+            (FolderStars.key, { stars.ids }, { stars.toggle("outside") }),
+            (WallpaperSettings.themeFavouritesRoute, { wallpapers.themeFavourites }, { wallpapers.toggleThemeFavourite("outside") }),
+            (MenuRootSettings.placesKey, { menu.root.hidden.sorted() }, { menu.root.show(.learn, !menu.root.isShown(.learn)) }),
+            (PilotSettings.picksKey, { engine.settings.overlayPicks.sorted() }, { engine.settings.overlayPicks.formSymmetricDifference(["outside"]) }),
+        ]
+        for list in lists {
+            let name = "value:\(list.name)"
+            Engine.shared = engine
+            let shown = SettingsProcess.shown()
+            sent.withLock { $0 = [] }
+            list.flip()
+            let now = list.held()
+            #expect(SettingsProcess.shown() != shown, "the window kept ready stays with the old \(list.name)")
+            func event() -> JSONValue? { sent.withLock { $0.last { $0.fields["name"]?.string == name } } }
+            for _ in 0..<200 where event() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            let told = event()
+            // One store stands for both processes here: back as the window still has it, then the event.
+            list.flip()
+            if let told { SettingsMirror.shared.apply(told) }
+            #expect(list.held() == now, "\(list.name) shows as it was before the change")
+            if list.held() == now { list.flip() }
+        }
     }
 
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")

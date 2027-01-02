@@ -225,6 +225,8 @@ struct BindEditor: View {
     @State var recording = false
     /// Listed by the hold-Hyper overlay set to My own pick (story 56).
     @State var inOverlay = false
+    /// The checkbox as the sheet opened.
+    @State private var wasInOverlay = false
     /// Read once: listing the application folders is too slow for every render.
     @State var apps: [(name: String, bundle: String)] = []
     @State var choosingKey = false
@@ -275,6 +277,7 @@ struct BindEditor: View {
         instrument
             .onAppear {
                 inOverlay = (adding ?? action).map(engine.settings.overlayPicks.contains) ?? false
+                wasInOverlay = inOverlay
                 apps = AppsModule.installedApps()
                 if let mouse {
                     openMouse(mouse)
@@ -373,11 +376,19 @@ struct BindEditor: View {
         do { try BindWrite.save(plan, target, to: key, from: action, on: editedKey, in: &binds) } catch {
             return refusal = BindsPage.refusal(error, actions: actions)
         }
-        var picks = engine.settings.overlayPicks
-        // An action that gave this key away keeps its place while it has another.
-        if let edited = adding ?? action, edited == target || binds.store.trigger(for: edited) == nil { picks.remove(edited) }
-        if inOverlay { picks.insert(target) }
-        engine.settings.editPicks(picks)
+        let edited = adding ?? action, freed = edited.map { binds.store.trigger(for: $0) == nil } ?? false
+        engine.settings.editPicks(Self.picks(engine.settings.overlayPicks, edited: edited, freed: freed, target: target, listed: inOverlay, opened: wasInOverlay))
         dismiss()
+    }
+
+    /// The overlay's picks after a save; as they are now where neither the action nor the checkbox (`opened`, then `listed`) changed.
+    /// `freed`: `edited` has no key left.
+    static func picks(_ now: Set<String>, edited: String?, freed: Bool, target: String, listed: Bool, opened: Bool) -> Set<String> {
+        guard edited != target || listed != opened else { return now }
+        var picks = now
+        // An action that gave this key away keeps its place while it has another.
+        if let edited, edited == target || freed { picks.remove(edited) }
+        if listed { picks.insert(target) }
+        return picks
     }
 }
