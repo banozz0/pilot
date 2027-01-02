@@ -154,4 +154,21 @@ struct SettingsLastChangeTests {
         #expect(toldTheOld && real.stored.kept == apps && real.stored.size == size)
         #expect(window.stored.kept == apps, "the window shows the dock from before the edit")
     }
+
+    @Test("Two stars put on right after each other in the settings window both arrive")
+    func quickStarsBothArrive() async throws {
+        let main = FolderStars(defaults: try SettingsProcessRouteTests.defaults()), real = StoreSync.writer
+        let window = FolderStars(defaults: try SettingsProcessRouteTests.defaults())
+        defer { StoreSync.writer = real }
+        StoreSync.writer = { request in
+            if request.args[0] == "value:\(FolderStars.key)", let data = Data(base64Encoded: request.args[1]) { try? main.adopt(data) }
+            return nil
+        }
+        main.mainValue = nil
+        window.mainValue = MainApp.change
+        window.toggle("lagoon")
+        window.toggle("mint")
+        await StoreSync.drain()
+        #expect(main.ids == ["lagoon", "mint"])
+    }
 }
