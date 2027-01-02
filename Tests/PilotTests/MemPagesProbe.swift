@@ -46,7 +46,7 @@ import Testing
     static func tick() {
         guard let deck = ticked else { return }
         let links = Mirror(reflecting: deck).children
-        for (link, selector) in [("passLink", "pass:"), ("aheadLink", "aheadPass:"), ("leftLink", "tellLeft:")] {
+        for (link, selector) in [("passLink", "pass:"), ("aheadLink", "aheadPass:"), ("leftLink", "tellLeft")] {
             if links.first(where: { $0.label == link })?.value as? CADisplayLink != nil { deck.perform(Selector((selector)), with: nil) }
         }
     }
