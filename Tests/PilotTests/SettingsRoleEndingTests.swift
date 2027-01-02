@@ -171,4 +171,23 @@ struct SettingsLastChangeTests {
         await StoreSync.drain()
         #expect(main.ids == ["lagoon", "mint"])
     }
+
+    @Test("A list from before an edit does not undo it in the settings window, and the newest one shows once the edit is answered")
+    func listWaitsForTheEdit() async throws {
+        let window = FolderStars.shared, was = window.ids, real = StoreSync.writer, name = "value:\(FolderStars.key)"
+        defer { (StoreSync.writer, window.mainValue) = (real, nil); for id in window.ids where !was.contains(id) { window.toggle(id) } }
+        let before = try JSONEncoder().encode([was + ["lagoon"]]), after = try JSONEncoder().encode([was + ["lagoon", "mint"]])
+        var kept = false
+        StoreSync.writer = { request in
+            guard request.args[0] == name else { return nil }
+            StoreSync.adopt(name, before)
+            kept = window.contains("mint")
+            StoreSync.adopt(name, after)
+            return nil
+        }
+        window.mainValue = MainApp.change
+        window.toggle("mint")
+        await StoreSync.drain()
+        #expect(kept && window.ids == was + ["lagoon", "mint"], "\(window.ids)")
+    }
 }

@@ -6,7 +6,7 @@ import PilotCore
 /// Starred in every tab and in the menu's picker under Starred; ⌘S there stars or unstars the row. Kept by design id in
 /// the order starred, in Pilot's defaults. The settings process sends each change alone (`value:folders.starred`, an id
 /// and on or off), which the main app makes to its own list, so a star the menu added while the window was open stays.
-/// The window's list is the one it opened with, plus its own changes. A star on a design Pilot no longer has is skipped when read; removing one of Your designs drops it.
+/// The main app tells the window each change to its list. A star on a design Pilot no longer has is skipped when read; removing one of Your designs drops it.
 @Observable @MainActor
 final class FolderStars {
     static let shared = FolderStars()
@@ -44,6 +44,9 @@ final class FolderStars {
 
     /// The main app's: one change from the settings process.
     func adopt(_ data: Data) throws { make(try JSONDecoder().decode(Change.self, from: data)) }
+
+    /// The settings window's: the list as the main app holds it.
+    func take(_ now: [String]) { ids = now }
 
     private func make(_ change: Change) {
         if change.on { if !contains(change.id) { ids.append(change.id) } } else { ids.removeAll { $0 == change.id } }

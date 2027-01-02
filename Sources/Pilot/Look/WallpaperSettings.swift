@@ -238,6 +238,9 @@ final class WallpaperSettings: ScreenPausing {
         }
     }
 
+    /// The settings window's: the theme favourites as the main app holds them.
+    func takeThemeFavourites(_ now: [String]) { themeFavourites = now }
+
     /// A deleted theme leaves the favourites with it.
     func forgetThemeFavourite(_ id: String) { themeFavourites.removeAll { $0 == id } }
 

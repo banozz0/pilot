@@ -72,6 +72,39 @@ enum StoreSync {
         return values
     }()
 
+    /// The lists the window changes one entry at a time (MainApp.changeRoute), each whole as this process holds it and how the
+    /// window takes it: the main app tells every change there, the window's own too, so what it shows ends as the main app has it.
+    static let lists: [String: (read: @MainActor () -> [[String]]?, take: @MainActor ([[String]]) -> Void)] = [
+        "value:\(FolderStars.key)": ({ [FolderStars.shared.ids] }, { FolderStars.shared.take($0[0]) }),
+        "value:\(WallpaperSettings.themeFavouritesRoute)": ({ [WallpaperSettings.shared.themeFavourites] }, { WallpaperSettings.shared.takeThemeFavourites($0[0]) }),
+        "value:\(MenuRootSettings.placesKey)": ({ [MenuRootSettings.shared.root.order, MenuRootSettings.shared.root.hidden.sorted()] },
+                                                { MenuRootSettings.shared.take(order: $0[0], hidden: $0[1]) }),
+        "value:\(PilotSettings.picksKey)": ({ (Engine.shared?.settings.overlayPicks.sorted()).map { [$0] } }, { Engine.shared?.settings.overlayPicks = Set($0[0]) }),
+    ]
+
+    /// Each list's bytes as this process holds it, by the name its changes go under.
+    static func listsNow() -> [String: JSONValue] {
+        lists.compactMapValues { list in list.read().flatMap { try? JSONEncoder().encode($0) }.map { .string($0.base64EncodedString()) } }
+    }
+
+    /// The window's changes to each list the main app has not answered yet, and the newest list it told meanwhile.
+    private static var changing: [String: Int] = [:]
+    private static var told: [String: Data] = [:]
+
+    /// The child's: a list as the main app holds it now. One told while a change made here is on its way may be from before
+    /// it, so it waits for the answer.
+    private static func adoptList(_ name: String, _ data: Data) {
+        guard changing[name] == nil else { told[name] = data; return }
+        guard let list = lists[name], let now = try? JSONDecoder().decode([[String]].self, from: data), let held = list.read(), held.count == now.count, held != now else { return }
+        list.take(now)
+        storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
+    }
+
+    private static func answered(_ name: String) {
+        changing[name] = changing[name].flatMap { $0 > 1 ? $0 - 1 : nil }
+        if changing[name] == nil, let data = told.removeValue(forKey: name) { adoptList(name, data) }
+    }
+
     /// The child's: a plain value its store just set goes to the main app, as a file store's save does.
     static func sendValue(_ key: String, _ value: String?) {
         guard let data = try? JSONEncoder().encode(value) else { return }
@@ -130,6 +163,7 @@ enum StoreSync {
     /// The child's: a blob as the main app holds it now. An edit here wins until the main app has answered it, as it is the
     /// newer one: a size changed with it arrives first, and the main app tells the dock from before the edit.
     static func adopt(_ name: String, _ data: Data) {
+        if lists[name] != nil { return adoptList(name, data) }
         let key = String(name.dropFirst("defaults:".count))
         guard let suite = UserDefaults.runStore, let adopt = adopts[key], waiting[name] == nil, unanswered != name, !SettingsForwarder.isUnsent(key),
               let take = adopt(data) else { return }
@@ -253,12 +287,16 @@ enum StoreSync {
         known[name] = data
         let place = each ? UUID().uuidString : name
         guard waiting.updateValue(data, forKey: place) == nil else { return }
+        if each { changing[name, default: 0] += 1 }
         let before = chain
         chain = Task { @MainActor in
             await before?.value
             guard let data = waiting.removeValue(forKey: place) else { return }
             unanswered = name
-            defer { unanswered = nil }
+            defer {
+                unanswered = nil
+                if each { answered(name) }
+            }
             guard let answer = await writer(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()])) else { return }
             storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
         }

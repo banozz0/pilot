@@ -461,6 +461,40 @@ struct SettingsProcessRouteTests {
         #expect(main.overlayPicks == ["dictation.toggle", "engine.reload"])
     }
 
+    @Test("A list changed outside the settings window shows there, and the window kept ready goes, so the next open shows it too")
+    func outsideListChangesShow() async throws {
+        let engine = Engine(), stars = FolderStars.shared, wallpapers = WallpaperSettings.shared, menu = MenuRootSettings.shared
+        defer { withExtendedLifetime(engine) {} }
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        Engine.shared = engine
+        let watcher = ControlWatch.shared.add([.store]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+        // Each list, and a change that undoes itself when made again.
+        let lists: [(name: String, held: () -> [String], flip: () -> Void)] = [
+            (FolderStars.key, { stars.ids }, { stars.toggle("outside") }),
+            (WallpaperSettings.themeFavouritesRoute, { wallpapers.themeFavourites }, { wallpapers.toggleThemeFavourite("outside") }),
+            (MenuRootSettings.placesKey, { menu.root.hidden.sorted() }, { menu.root.show(.learn, !menu.root.isShown(.learn)) }),
+            (PilotSettings.picksKey, { engine.settings.overlayPicks.sorted() }, { engine.settings.overlayPicks.formSymmetricDifference(["outside"]) }),
+        ]
+        for list in lists {
+            let name = "value:\(list.name)"
+            Engine.shared = engine
+            let shown = SettingsProcess.shown()
+            sent.withLock { $0 = [] }
+            list.flip()
+            let now = list.held()
+            #expect(SettingsProcess.shown() != shown, "the window kept ready stays with the old \(list.name)")
+            func event() -> JSONValue? { sent.withLock { $0.last { $0.fields["name"]?.string == name } } }
+            for _ in 0..<200 where event() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            let told = event()
+            // One store stands for both processes here: back as the window still has it, then the event.
+            list.flip()
+            if let told { SettingsMirror.shared.apply(told) }
+            #expect(list.held() == now, "\(list.name) shows as it was before the change")
+            if list.held() == now { list.flip() }
+        }
+    }
+
     @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
     func anExtensionsSettingReachesTheMainApp() async throws {
         let verbs = ControlVerbs()
