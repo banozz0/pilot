@@ -75,7 +75,8 @@ final class MenuBarPageView: DrawnPageView {
         if stage.height != before || deck.sheet.size.height != Self.head + stage.height { deck.stale = true }
         write(deck, deckCard)
         write(items, itemsCard)
-        write(look, lookCard)
+        // Its pictures come a frame after the page, as the items' do, unless a link or a search is for them.
+        if framed || landing != nil || ringed != nil { write(look, lookCard) }
         if !SettingsRole.isOn, live, shown, window != nil { engine.barSources.readings.hold(state.kinds, replacing: &held) }
     }
 
