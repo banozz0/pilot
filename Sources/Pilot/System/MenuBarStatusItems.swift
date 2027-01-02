@@ -39,9 +39,15 @@ final class BarItemsStore {
     func release(restore: Bool = false) {
         guard let before = held else { return }
         if restore { settings = before }
+        // The main app's bar changed meanwhile: the drag's width goes into that one, as the bar goes back whole.
+        let width = settings.entry(.spacer).width
+        if var now = late, width != before.entry(.spacer).width {
+            now.setSpacer(width: width)
+            (settings, late) = (now, nil)
+        }
         held = nil
         defer { late = nil }
-        if settings != before { save() } else if let late { takeLate(late) }
+        if let late { takeLate(late) } else if settings != before { save() }
     }
 
     private func save() {
@@ -51,7 +57,7 @@ final class BarItemsStore {
         if !SettingsRole.isOn { StoreSync.changed(Self.key, data, itsOwn: taking) }
     }
     @ObservationIgnored private var taking = false
-    /// What the main app changed during a drag here: taken once a drag that changed nothing ends.
+    /// The bar as the main app changed it during a drag here: taken once the drag ends.
     @ObservationIgnored private var late: BarSettings?
     /// It goes the way any change from there goes, so it is not sent back as the window's own.
     @ObservationIgnored var takeLate: @MainActor (BarSettings) -> Void = { now in

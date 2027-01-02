@@ -479,5 +479,32 @@ struct BarInTheWindowTests {
         page.release()
         #expect(handed == [outside] && page.settings == before)
     }
+
+    @Test("What a command changed in the bar during a spacer's drag stays, whether the drag changed the width or not (review of the lost edits, 2027-01-02)", arguments: [true, false], [true, false])
+    func commandDuringADragStays(_ stretched: Bool, _ switched: Bool) async throws {
+        let page = BarItemsStore.shared, kept = page.settings, take = page.takeLate, seeded = SettingsSeed.seeded, zone = "bar.clockZone"
+        let old = try SettingsSchema.live.get(zone)
+        page.takeLate = { page.adopt($0)?() }
+        SettingsSeed.seeded = true
+        // `pilot set bar.clockZone`, and with `switched` an item too: Pilot tells the bar, then the setting.
+        var outside = kept
+        outside.clockZone = "Asia/Tokyo"
+        if switched { outside.set(.memory, on: !kept.entry(.memory).on) }
+        page.hold()
+        #expect(page.adopt(outside) == nil)
+        await SettingsForwarder.adopt(zone, .string("Asia/Tokyo"))
+        #expect(page.settings.clockZone == "Asia/Tokyo", "the setting told on its own is left out")
+        if stretched {
+            page.settings.setSpacer(width: 77)
+            outside.setSpacer(width: 77)
+        }
+        page.release()
+        #expect(page.settings == outside)
+        let saved = UserDefaults.pilot().data(forKey: BarItemsStore.key).flatMap { try? JSONDecoder().decode(BarSettings.self, from: $0) }
+        #expect(!stretched || saved == outside, "the drag's width is not saved")
+        await SettingsForwarder.adopt(zone, old)
+        (page.takeLate, SettingsSeed.seeded) = (take, seeded)
+        page.settings = kept
+    }
 }
 }

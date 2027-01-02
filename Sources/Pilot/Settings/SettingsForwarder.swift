@@ -109,8 +109,6 @@ enum SettingsForwarder {
     /// answer to it comes back as its own event.
     static func adopt(_ key: String, _ value: JSONValue) async {
         let schema = SettingsSchema.live
-        // The bar itself brings these.
-        if SettingsSeed.seeded, inBar.contains(key) { return }
         guard let setting = try? schema.setting(key), setting.kind != .secret, let now = try? schema.get(key) else { return }
         guard now != value else { baseline[key] = value; return }
         guard baseline[key] == nil || baseline[key] == now else { return }
