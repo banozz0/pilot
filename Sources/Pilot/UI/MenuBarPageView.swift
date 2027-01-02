@@ -224,9 +224,12 @@ final class MenuBarPageView: DrawnPageView {
                 }
             }
             for (pick, frame, _) in found where (pick == picked || pick == state.pointed) && !state.pinned(pick.item) && state.carried == nil {
-                let mark = CGRect(x: min(frame.maxX - 5, size.width - 17) + at.x, y: max(frame.minY - 6, 1) + at.y, width: 16, height: 16), name = state.name(pick.item)
+                // A thin item's stands over its middle and is pressed no wider than the item: at its corner it would cover the next one.
+                let thin = frame.width < 16, x = thin ? max(frame.midX - 8, 1) : frame.maxX - 5
+                let mark = CGRect(x: min(x, size.width - 17) + at.x, y: max(frame.minY - 6, 1) + at.y, width: 16, height: 16), name = state.name(pick.item)
+                let pressed = mark.insetBy(dx: thin ? (16 - frame.width - 4) / 2 : -3, dy: -3)
                 sheet.press(DrawnSpot(id: "off \(pick)", label: "Take \(name) off the bar", tip: "Take \(name) off the bar", act: { [weak self] in self?.takeOff(pick.item) },
-                                      pointed: { state.pointed = $0 ? pick : nil }, rect: mark.insetBy(dx: -3, dy: -3))) {
+                                      pointed: { state.pointed = $0 ? pick : nil }, rect: pressed)) {
                     let circle = CGPath(ellipseIn: mark, transform: nil)
                     sheet.fill(circle, colors.panel)
                     sheet.line(circle, colors.line3, 1)

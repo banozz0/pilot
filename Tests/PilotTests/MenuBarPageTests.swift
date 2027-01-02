@@ -96,7 +96,12 @@ struct MenuBarPageTests {
             #expect(divider.menu?().map(\.title).prefix(2) == ["Move left", "Move right"])
             divider.act()
             await DockRenders.settled(view.window!, 0.3)
-            try #require(spot("Your bar", "off \(MenuBarPageState.Pick(item: .kind(.divider), bar: .menu))", in: view)).act()
+            let off = try #require(spot("Your bar", "off \(MenuBarPageState.Pick(item: .kind(.divider), bar: .menu))", in: view))
+            for slot in view.state.slots(.menu) where slot.item != .kind(.divider) {
+                let next = spot("Your bar", "\(MenuBarPageState.Pick(item: slot.item, bar: .menu))", in: view)
+                #expect(next.map { off.rect.intersects($0.rect.insetBy(dx: 4, dy: 0)) } != true, "the minus takes a press from \(slot.item.rawValue)")
+            }
+            off.act()
             #expect(!view.state.slots(.menu).contains { $0.item == .kind(.divider) })
         }
     }
