@@ -704,7 +704,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
     /// selection is gone by the next open.
     public var onSelection = false
     /// One of those that leads the root before typing, above the call to join and the branches: Translate and Ask AI on
-    /// selected text, Act on the buffered files.
+    /// selected text, Do something with the buffered files.
     public var leadsSelection = false
 
     public init(title: String, target: Target, home: MenuBranch? = nil, detail: String? = nil, detailIsKey: Bool = false,
