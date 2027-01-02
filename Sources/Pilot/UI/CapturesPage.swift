@@ -13,7 +13,9 @@ final class CapturesPageState {
             switch place {
             case .captureKeys: self = .keys
             case .captureOptions: self = .options
-            case .recording, .recordingQuality: self = .recording
+            case .recordingQuality: self = .recording
+            case .captureCamera: self = .camera
+            case .captureTalk: self = .talk
             default: return nil
             }
         }
@@ -28,15 +30,16 @@ final class CapturesPageState {
 
     func read(_ history: CaptureHistoryStore) async {
         let now = Array(await history.entries().prefix(Self.most))
-        if now != newest { newest = now }
+        guard now != newest else { return }
+        newest = now
+        thumbnails.keep(only: now.map(\.url))
     }
 }
 
 /// Tools › Captures (spec `capture.html`, Q157; two halves since Sven's pick of 2027-01-01, Q945): pictures on the left,
 /// recordings on the right, each with its keys, what it does every day and its folder, and the last captures under both. What is set once
-/// is in popups. A setting a search found is on the front or in the popup `homes` names.
+/// is in popups, which a link or a search opens.
 struct CapturesPage: View {
-    @Environment(AppWindowModel.self) private var window: AppWindowModel?
     @Environment(\.blockLanding) private var landing
     @Environment(\.landingRing) private var ring
     let store: CaptureSettingsStore
@@ -70,34 +73,13 @@ struct CapturesPage: View {
         static let recordingsFolder = "Recordings are saved here. Show opens the folder, Change picks another one, and Default goes back to ~/Movies/Pilot."
     }
 
-    /// Where each of the page's settings is, by its `pilot` name.
-    enum Home: Equatable { case front, history, popup(CapturesPageState.Popup) }
-    static let homes: [String: Home] = [
-        "capture.afterCapture": .front, "capture.thumbnailPlace": .front, "capture.folder": .front, "capture.audio": .front, "capture.recordingsFolder": .front,
-        "capture.hideDesktopIcons": .popup(.options), "capture.autoScroll": .popup(.options), "capture.delay": .popup(.options),
-        "capture.talkRecords": .popup(.talk), "capture.talkByVoice": .popup(.talk),
-        "capture.countdown": .popup(.recording), "capture.showClicks": .popup(.recording), "capture.recordQuality": .popup(.recording),
-        "capture.recordResolution": .popup(.recording), "capture.recordFPS": .popup(.recording),
-        "capture.cameraBackground": .popup(.camera), "capture.cameraPicture": .popup(.camera), "capture.cameraFilter": .popup(.camera), "capture.bubbleShape": .popup(.camera),
-        "capture.historyCap": .history,
-        // Set where they are used: the recording toolbar, the camera's bubble and the capture editor.
-        "capture.recordMode": .front, "capture.bubbleSize": .front, "capture.everyCaptureLook": .front,
-    ]
-
     var body: some View {
         DrawnCapturesHost(store: store, history: history, state: state, ringed: ring)
-            .sheet(item: $state.popup) { CapturesPopup(popup: $0, store: store, pictures: state.camera).pilotSheet() }
+            .sheet(item: $state.popup) { CapturesPopup(popup: $0, store: store).pilotSheet() }
             .onChange(of: landing?.place, initial: true) {
                 guard let landing, let popup = landing.place.flatMap(CapturesPageState.Popup.init) else { return }
                 state.popup = popup
                 landing.landed()
-            }
-            .onChange(of: ring, initial: true) {
-                switch ring.flatMap({ Self.homes[$0] }) {
-                case .popup(let popup): state.popup = popup
-                case .history: window?.pick(.captureHistory, of: .captures)
-                case .front, nil: break
-                }
             }
             .onDisappear { state.popup = nil }
     }

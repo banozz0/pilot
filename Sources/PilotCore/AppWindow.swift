@@ -146,8 +146,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         // The page's own words; its other blocks are places with their own.
         case .clipboard: ["clipboard", "history", "paste", "keep", "keep the last", "images", "save images", "passwords", "skip passwords",
                           "open clipboard"]
-        // The front's words; the rest moved with their controls to Captures' More places (simplify-pages T13).
-        case .captures: ["capture", "screenshot", "screen shot", "pictures", "after capture", "area", "full screen", "captures folder"]
+        // The front's words; the rest are with Captures' popups, where their controls are.
+        case .captures: ["capture", "screenshot", "screen shot", "pictures", "after capture", "area", "full screen", "captures folder", "thumbnail", "thumbnail place"]
         case .notes: ["notes", "quick notes", "scratch", "markdown", "notes folder", "vault", "inbox"]
         // The front's words; the rest moved with their controls to Pilot's More places (simplify-pages T8).
         case .general: ["general", "uninstall", "launch at login", "startup", "setup again", "onboarding", "updates",
@@ -369,7 +369,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     case exportImport
     /// AI's tab: providers, models, keys and when a chat starts over.
     case aiSetup
-    /// Captures' place: its Recording half, whose own settings are in its popup.
+    /// Captures' place: its Recording half, whose own settings are in `recordingQuality`'s popup.
     case recording
     /// Captures' tab: every capture and recording, and Combine images (P73); `tab=history` already means Stats.
     case captureHistory
@@ -421,8 +421,9 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
     /// Every speech model is on More since T18.
     case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceModels, voiceShows
-    /// Captures' popups: the capture options, the other capture keys, and a recording's quality, resolution, frame rate and clicks.
-    case captureOptions, captureKeys, recordingQuality
+    /// Captures' popups: the capture options, the other capture keys, a recording's countdown, quality, resolution, frame rate and
+    /// clicks, the camera, and Talk and mark up.
+    case captureOptions, captureKeys, recordingQuality, captureCamera, captureTalk
     /// Launcher's More (simplify-pages T15) and its place beside `aliases` and `quicklinks`: Translate's pair; and the rows
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
     case menuMore, menuExtras, translate
@@ -458,7 +459,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook, .dockTray, .dockSets: .dock
         case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
-        case .captureOptions, .captureKeys, .recordingQuality: .captures
+        case .captureOptions, .captureKeys, .recordingQuality, .captureCamera, .captureTalk: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
         case .recording, .captureHistory: .captures
@@ -503,7 +504,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
-                                                     .captureOptions, .captureKeys, .recording, .recordingQuality, .reports, .exportImport,
+                                                     .captureOptions, .captureKeys, .captureCamera, .captureTalk, .recording, .recordingQuality, .reports, .exportImport,
                                                      .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .dockTray, .dockSets, .focusedBorder]
 
     /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
@@ -511,8 +512,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var popupCard: AppSection? {
         switch self {
         case .reports, .floatApps, .favourites, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
-        case .captureOptions, .captureKeys, .recording: self
-        case .recordingQuality: .recording
+        case .captureOptions, .captureKeys, .captureCamera, .captureTalk, .recordingQuality: self
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -612,6 +612,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .zoomBox: "Zoom box"
         case .widgets: "Desktop widgets"
         case .recordingQuality: "Recording quality"
+        case .captureCamera: "Camera"
+        case .captureTalk: "Talk and mark up"
         case .voiceDictation: "Dictation"
         case .voiceModels: "Speech models"
         case .voiceShows: "Dictation on screen"
@@ -714,14 +716,16 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add", "qr", "reminders", "emoji", "stickers", "gifs",
                              "dictation", "ai chat", "activity", "browser bookmarks", "browser history"]
         case .translate: ["translate", "translation", "language", "translate into"]
-        case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",
+        case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "scrolling capture",
                                "scrolls for you", "delay"]
         case .captureKeys: ["capture keys", "read text", "qr code", "ocr", "ui element", "subject", "background removed", "mark up",
                             "pick a colour", "colour picker", "last area", "edit the last capture", "scrolling upward"]
         case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in",
                         "whiteboard", "blackboard", "draw on screen", "annotate"]
         case .widgets: ["widget", "widgets", "desktop widget", "ubersicht", "übersicht", "trust this widget", "this mac", "clock", "note", "snap to grid", "grid", "align"]
-        case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
+        case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina", "countdown", "count down"]
+        case .captureCamera: ["camera", "camera background", "blur", "camera filter", "bubble shape"]
+        case .captureTalk: ["talk", "mark up", "hey pilot", "mark up by voice"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media", "other sound", "lower sound", "mute", "quiet",
                                "clean up what I say", "um", "ums", "repeats", "new line", "symbols", "fix by voice", "correct", "correction", "scratch that",
                                "rewrite", "rewrite by voice", "prompt"]
@@ -764,7 +768,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .rings: ["ring", "ring menu", "radial menu", "pie menu", "wheel", "flick", "opie", "wedge", "hold to open"]
         // Its keys, fallback and new chat are places of their own on Setup (pages round 4).
         case .aiSetup: ["provider", "api key", "model", "effort", "anthropic", "openai", "ollama", "codex", "sign in"]
-        case .recording: ["recording", "screen recording", "record", "movies", "mp4", "countdown", "count down", "recordings folder", "camera", "camera background", "blur", "camera filter", "bubble shape"]
+        case .recording: ["recording", "screen recording", "record", "movies", "mp4", "recordings folder"]
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
         case .launcherLook: ["menu look", "hub", "column", "suggestions", "search box", "action bar", "hyper space look"]

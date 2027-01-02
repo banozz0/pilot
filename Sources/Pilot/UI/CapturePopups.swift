@@ -5,7 +5,8 @@ import SwiftUI
 struct CapturesPopup: View {
     let popup: CapturesPageState.Popup
     let store: CaptureSettingsStore
-    let pictures: CameraPictures
+    /// Its own, let go of with the popup.
+    @State var pictures = CameraPictures()
 
     var body: some View {
         switch popup {
@@ -140,12 +141,12 @@ private struct CameraPopup: View {
         SettingsPopup(title: "Camera", detail: CapturesPage.cameraNote, symbol: "web.camera", size: CGSize(width: 820, height: 532)) {
             HStack(alignment: .top, spacing: 22) {
                 VStack(spacing: 20) {
-                    picture(now, CGSize(width: 250, height: 250)).clipShape(bubble(store.settings.bubbleShape, 250))
+                    picture(now, CGSize(width: 250, height: 250)).clipShape(store.settings.bubbleShape.outline(250))
                         .accessibilityElement().accessibilityLabel("The camera with \(now.background.title) behind you")
                     group("Bubble shape", CapturesPage.Info.bubbleShape) {
                         HStack(spacing: 12) {
                             ForEach(CaptureSettings.BubbleShape.allCases, id: \.self) { shape in
-                                tile(shape.title, store.settings.bubbleShape == shape, 72) { bubble(shape, 38).fill(ink.accent).frame(width: 38, height: 38) } act: { store.settings.bubbleShape = shape }
+                                tile(shape.title, store.settings.bubbleShape == shape, 72) { shape.outline(38).fill(ink.accent).frame(width: 38, height: 38) } act: { store.settings.bubbleShape = shape }
                             }
                         }
                     }
@@ -200,10 +201,6 @@ private struct CameraPopup: View {
             if let image = pictures.image(look, size) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
         }
         .frame(maxWidth: size.width).frame(height: size.height).clipped()
-    }
-
-    private func bubble(_ shape: CaptureSettings.BubbleShape, _ side: CGFloat) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: shape == .circle ? side / 2 : side * 0.22, style: shape == .circle ? .circular : .continuous)
     }
 
     private func group(_ title: String, _ info: String, @ViewBuilder _ content: () -> some View) -> some View {

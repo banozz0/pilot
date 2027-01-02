@@ -35,11 +35,3 @@ extension DrawnParts {
         sheet.ring(box, style.radii.control + 2, colors.accent, 2)
     }
 }
-
-extension CGSize {
-    /// This size grown or shrunk until it covers `box`, in its middle.
-    func filling(_ box: CGRect) -> CGRect {
-        let scale = max(box.width / width, box.height / height)
-        return CGRect(x: box.midX - width * scale / 2, y: box.midY - height * scale / 2, width: width * scale, height: height * scale)
-    }
-}

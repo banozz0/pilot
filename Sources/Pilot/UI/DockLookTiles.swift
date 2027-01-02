@@ -31,7 +31,7 @@ struct DockPictures {
             let box = CGRect(x: at.x, y: at.y, width: width, height: Self.height), radius = kit.style.radii.control + 2
             sheet.clipped(box, radius) {
                 sheet.fill(box, 0, colors.sunken)
-                if let desk = DockDesk.shared.small { sheet.image(desk, desk.size.filling(box)) }
+                if let desk = DockDesk.shared.small { sheet.image(desk, MarkupRenderer.cover(desk.size, box)) }
                 dock(sheet, box, choice)
             }
             sheet.ring(box, radius, on ? colors.accent : colors.imageOutline, on ? 2 : 1)

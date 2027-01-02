@@ -71,7 +71,7 @@ struct CaptureScenes {
         case .copied:
             let mark = kit.symbol("checkmark.circle", size: 17, colors.accent), text = kit.text("Copied", \.strong, colors.text)
             let row = Piece.row([mark, text], gap: 8).boxed(side: 13, height: 42) { face($0, $1, 12) }
-            row.put(sheet, CGPoint(x: box.midX - row.size.width / 2, y: box.midY - row.size.height / 2))
+            row.boxed(width: box.width, height: box.height).put(sheet, box.origin)
         }
     }
 
@@ -102,7 +102,7 @@ struct CaptureScenes {
     }
     private func wallpaper(_ sheet: DrawnSheet, _ box: CGRect) {
         guard let desk = DockDesk.shared.small else { return sheet.fill(box, 0, colors.well) }
-        sheet.image(desk, desk.size.filling(box))
+        sheet.image(desk, MarkupRenderer.cover(desk.size, box))
     }
     private func lights(_ p: Place, _ x: CGFloat, _ y: CGFloat) { for i in 0..<3 { p.sheet.fill(p.rect(x + CGFloat(i) * 7, y - 2, 4, 4), 2 * p.k, colors.text3) } }
     private func window(_ p: Place, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, picked: Bool = false, lines: Int = 3) {
@@ -121,7 +121,8 @@ struct CaptureScenes {
         }
     }
     private func symbol(_ p: Place, _ name: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ paint: Paint) {
-        let piece = kit.symbol(name, size: size * p.k, paint), middle = p.at(x, y)
+        // To the half point: each size is kept as its own picture.
+        let piece = kit.symbol(name, size: (size * p.k * 2).rounded() / 2, paint), middle = p.at(x, y)
         piece.put(p.sheet, CGPoint(x: middle.x - piece.size.width / 2, y: middle.y - piece.size.height / 2))
     }
     private func words(_ p: Place, _ text: String, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat) {

@@ -15,7 +15,7 @@ final class CameraPictures {
         guard asked.insert(key).inserted else { return nil }
         Task {
             guard let image = await Task.detached(operation: { Self.make(look, CGSize(width: size.width * 2, height: size.height * 2)) }).value else { return }
-            // A window dragged wider asks for many.
+            // Many backgrounds tried.
             if made.count > 40 { (made, asked) = ([:], [key]) }
             made[key] = NSImage(cgImage: image, size: size)
         }
@@ -25,9 +25,11 @@ final class CameraPictures {
     private nonisolated static func make(_ look: CameraLook, _ size: CGSize) -> CGImage? {
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let all = CGRect(origin: .zero, size: size), ci = CIContext()
+        let all = CGRect(origin: .zero, size: size)
+        // Made for a blur or a filter alone.
+        lazy var ci = CIContext(options: [.cacheIntermediates: false])
         if let picture = CameraCompositor.picture(look, size: size) {
-            context.draw(picture, in: CGSize(width: picture.width, height: picture.height).filling(all))
+            context.draw(picture, in: MarkupRenderer.cover(CGSize(width: picture.width, height: picture.height), all))
         } else {
             room(context, size)
             // None shows the room as it is; a picture that can't be read blurs it, as the camera does.

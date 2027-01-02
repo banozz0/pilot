@@ -103,7 +103,7 @@ struct CaptureHistoryPage: View {
             .clipShape(shape)
             .overlay { shape.strokeBorder(on ? ink.accent : ink.line, lineWidth: on ? 2 : 1) }
             .contentShape(shape)
-            .onTapGesture { if NSEvent.modifierFlags.contains(.command) { pick(e) } else { open(e) } }
+            .onTapGesture { if NSEvent.modifierFlags.contains(.command) { pick(e) } else { Self.open(e) } }
             .overlay(alignment: .bottomLeading) { if e.kind == .recording { badge } }
             .overlay(alignment: .topLeading) { if e.kind == .capture, on || hover { pickMark(e, on: on) } }
             .overlay(alignment: .topTrailing) { if hover { actions(e) } }
@@ -114,7 +114,7 @@ struct CaptureHistoryPage: View {
         .onHover { hovered = $0 ? e.id : (hovered == e.id ? nil : hovered) }
         .help(e.url.lastPathComponent)
         .contextMenu {
-            Button(e.kind == .capture ? "Open in Editor" : "Edit Video…") { open(e) }
+            Button(e.kind == .capture ? "Open in Editor" : "Edit Video…") { Self.open(e) }
             Button("Copy") { copy(e) }
             Button("Show in Finder") { reveal(e) }
             if e.kind == .capture { Button(on ? "Unpick" : "Pick to Combine") { pick(e) } }
@@ -147,7 +147,7 @@ struct CaptureHistoryPage: View {
 
     private func actions(_ e: CaptureHistory.Entry) -> some View {
         HStack(spacing: 2) {
-            action("pencil", "Edit") { open(e) }
+            action("pencil", "Edit") { Self.open(e) }
             action("doc.on.doc", "Copy") { copy(e) }
             action("folder", "Show in Finder") { reveal(e) }
             action("trash", "Move to Bin") { trash(e) }
@@ -194,7 +194,6 @@ struct CaptureHistoryPage: View {
         if let i = picked.firstIndex(of: e.url) { picked.remove(at: i) } else { picked.append(e.url) }
     }
 
-    private func open(_ e: CaptureHistory.Entry) { Self.open(e) }
     static func open(_ e: CaptureHistory.Entry) {
         if e.kind == .capture { CapturesModule.edit(e.url.path(percentEncoded: false)) } else { VideoEditor.open(e.url) }
     }
@@ -243,6 +242,14 @@ final class HistoryThumbnails {
             self?.keep(url, NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2)))
         }
         return nil
+    }
+
+    /// Lets go of every picture but these.
+    func keep(only urls: [URL]) {
+        let gone = Set(order).subtracting(urls)
+        order.removeAll(where: gone.contains)
+        asked.subtract(gone)
+        for url in gone { made[url] = nil }
     }
 
     private func keep(_ url: URL, _ image: NSImage) {

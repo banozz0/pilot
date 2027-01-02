@@ -6,11 +6,16 @@ import Testing
 extension SharedLook {
 @MainActor @Suite("Where a page's settings are")
 struct PageHomesTests {
-    @Test("Every Captures setting has a home on the page or in one of its popups")
+    @Test("A search for a Captures setting opens the page, its popup or History")
     func captures() {
         let schema = SettingsSchema()
         schema.registerCaptures(CaptureSettingsStore(defaults: MenuRootSettingsTests.defaults()))
-        #expect(Set(schema.sorted.map(\.key)) == Set(CapturesPage.homes.keys))
+        let places = Dictionary(grouping: schema.sorted) { AppPlace.named($0.page) }
+        #expect(places.keys.allSatisfy { $0?.page == .captures })
+        let popups = places.keys.compactMap { $0?.section.flatMap(CapturesPageState.Popup.init) }
+        #expect(Set(popups) == [.options, .recording, .camera, .talk])
+        #expect(Set(places.keys.compactMap { $0?.section }.filter { $0.popupCard == nil }) == [.recording, .captureHistory])
+        #expect((try? schema.on("captures").count) == schema.sorted.count)
     }
 }
 }
