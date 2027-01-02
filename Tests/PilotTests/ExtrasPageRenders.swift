@@ -136,9 +136,7 @@ struct ExtrasPageRenders {
             return InstalledWebApp(spec: spec, bundleID: spec.bundleID, location: URL(filePath: "/Applications/Site \(n).app"))
         }
         for count in [3, 15] { try shot("webapps-\(count)", WebAppsSettingsView(apps: Array(made.prefix(count))), width: 1590 - InstrumentFrame.listWidth - 1, height: 1300) }
-        for n in 1...60 { DictationVocabulary.shared.learn("Brandname\(n)") }
         for n in 1...30 { _ = FileSearchSettings.shared.add("Folder\(n)") }
-        try shot("voice-wide", VoicePage(), width: 1590, height: 1300)
         try shot("files-wide", ConvertPage(), width: 1590, height: 1300)
         let history = ClipboardHistory(defaults: UserDefaults(suiteName: testSuite())!)
         var settings = history.settings

@@ -189,10 +189,10 @@ private struct PagePart: View {
 
     /// The pages built in two steps on a first visit (BuildStage.inTwo): many blocks, so a piece a frame laid the whole page
     /// out again and again, each time after a wait for the screen (complete after the pick, as build 4225 logged it: Clipboard
-    /// 171 ms, Menu bar 160, Voice 133, Tiling 125). Home too: the window full at 72 ms, not 105, in build 4268. Not where the
+    /// 171 ms, Menu bar 160, Tiling 125). Home too: the window full at 72 ms, not 105, in build 4268. Not where the
     /// second step would hold the window longer than any frame does now (Pilot 104 ms against 35, Dock 70 against 51, System 37
     /// against 21), nor where nothing is won (Themes, Menu, Wallpapers, Workspaces).
-    private static let inTwo: Set<AppPage> = [.home, .clipboard, .voice, .tiling, .files, .upkeep]
+    private static let inTwo: Set<AppPage> = [.home, .clipboard, .tiling, .files, .upkeep]
 
     var body: some View {
         if Self.inTwo.contains(page) { stage?.inTwo = true }
@@ -259,7 +259,7 @@ private struct PagePart: View {
             case .aiSetup: AISetupPage()
             default: AIPage()
             }
-        case .voice: VoicePage(more: section == .voiceMore)
+        case .voice: VoicePage()
         case .extras: ExtrasPage { model.go($0) }
         case .extensions:
             if let id = extensionPage {

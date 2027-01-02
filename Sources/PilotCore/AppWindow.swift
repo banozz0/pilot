@@ -156,7 +156,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .extensions: ["extension", "preference", "password", "permission", "extensions folder"]
         // The page's own words; the rest are on its parts (dockLook, dockTray, dockSets).
         case .dock: ["dock", "pilot dock", "auto-hide", "widgets"]
-        // The front's words; the rest moved with their controls to Voice's More places (simplify-pages T12).
+        // The page's own words; the rest are on its parts (voiceShows, voiceTakes, voiceModels).
         case .voice: ["dictation", "dictate", "speech", "speak", "voice", "speech to text",
                       "whisper", "parakeet", "speech model", "transcribe", "microphone"]
         // Its tools' words are their own pages'.
@@ -418,8 +418,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case appsForKeys
     /// Voice's More (simplify-pages T12) and its places: the recent takes and the replacements; dictation's keys and switches (pilot-ui-redesign T18, S1 B), the taught words (pages round 4,
     /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
-    /// Every speech model is on More since T18.
-    case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceModels, voiceShows
+    /// The speech models and the recent takes are popups (Sven's pick of 2027-01-02, W141).
+    case voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceModels, voiceShows
     /// Captures' popups: the capture options, the other capture keys, a recording's countdown, quality, resolution, frame rate and
     /// clicks, the camera, and Talk and mark up.
     case captureOptions, captureKeys, recordingQuality, captureCamera, captureTalk
@@ -457,7 +457,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall, .finderCut: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook, .dockTray, .dockSets: .dock
-        case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
+        case .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
         case .captureOptions, .captureKeys, .recordingQuality, .captureCamera, .captureTalk: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
@@ -480,7 +480,6 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// its blocks to `onMoreTab`.
     public static func more(of page: AppPage) -> AppSection? {
         switch page {
-        case .voice: .voiceMore
         case .menu: .menuMore
         default: nil
         }
@@ -488,7 +487,6 @@ public enum AppSection: String, CaseIterable, Sendable {
 
     /// The places that are blocks on their page's More tab.
     private static let onMoreTab: Set<AppSection> = [
-                                                     .voiceTakes, .voiceReplacements, .voiceModels,
                                                      .favourites, .translate, .aliases, .quicklinks,
                                                      .appsShowAs]
 
@@ -500,7 +498,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
                                                      .keySwaps, .stepBack, .overlay, .menuExtras, .launcherLook, .glassTuning, .cursorEffects,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .cleaning, .voiceDictation, .voiceShows,
-                                                     .voiceWords, .installLists, .fileSearch,
+                                                     .voiceWords, .voiceReplacements, .voiceTakes, .voiceModels, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .captureCamera, .captureTalk, .recording, .recordingQuality, .reports, .exportImport,
@@ -512,6 +510,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch self {
         case .reports, .floatApps, .favourites, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
         case .captureOptions, .captureKeys, .captureCamera, .captureTalk, .recordingQuality: self
+        case .voiceTakes, .voiceModels: self
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -575,7 +574,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .status: "Status"
         case .data: "Data"
         case .notifications: "Notifications"
-        case .voiceMore, .menuMore: "More"
+        case .menuMore: "More"
         case .menuBarItems: "Items"
         case .dockLook: "Look"
         case .dockTray: "Apps and widgets"
@@ -680,7 +679,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         // Menu bar's Items (pages-fill): each group's items and styles, the clock.
         case .menuBarItems: ["clock", "date and time", "two zones", "workspaces", "menu bar items", "item", "items", "styles", "readings",
                              "cpu", "memory", "battery", "volume", "wi-fi", "timer", "spacer", "divider", "group"]
-        case .voiceMore, .menuMore: []
+        case .menuMore: []
         // The Dock front's finer words, moved with their rows to its More (pilot-ui-redesign T17).
         // "magnify" is the zoom box's (Sven, 2026-12-19); "magnification" stays the Dock's.
         case .dockLook: ["magnification", "placement", "attached", "floating", "icon colours", "icon colors", "tint",
@@ -821,7 +820,7 @@ public struct AppPlace: Hashable, Sendable {
         // Clipboard's More, gone again (Sven, 2026-11-23): its blocks are on the page.
         "clipMore": AppPlace(.clipboard),
         // The More tabs that went with pages-fill (Sven, 2026-11-25): their blocks are on their pages.
-        "capturesMore": AppPlace(.captures), "upkeepMore": AppPlace(.upkeep), "bindsMore": AppPlace(.binds),
+        "capturesMore": AppPlace(.captures), "voiceMore": AppPlace(.voice), "upkeepMore": AppPlace(.upkeep), "bindsMore": AppPlace(.binds),
         "dockMore": AppPlace(.dock), "tilingMore": AppPlace(.tiling),
     ]
 

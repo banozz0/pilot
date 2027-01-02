@@ -12,7 +12,7 @@ import Testing
     /// Names the sources hold the same way that are no setting of Pilot's: actions, files, other apps' names.
     static let notSettings: Set<String> = [
         "CFBundleIdentifier", "CreateDesktop", "ai.ask", "ai.fix", "ai.selection", "ai.selectionTools", "apps.clipboard", "apps.generatePassword", "bar.item.", "bar.otherApps",
-        "canvas.list", "canvas.new", "com.apple.coregraphics.", "com.apple.mouse.scaling", "com.apple.quarantine", "com.bitwarden.desktop", "cursor.spotlight",
+        "canvas.list", "canvas.new", "com.apple.coregraphics.", "com.apple.mouse.scaling", "com.apple.quarantine", "com.bitwarden.desktop", "cursor.spotlight", "dictation.words",
         "dev.banozz.pilot", "dock.nextSet", "file.all", "folders.dress", "folders.reset", "index.html", "legacy", "notes.pin", "notes.tile", "notes.toggle",
         "pilot.page.menu", "pilot.theme.css", "return", "speech.readAloud", "wand.and.sparkles", "widget.json", "workbench.colorCustomizations",
     ]

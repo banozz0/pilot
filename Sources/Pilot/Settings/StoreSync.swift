@@ -35,8 +35,6 @@ enum StoreSync {
         "snippets.json": { data in try SnippetLibrary.shared.adopt(decoder.decode([Snippet].self, from: data)) },
         "workspace-presets.json": { data in try write(data, to: WorkspacePresetStore.standard.url); Engine.shared?.presets.reload() },
         "widgets.json": { data in try write(data, to: WidgetStore.live.placementsFile); WidgetDesk.shared.reload() },
-        // Voice › Words, which pilot-dictate reads beside the models.
-        vocabulary: { data in try write(data, to: DictationVocabulary.shared.file); DictationVocabulary.shared.reload() },
         // AI › Setup's commands.
         "ai-commands.json": { data in try write(data, to: AICommandBook.shared.url); AICommandBook.shared.reload() },
         // What Install installed: read afresh at each use, so the write is all. Its record comes back as a pilot:// link,
@@ -56,8 +54,8 @@ enum StoreSync {
     ]
 
     /// Plain defaults no schema key holds: Open with's picks (the editor, and each role's app for its key), Your menu's
-    /// order and hidden branches, the Binds editor's overlay picks, Look's theme favourites and the starred folder designs
-    /// (MainApp.changeRoute).
+    /// order and hidden branches, the Binds editor's overlay picks, Look's theme favourites, the starred folder designs and
+    /// the words taught to dictation (MainApp.changeRoute).
     private static let values: [String: @MainActor (Data) throws -> Void] = {
         var values: [String: @MainActor (Data) throws -> Void] = [
             "value:\(EditorChoice.key)": { data in EditorChoice.shared.pick = try JSONDecoder().decode(String?.self, from: data) },
@@ -65,6 +63,7 @@ enum StoreSync {
             "value:\(PilotSettings.picksKey)": { data in try Engine.shared?.settings.adoptPicks(data) },
             "value:\(WallpaperSettings.themeFavouritesRoute)": { data in try WallpaperSettings.shared.adoptThemeFavourites(data) },
             "value:\(FolderStars.key)": { data in try FolderStars.shared.adopt(data) },
+            "value:\(DictationVocabulary.key)": { data in try DictationVocabulary.shared.adopt(data) },
         ]
         for role in AppRolePicks.roles {
             values["value:\(AppRolePicks.key(role))"] = { data in AppRolePicks.shared.set(role, try JSONDecoder().decode(String?.self, from: data)) }
@@ -76,6 +75,8 @@ enum StoreSync {
     /// window takes it: the main app tells every change there, the window's own too, so what it shows ends as the main app has it.
     static let lists: [String: (read: @MainActor () -> [[String]]?, take: @MainActor ([[String]]) -> Void)] = [
         "value:\(FolderStars.key)": ({ [FolderStars.shared.ids] }, { FolderStars.shared.take($0[0]) }),
+        // pilot-dictate reads the file, which the main app alone writes.
+        "value:\(DictationVocabulary.key)": ({ DictationVocabulary.shared.lists }, { DictationVocabulary.shared.lists = $0 }),
         "value:\(WallpaperSettings.themeFavouritesRoute)": ({ [WallpaperSettings.shared.themeFavourites] }, { WallpaperSettings.shared.takeThemeFavourites($0[0]) }),
         "value:\(MenuRootSettings.placesKey)": ({ [MenuRootSettings.shared.root.order, MenuRootSettings.shared.root.hidden.sorted()] },
                                                 { MenuRootSettings.shared.take(order: $0[0], hidden: $0[1]) }),
@@ -134,11 +135,8 @@ enum StoreSync {
         "workspace-presets.json": ({ WorkspacePresetStore.standard.url }, { Engine.shared?.presets.reload() }),
         // The Widgets page reads the placements afresh at each change.
         "widgets.json": ({ WidgetStore.live.placementsFile }, {}),
-        vocabulary: ({ DictationVocabulary.shared.file }, { DictationVocabulary.shared.reload() }),
         "ai-commands.json": ({ AICommandBook.shared.url }, { AICommandBook.shared.reload() }),
     ]
-
-    private static let vocabulary = "Speech/" + DictationWords.fileName
 
     /// Bytes the child last read from the main app's file or sent to it, by store.
     private static var known: [String: Data] = [:]

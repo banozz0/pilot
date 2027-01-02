@@ -507,9 +507,29 @@ struct SettingsProcessRouteTests {
         #expect(main.overlayPicks == ["dictation.toggle", "engine.reload"])
     }
 
+    @Test("A word or a replacement added in Voice keeps the ones Pilot learned while the settings window was open")
+    func wordsKeepTheOutsideOnes() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let main = DictationVocabulary(file: folder.appending(path: "words.json")), window = DictationVocabulary(file: folder.appending(path: "words.json"))
+        main.mainValue = nil
+        window.mainValue = { _, data in try? main.adopt(data) }
+        main.learn("Nordhaven")
+        main.replace("cloud", with: "Claude")
+        window.learn("Ghostex")
+        window.replace("pie lot", with: "Pilot")
+        #expect(main.taught == DictationWords.read(main.file))
+        #expect(main.lists == [["Nordhaven", "Ghostex"], ["cloud", "pie lot"], ["Claude", "Pilot"]])
+        window.lists = main.lists
+        #expect(window.taught == main.taught)
+        window.forget(word: "Nordhaven")
+        window.forget(window.taught.replacements[0])
+        #expect(main.lists == [["Ghostex"], ["pie lot"], ["Pilot"]])
+    }
+
     @Test("A list changed outside the settings window shows there, and the window kept ready goes, so the next open shows it too")
     func outsideListChangesShow() async throws {
-        let engine = Engine(), stars = FolderStars.shared, wallpapers = WallpaperSettings.shared, menu = MenuRootSettings.shared
+        let engine = Engine(), stars = FolderStars.shared, wallpapers = WallpaperSettings.shared, menu = MenuRootSettings.shared, words = DictationVocabulary.shared
         defer { withExtendedLifetime(engine) {} }
         let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
         Engine.shared = engine
@@ -518,6 +538,7 @@ struct SettingsProcessRouteTests {
         // Each list, and a change that undoes itself when made again.
         let lists: [(name: String, held: () -> [String], flip: () -> Void)] = [
             (FolderStars.key, { stars.ids }, { stars.toggle("outside") }),
+            (DictationVocabulary.key, { words.lists.flatMap(\.self) }, { if words.taught.words.contains("Outside") { words.forget(word: "Outside") } else { words.learn("Outside") } }),
             (WallpaperSettings.themeFavouritesRoute, { wallpapers.themeFavourites }, { wallpapers.toggleThemeFavourite("outside") }),
             (MenuRootSettings.placesKey, { menu.root.hidden.sorted() }, { menu.root.show(.learn, !menu.root.isShown(.learn)) }),
             (PilotSettings.picksKey, { engine.settings.overlayPicks.sorted() }, { engine.settings.overlayPicks.formSymmetricDifference(["outside"]) }),

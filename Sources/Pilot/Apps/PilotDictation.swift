@@ -587,32 +587,56 @@ final class SpeechModels {
 }
 
 /// Voice › Words (Q598): the words and replacements Sven taught dictation (DictationWords), in the Speech folder beside
-/// the models, where pilot-dictate reads the words for Whisper's prompt. Every change is written at once.
+/// the models, where pilot-dictate reads the words for Whisper's prompt. Every change is written at once. The settings process
+/// sends each change alone (`value:dictation.words`), which the main app makes to its own list and writes, so a word added elsewhere while the
+/// window was open stays; the main app tells the window each change to its list.
 @Observable @MainActor
 final class DictationVocabulary {
     static let shared = DictationVocabulary()
+    static let key = "dictation.words"
 
     let file: URL
     private(set) var taught: DictationWords
+    @ObservationIgnored var mainValue = MainApp.changeRoute
 
     init(file: URL = DictationWords.file(in: SpeechModels.standardBase)) {
         self.file = file
         taught = DictationWords.read(file)
     }
 
-    /// The file read again: the other process wrote it (StoreSync).
-    func reload() { taught = DictationWords.read(file) }
+    /// One edit, as the settings process sends it.
+    enum Change: Codable {
+        case learn(String), forget(String), replace(String, with: String), unreplace(DictationWords.Replacement)
+    }
 
-    func learn(_ word: String) { change { $0.learn(word) } }
-    func forget(word: String) { change { $0.words.removeAll { $0 == word } } }
-    func replace(_ heard: String, with written: String) { change { $0.replace(heard, with: written) } }
-    func forget(_ replacement: DictationWords.Replacement) { change { $0.replacements.removeAll { $0 == replacement } } }
+    func learn(_ word: String) { change(.learn(word)) }
+    func forget(word: String) { change(.forget(word)) }
+    func replace(_ heard: String, with written: String) { change(.replace(heard, with: written)) }
+    func forget(_ replacement: DictationWords.Replacement) { change(.unreplace(replacement)) }
 
-    private func change(_ edit: (inout DictationWords) -> Void) {
+    /// The main app's: one change from the settings process.
+    func adopt(_ data: Data) throws { change(try JSONDecoder().decode(Change.self, from: data)) }
+
+    /// Both lists as the settings window is told them: the words, then each replacement's two sides.
+    var lists: [[String]] {
+        get { [taught.words, taught.replacements.map(\.heard), taught.replacements.map(\.written)] }
+        set { taught = DictationWords(words: newValue[0], replacements: zip(newValue[1], newValue[2]).map { .init(heard: $0, written: $1) }) }
+    }
+
+    private func change(_ change: Change) {
         var next = taught
-        edit(&next)
+        switch change {
+        case .learn(let word): next.learn(word)
+        case .forget(let word): next.words.removeAll { $0 == word }
+        case .replace(let heard, let written): next.replace(heard, with: written)
+        case .unreplace(let pair): next.replacements.removeAll { $0 == pair }
+        }
         guard next != taught else { return }
         taught = next
+        if let mainValue {
+            if let data = try? JSONEncoder().encode(change) { mainValue(Self.key, data) }
+            return
+        }
         do { try next.write(to: file) } catch {
             whisperLog.error("dictation words: not saved: \(String(describing: error), privacy: .public)")
         }
@@ -632,9 +656,19 @@ final class DictationTakes {
 
     init(file: URL = PilotFolder.support.appending(path: "dictation-takes.json")) {
         self.file = file
+        takes = Self.read(file)
+    }
+
+    private static func read(_ file: URL) -> [DictationTake] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        takes = (try? Data(contentsOf: file)).flatMap { try? decoder.decode([DictationTake].self, from: $0) } ?? []
+        return (try? Data(contentsOf: file)).flatMap { try? decoder.decode([DictationTake].self, from: $0) } ?? []
+    }
+
+    /// The settings window's, as Voice shows: the takes the main app added since.
+    func reload() {
+        let now = Self.read(file)
+        if now != takes { takes = now }
     }
 
     func add(_ take: DictationTake) {
@@ -1227,7 +1261,7 @@ final class PilotDictation {
         }
         takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
         whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
-        tell(writer.map { "\($0) has written down what you said. Find it in Voice › More" } ?? "Pilot could not type what you said. Find it in Voice › More",
+        tell(writer.map { "\($0) has written down what you said. Find it in Voice › Recent takes" } ?? "Pilot could not type what you said. Find it in Voice › Recent takes",
              5, Self.openTakes)
     }
 

@@ -361,6 +361,9 @@ struct DictationPill: View {
     @Environment(\.ink) private var ink
     let overlay: DictationOverlay
 
+    /// With its waveform, as Voice's picture stands it.
+    static let size = CGSize(width: 143, height: 30)
+
     var body: some View {
         let writing = overlay.phase == .writing
         HStack(spacing: 8) {
@@ -435,6 +438,7 @@ struct DictationFinish: View {
 /// The words so far in a popup, "Listening…" before the first, or what the AI is doing: one line, or the last two.
 struct DictationSpoken: View {
     @Environment(\.ink) private var ink
+    @Environment(\.spokenScale) private var scale
     let overlay: DictationOverlay
     let width: CGFloat
 
@@ -442,6 +446,16 @@ struct DictationSpoken: View {
     static let lines: CGFloat = 32
 
     var body: some View {
+        if scale > 1 {
+            // Written large and drawn back to size, so the popup drawn larger shows it sharp.
+            Color.clear.frame(height: Self.lines / 2).overlay(alignment: .leading) {
+                Text(overlay.live.inView.map(\.text).joined(separator: " ")).font(ink.ui(13 * scale, .medium)).foregroundStyle(.white).fixedSize()
+                    .scaleEffect(1 / scale, anchor: .leading)
+            }
+        } else { spoken }
+    }
+
+    private var spoken: some View {
         Group {
             if let work = overlay.work { Text(work).foregroundStyle(.white) }
             else if overlay.revealed == 0 { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
@@ -455,12 +469,19 @@ struct DictationSpoken: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How much larger a popup with one line in it is drawn (Settings › Voice); 1 for a real one.
+    @Entry var spokenScale: CGFloat = 1
+}
+
 /// Dictation › Popup on Beside cursor: his words by the text cursor, the first straight below it, a small waveform, ✕ and
 /// ✓. One line tall, then two; it grows away from the cursor's line and never moves, and ✕ and ✓ stay where they are.
 struct DictationBubble: View {
     let overlay: DictationOverlay
 
     static let size = CGSize(width: 316, height: 50), wordsWidth: CGFloat = 218
+    /// How much of it one line of words fills.
+    static let oneLine: CGFloat = 34
     /// The words' distance from the left edge, which the bubble stands left of the cursor by.
     static let inset: CGFloat = 12
 

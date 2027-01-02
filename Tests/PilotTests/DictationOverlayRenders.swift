@@ -25,14 +25,13 @@ extension DictationOverlayRenders {
     }
 }
 
-/// Offscreen renders of Rewrite by voice (dictation clean-up T15): its row with Claude picked and Codex behind it, with a key
-/// and with no AI set up, and the pill, the words pill and the top bar while the AI works. Opt-in, in a moved home:
+/// Offscreen renders of Rewrite by voice (dictation clean-up T15): the pill, the words pill and the top bar while the AI works. Opt-in, in a moved home:
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter DictationAskRenders`
 extension SharedLook {
 @MainActor
 @Suite("Dictation ask renders")
 struct DictationAskRenders {
-    @Test("Rewrite by voice's row says who gets the words, and the pill says the AI is at work",
+    @Test("The pill says the AI is at work",
           .enabled(if: ClockRenders.env["PILOT_RENDER_DIR"] != nil && ClockRenders.env["CFFIXED_USER_HOME"] != nil))
     func render() async throws {
         let dir = try ClockRenders.dir("dictation-ask")
@@ -40,17 +39,6 @@ struct DictationAskRenders {
         let look = Look.shared, saved = (look.style, look.themeID, look.glass)
         look.glass = false
         defer { (look.style, look.themeID, look.glass) = saved }
-        func ai(_ provider: AIProvider, _ status: AISettings.CLIStatus) async throws -> AISettings {
-            let ai = AISettings(defaults: try #require(UserDefaults(suiteName: testSuite())), keys: AISettingsTests.FakeKeys(), http: AISettingsTests.NoNetwork())
-            ai.provider = provider
-            ai.checkCLI = { _ in status }
-            await ai.refreshCLIs()
-            return ai
-        }
-        let claude = try await ai(.claudeCode, .signedIn(path: "/usr/local/bin/claude"))
-        claude.fallback = .codex
-        let rows = [claude, try await ai(.claudeCode, .missing)]
-        let pilot = try PilotDictationTests.Rig().onDisk().pilot
         func overlay(words: Bool) -> DictationOverlay {
             let o = DictationOverlay(after: { _, _ in Watch {} }, shows: false)
             o.started(microphone: nil, words: words)
@@ -62,9 +50,6 @@ struct DictationAskRenders {
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
             let view = VStack(alignment: .leading, spacing: 20) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, ai in
-                    KitBlock(title: "Dictation", symbol: "waveform") { AskAIRow(pilot: pilot, ai: ai) }
-                }
                 DictationPill(overlay: overlay(words: false))
                 DictationWordsPill(overlay: overlay(words: true))
                 DictationBarItem(overlay: bar).frame(height: 24)
@@ -77,7 +62,7 @@ struct DictationAskRenders {
 }
 }
 
-/// Offscreen renders of Dictation › Popup: its rows and preview for each pick, the bubble at one line, at two, over the
+/// Offscreen renders of Dictation › Popup: the bubble at one line, at two, over the
 /// cursor's line and while the AI works, and the tiny wave at rest and pointed at, on a dark and a light ground.
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter DictationPopupRenders`
 extension SharedLook {
@@ -107,16 +92,9 @@ struct DictationPopupRenders {
         let short = await overlay("Can you send me the"), long = await overlay(DictationOverlayTests.long)
         let bubbles = [await overlay(""), short, long, await overlay(DictationOverlayTests.long, above: true),
                        await overlay("Hi", work: "Rewriting with Claude…")]
-        let pilots = try PilotDictation.Popup.allCases.map { popup in
-            let pilot = try PilotDictationTests.Rig().onDisk().pilot
-            (pilot.popup, pilot.whileSpeaking) = (popup, .words)
-            return pilot
-        }
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
             let view = HStack(alignment: .top, spacing: 24) {
-                VStack(spacing: 16) { ForEach(pilots.indices, id: \.self) { DictationShowsBlock(dictation: pilots[$0]) } }.frame(width: 620)
-                    .styled(.page(.voice), look: look)
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(bubbles.indices, id: \.self) { i in
                         // The cursor's line, and the bubble where it stands by it.
@@ -367,34 +345,4 @@ struct DictationOverlayTests {
 }
 /// Voice's dictation switches and its takes, one tidied, one that took itself back, one as said, in a dark and a light theme
 /// (dictation clean-up T3): `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> swift test --filter DictationTidyRenders`
-extension SharedLook {
-@MainActor
-@Suite("Dictation tidy renders")
-struct DictationTidyRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
-    @Test("The switches, and takes with what was typed over what was said", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() throws {
-        testApp()
-        let dir = URL(filePath: try #require(Self.env["PILOT_RENDER_DIR"])).appending(path: "dictation-tidy")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let look = Look.shared
-        defer { look.themeID = PilotTheme.defaultID }
-        let rig = PilotDictationTests.Rig(), at = Date(timeIntervalSince1970: 1_766_000_000)
-        rig.takes.add(DictationTake(text: "Ship the notes page first.", at: at, seconds: 3, model: "Parakeet Ultra", app: "Notes"))
-        rig.takes.add(DictationTake(text: "Never mind. Scratch that.", typed: "", at: at, seconds: 2, model: "Parakeet Ultra", app: "Notes"))
-        rig.takes.add(DictationTake(text: "Um, send it Monday, no wait, Tuesday, to the the whole team, with my clipboard.",
-                                    typed: "Send it Tuesday, to the whole team, with my clipboard.", at: at, seconds: 6, model: "Parakeet Ultra", app: "Mail"))
-        for theme in ["tokyo-night", "folio"] {
-            look.themeID = theme
-            let view = VStack(spacing: 16) {
-                KitBlock(title: "Dictation", symbol: "waveform") { DictationSwitchRows(pilot: rig.pilot) }
-                DictationTakesBlock(takes: rig.takes, vocabulary: DictationVocabulary(file: rig.base.appending(path: "words.json")))
-            }
-            .padding(20).frame(width: 640)
-            try #require(try rendered(view.styled(.page(.voice), look: look).pilotTheme(look: look).background(Theme.background)).representation(using: .png, properties: [:])).write(to: dir.appending(path: "\(theme).png"))
-        }
-    }
-}
-}
 #endif

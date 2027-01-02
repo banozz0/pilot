@@ -89,7 +89,6 @@ struct WindowPagesRenders {
             let fronts = [AppPage.general, .menu, .files, .tiling, .captures, .system, .binds, .workspaces, .voice, .look, .clipboard,
                           .upkeep].map { ($0.rawValue, AppPlace($0)) }
                 + [("captures-recording", AppPlace(.recording)), ("ai-setup", AppPlace(.aiSetup)),
-                   ("voice-more", AppPlace(.voiceMore)),
                    ("binds-mouse", AppPlace(.mouse)), ("menu-more", AppPlace(.menuMore)),
                    ("openWith", AppPlace(.openWith)), ("folders", AppPlace(.folders)), ("rings", AppPlace(.rings))]
             for (page, place) in fronts { try front(place, "\(name)-660-\(page)") }
@@ -124,12 +123,6 @@ struct WindowPagesRenders {
                 captures.settings.afterCapture = .editor
                 (dictation.showIn, dictation.whileSpeaking, dictation.waveColour) = (.both, .words, .theme)
                 for (page, place) in fronts where page != "tiling" { try front(place, "\(name)-660-\(page)-set") }
-                // Voice's bar slot needs the top bar on, which this window leaves off: the preview alone, as it draws then.
-                for side in [TopBarSide.left, .right] where wanted("\(name)-660-voice-bar") {
-                    let setup = DictationOverlay.Setup(showIn: .both, barSide: side, colour: .theme, topBarShows: true)
-                    try writeRender(DictationPreview(setup: setup).frame(width: 600).padding(20).pilotTheme(look: look).background(Theme.background),
-                                    to: dir.appendingPathComponent("\(name)-660-voice-bar-\(side.rawValue).png"))
-                }
                 // Tiling's gaps on a store of its own: the engine's hands each change to the tiler.
                 let file = "\(name)-660-tiling-set"
                 if wanted(file) {
