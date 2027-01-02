@@ -348,6 +348,7 @@ final class AppWindowController: NSObject {
         if place?.page == .binds, let editBind { model.editBind = editBind }
         if place?.section == .aliases, let editAlias { model.editAlias = editAlias }
         if place?.page == .snippets, let editSnippet { model.editSnippet = editSnippet }
+        DockPageFocus.shared.opens(at: place)
         guard case .show(let page) = lockedOpen.request(place, screenLocked: screenLocked()) else {
             log.notice("app window waits for the screen to unlock")
             if unlockObserver == nil {

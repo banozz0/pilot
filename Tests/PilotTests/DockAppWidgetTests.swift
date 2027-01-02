@@ -111,6 +111,16 @@ struct DockAppWidgetTests {
         #expect(focus.editing == .widget(.battery) && focus.dock == nil)
     }
 
+    /// Apps and widgets, opened from the launcher with a widget picked on the page, landed on that widget's settings.
+    @Test func appsAndWidgetsOpensWithNothingPicked() {
+        let focus = DockPageFocus()
+        focus.editing = .widget(.battery)
+        focus.opens(at: AppPlace(.dock))
+        #expect(focus.editing == .widget(.battery))
+        focus.opens(at: AppPlace(.dockTray))
+        #expect(focus.editing == nil)
+    }
+
     @Test func calendarAllowedElsewhereIsRead() async {
         let asked = ClockPopoverTests.FakeStore(), calendar = DockCalendar(store: { asked })
         calendar.follow(now: Date())

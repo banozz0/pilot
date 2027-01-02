@@ -149,7 +149,7 @@ final class DockPageView: DrawnPageView {
         switch place {
         case .dockLook: look.frame
         // A widget searched for that is in the dock is picked there, its settings under it.
-        case .dockTray: wide || state.focus.editing != nil ? .zero : tray.frame
+        case .dockTray: wide || state.focus.editing.map { state.picked == .widget($0) } == true ? .zero : tray.frame
         case .dockSets: docks.frame
         default: nil
         }

@@ -32,6 +32,12 @@ final class DockPageFocus {
         if editing != nil { dock = nil }
     }
 
+    /// The window opens at `place`, from the launcher or a key, with no widget searched for: Apps and widgets lands on the
+    /// tray, not on the settings of a widget picked before.
+    func opens(at place: AppPlace?) {
+        if place?.section == .dockTray { editing = nil }
+    }
+
     /// The extension whose preferences a widget's settings show: the one it reads, or for Focus timer Pomodoro, which
     /// starts the timer.
     static func settingsID(_ slot: DockSlot) -> String? { slot.widget?.extensionID ?? slot.extensionID }
