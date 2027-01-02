@@ -111,4 +111,47 @@ struct SettingsLastChangeTests {
         #expect(atEnd == ["add app-rules --app com.apple.Safari --workspace 4"])
         withExtendedLifetime(engine) {}
     }
+
+    /// The window sends a new size as `set` and the dock whole beside it. The size arrives first, so Pilot tells the window the
+    /// dock from before (2027-01-02). In this suite because its closes empty the same queue.
+    @Test("The dock from before an edit does not come back in the settings window while the edit is on its way", .enabled(if: UserDefaults.runStore != nil))
+    func anOlderDockStaysOut() async throws {
+        let name = "defaults:\(DockController.settingsKey)", engine = Engine(), window = engine.dock, apps = [DockAppWidgetTests.calendarPin]
+        let real = DockController(defaults: try #require(UserDefaults(suiteName: testSuite())), readPins: { [] }, writeRoom: { _ in }, panels: DockNoWindow())
+        let (seeded, started) = (SettingsSeed.seeded, window.stored)
+        window.told = { _, _ in }
+        window.settings.kept = []
+        real.take(window.stored)
+        let size: DockSize = window.settings.size == .large ? .small : .large
+        var toldTheOld = false
+        real.told = { data, itsOwn in
+            guard !itsOwn else { return }
+            toldTheOld = true
+            Engine.shared = engine
+            StoreSync.adopt(name, data)
+        }
+        let verbs = ControlVerbs()
+        verbs.register(ControlVerb("store-write", help: "The dock, the size before it.") { call in
+            real.settings.size = size
+            if let data = Data(base64Encoded: call.words[1]), let sent = try? JSONDecoder().decode(DockSettings.self, from: data) { real.take(sent) }
+            return .bool(true)
+        })
+        let socket = ControlSocket(path: ControlSocketTests.tempPath(), verbs: verbs)
+        #expect(socket.start())
+        setenv("PILOT_SOCKET", socket.path.path(percentEncoded: false), 1)
+        SettingsSeed.seeded = true
+        defer {
+            unsetenv("PILOT_SOCKET")
+            socket.stop()
+            window.adopt(started)
+            SettingsSeed.seeded = seeded
+        }
+
+        window.settings.size = size
+        window.settings.kept = apps
+        StoreSync.send(name, try JSONEncoder().encode(window.stored))
+        await StoreSync.drain()
+        #expect(toldTheOld && real.stored.kept == apps && real.stored.size == size)
+        #expect(window.stored.kept == apps, "the window shows the dock from before the edit")
+    }
 }
