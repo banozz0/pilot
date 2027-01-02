@@ -2,38 +2,6 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// A page's on/off card: the Menu bar page's top bar.
-struct SwitchCard: View {
-    @Environment(\.style) private var style
-    @Environment(\.ink) private var ink
-    let symbol: String, name: String, isOn: Bool, busy: Bool, detail: String
-    let toggle: () -> Void
-
-    var body: some View {
-        if style.kind == .instrument {
-            InstrumentSwitchCard(symbol: symbol, title: busy ? "Switching…" : "\(name) is \(isOn ? "on" : "off")", isOn: isOn, busy: busy,
-                                 detail: detail, toggle: toggle)
-        } else {
-            current
-        }
-    }
-
-    private var current: some View {
-        Card {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(ink.ui(26)).foregroundStyle(isOn ? ink.green : ink.muted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(busy ? "Switching…" : "\(name) is \(isOn ? "on" : "off")").font(ink.ui(16, .semibold))
-                    Text(detail).font(ink.ui(12)).foregroundStyle(ink.muted)
-                }
-                Spacer()
-                Button(isOn ? "Switch off" : "Switch on", action: toggle).buttonStyle(.pilot).disabled(busy)
-            }
-            .padding(16)
-        }
-    }
-}
-
 /// The import waiting for Apply, filled from the page's Import… or a pilot://import link.
 @Observable @MainActor
 final class BindImport {

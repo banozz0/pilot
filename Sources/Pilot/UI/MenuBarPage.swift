@@ -14,7 +14,7 @@ struct MenuBarPage: View {
     var body: some View {
         let topBar = engine.topBar
         VStack(alignment: .leading, spacing: 0) {
-            MenuBarPageHost(model: model) { MenuBarPageState(engine: engine, placement: placement, extensionBar: extensionBar, nicknames: nicknames) }
+            MenuBarPageHost(model: model, live: model.live) { MenuBarPageState(engine: engine, placement: placement, extensionBar: extensionBar, nicknames: nicknames) }
             // The pill's block once it ships (PillFeature, Sven on build 2425).
             if PillFeature.released { PillEditor(extensionBar: extensionBar) }
         }
@@ -53,10 +53,12 @@ private struct MenuBarPageHost: NSViewRepresentable {
     @Environment(\.landingRing) private var ring
     @Environment(\.lookPreviewStill) private var still
     let model: AppWindowModel
+    /// The window is in use: the page reads only then.
+    let live: Bool
     let make: () -> MenuBarPageState
 
     func makeNSView(context: Context) -> MenuBarPageView { MenuBarPageView(engine: engine, model: model, state: make(), style: style, still: still) }
-    func updateNSView(_ view: MenuBarPageView, context: Context) { (view.style, view.shown, view.landing, view.ringed) = (style, shown, landing, ring) }
+    func updateNSView(_ view: MenuBarPageView, context: Context) { (view.style, view.live, view.shown, view.landing, view.ringed) = (style, live, shown, landing, ring) }
 }
 
 extension BarPlacement {

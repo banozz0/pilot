@@ -10,15 +10,13 @@ final class MenuBarPageView: DrawnPageView {
     private let notice = DrawnPanel("Only in the top bar"), deck = DrawnPanel("Bar"), items = DrawnPanel("Items"), look = DrawnPanel("Look")
     private let tiles = MenuBarTiles()
     private var faces: PassiveHost?
-    private var ghost: DockGhost?
-    private var popover: NSPopover?
-    private var measures = false
     private var held: Set<BarKind> = []
     private(set) var rows: [String: CGRect] = [:]
     private var problem: String? { didSet { if problem != oldValue { redo(look) } } }
     /// The setting a search opened.
     var ringed: String? { didSet { if ringed != oldValue { ring() } } }
     private var ringLands = false
+    var live = false { didSet { if live != oldValue { attend() } } }
 
     init(engine: Engine, model: AppWindowModel, state: MenuBarPageState, style: StyleTokens, still: NSImage?) {
         self.state = state
@@ -30,38 +28,31 @@ final class MenuBarPageView: DrawnPageView {
         page.addSubview(stage)
         add(stage.panel, to: stage.panel.superview)
         add(items, look, to: page)
-        stage.frames.measured = { [weak self] in self?.remeasure() }
+        stage.frames.measured = { [weak self] in
+            // The strips laid their items out: their spots follow, once for all of them.
+            self?.nextTurn {
+                guard let self else { return }
+                self.stage.needsLayout = true
+                self.redo(self.stage.panel)
+            }
+        }
         stage.grew = { [weak self] in self?.again() }
         state.asksNotifications = { [weak self] in
             guard let self, let pick = self.state.picked, let frame = self.stage.frame(of: pick) else { return }
-            self.pop(self.stage.panel, frame) { MenuBarNotifications(done: $0) }
+            self.askNotifications(self.stage.panel, frame)
         }
     }
 
     override var part: String { AppPage.menuBar.rawValue }
     override var hasBar: Bool { false }
 
-    /// The strips laid their items out: their spots follow on the next turn, once for all of them.
-    private func remeasure() {
-        guard !measures else { return }
-        measures = true
-        RunLoop.main.perform(inModes: [.common]) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.measures = false
-                self.stage.needsLayout = true
-                self.redo(self.stage.panel)
-            }
-        }
-    }
-
     // MARK: Shown
 
     /// The items read as the bars do, only while the page shows: in the settings window what the main app reads.
     override func attend() {
-        let on = shown && window != nil
+        let here = shown && window != nil, on = here && live
         if SettingsRole.isOn { SettingsMirror.shared.follow(.reading, on) } else { engine.barSources.readings.hold(on ? state.kinds : [], replacing: &held) }
-        if !on { letGo() }
+        if !here { letGo() }
     }
 
     // MARK: Writing and standing
@@ -85,7 +76,7 @@ final class MenuBarPageView: DrawnPageView {
         write(deck, deckCard)
         write(items, itemsCard)
         write(look, lookCard)
-        if !SettingsRole.isOn, shown, window != nil { engine.barSources.readings.hold(state.kinds, replacing: &held) }
+        if !SettingsRole.isOn, live, shown, window != nil { engine.barSources.readings.hold(state.kinds, replacing: &held) }
     }
 
     override func stand() -> CGFloat {
@@ -96,7 +87,8 @@ final class MenuBarPageView: DrawnPageView {
             if panel.sheet.size.height > 0 { y = panel.frame.maxY + (panel === notice ? 12 : gap) }
         }
         put(stage, CGRect(x: x + 1, y: deck.frame.minY + Self.head - MenuBarStage.over, width: inner - 2, height: stage.height + MenuBarStage.over - 1))
-        if faces == nil {
+        // Every item's live picture, a frame after the page itself.
+        if faces == nil, framed {
             let host = PassiveHost(rootView: AnyView(MenuBarFaces(state: state, tiles: tiles).environment(\.barPreview, true).environment(\.inTopBar, true).environment(\.takesKeyboard, false)
                 .styled(.window).pilotTheme().environment(engine)))
             host.sizingOptions = []
@@ -116,15 +108,18 @@ final class MenuBarPageView: DrawnPageView {
     override func frame(of place: AppSection) -> CGRect? {
         switch place {
         case .menuBarItems: return items.frame
-        case .notifications:
-            // Its popup opens at the row that says where they show.
-            RunLoop.main.perform(inModes: [.common]) { [weak self] in
-                MainActor.assumeIsolated { if let self, self.popover == nil { self.pop(self.look, self.rows["notifications"] ?? .zero) { MenuBarNotifications(done: $0) } } }
-            }
-            return look.frame
+        case .notifications: return look.frame
         default: return nil
         }
     }
+    /// The notifications' popup opens at the row that says where they show.
+    override func arrived(at place: AppSection) {
+        guard place == .notifications else { return }
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated { if let self { self.askNotifications(self.look, self.rows["notifications"] ?? .zero) } }
+        }
+    }
+    private func askNotifications(_ panel: DrawnPanel, _ rect: CGRect) { pop(panel, rect, MenuBarNotifications { [weak self] in self?.unpop() }) }
 
     /// A search for an item's own setting picks the item; the rest ring in Look.
     private func ring() {
@@ -132,7 +127,7 @@ final class MenuBarPageView: DrawnPageView {
         let item: BarKind? = switch ringed {
         case let key? where key.hasPrefix("bar.clock"): .clock
         case let key? where key.hasPrefix(MenuBarPageState.itemKey): BarKind(rawValue: String(key.dropFirst(MenuBarPageState.itemKey.count)))
-        case "bar.readingsLook": [.cpu, .memory, .network, .graphics, .storage, .heat].first { state.pick(.kind($0)) != nil }
+        case "bar.readingsLook": BarSettings.readingKinds.first { state.pick(.kind($0)) != nil }
         default: nil
         }
         state.sought = item.map { .kind($0) }
@@ -178,12 +173,10 @@ final class MenuBarPageView: DrawnPageView {
         for reset in [BarReset.restore, .clear] {
             let item = DrawnMenuItem("\(reset.button)…", deletes: reset == .clear) { [weak self] in
                 guard let self else { return }
-                pop(panel, rect) { done in
-                    MenuBarResetBox(reset: reset, placement: self.state.placement) { yes in
-                        done()
-                        if yes { self.state.reset(reset) }
-                    }
-                }
+                pop(panel, rect, MenuBarResetBox(reset: reset, placement: state.placement) { [weak self] yes in
+                    self?.unpop()
+                    if yes { self?.state.reset(reset) }
+                })
             }
             if reset == .clear { item.isEnabled = !state.settings.isClear(in: state.placement, extensions: state.extensionBar.items.map(\.id)) }
             menu.addItem(item)
@@ -251,7 +244,7 @@ final class MenuBarPageView: DrawnPageView {
         return DrawnSpot(id: "\(pick)", label: names.map { $0.isEmpty ? "\(name), empty" : "\(name): \($0)" } ?? name, tip: name, on: on,
                          act: { [weak self] in self?.takeKeys(); state.picked = on ? nil : pick },
                          pointed: { over in if over { state.pointed = pick } else if state.pointed == pick { state.pointed = nil } },
-                         drag: goes && state.moves(pick) ? drag(pick.item, from: pick) : nil, actions: actions,
+                         drag: state.moves(pick) ? drag(pick.item, from: pick) : nil, actions: actions,
                          menu: { [weak self] in
                              var items: [NSMenuItem] = rows.map { row in DrawnMenuItem(row.title) { row.run() } }
                              if goes {
@@ -286,24 +279,7 @@ final class MenuBarPageView: DrawnPageView {
         return true
     }
 
-    private func say(_ words: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    }
-
     // MARK: Items
-
-    private static let order: [BarGroup] = [.spacesAndWindows, .power, .controls, .readings, .timeAndFocus, .drops, .extensions, .layout]
-
-    private static let first: [BarKind] = [.power, .battery, .cpu, .memory, .heat, .storage]
-
-    private func groups() -> [(group: BarGroup, items: [BarTrayItem])] {
-        Self.order.map { group in
-            // The ones most bars have come first.
-            let kinds = (Self.first + BarKind.allCases.filter { !Self.first.contains($0) }).filter { $0.group == group && $0 != .extensions && ($0 != .pill || PillFeature.released) }
-            return (group, kinds.map(BarTrayItem.kind) + (group == .extensions ? state.extensionBar.items.map { .extension($0.id) } : []))
-        }
-        .filter { !$0.items.isEmpty }
-    }
 
     /// Every item in its group, as many groups in a row as fit, each row's tiles as wide as the row lets them.
     private func itemsCard() -> Piece {
@@ -319,11 +295,16 @@ final class MenuBarPageView: DrawnPageView {
         }
 
         let kit = kit, colors = colors, width = inner, pad = DrawnParts.side, room = width - pad * 2, gap: CGFloat = 7, apart: CGFloat = 26, least: CGFloat = 84
+        /// The room item `i`'s name has: its tile's, and what short names beside it leave free.
+        func named(_ items: [BarTrayItem], _ i: Int, _ each: CGFloat) -> CGFloat {
+            let free = [i - 1, i + 1].map { items.indices.contains($0) ? max(3, (each - DrawnWords.of(state.name(items[$0]), style.type.caption).size.width) / 2) : 8 }
+            return each + free.reduce(.infinity, min) * 2
+        }
         var lines: [[(group: BarGroup, items: [BarTrayItem])]] = []
         func needs(_ line: [(group: BarGroup, items: [BarTrayItem])]) -> CGFloat {
             line.reduce(apart * CGFloat(line.count - 1)) { $0 + CGFloat($1.items.count) * (least + gap) - gap }
         }
-        for group in groups() {
+        for group in BarSettings.offered(extensions: state.extensionBar.items.map(\.id)) {
             if let last = lines.last, needs(last + [group]) <= room { lines[lines.count - 1].append(group) } else { lines.append([group]) }
         }
         var made: [MenuBarTiles.Tile] = []
@@ -336,7 +317,7 @@ final class MenuBarPageView: DrawnPageView {
             return .row(zip(line, wide).map { part, each in
                 let (group, items) = part
                 return .column([kit.text(group.title, \.eyebrow, colors.text3, heading: true),
-                         .flow(items.map { item in tile(item, each) { made.append($0) } }, width: across > 0 ? room : CGFloat(items.count) * (each + gap), gap: gap, line: gap)], gap: 8)
+                         .flow(items.enumerated().map { i, item in tile(item, each, named(items, i, each)) { made.append($0) } }, width: across > 0 ? room : CGFloat(items.count) * (each + gap), gap: gap, line: gap)], gap: 8)
             }, gap: apart)
         }
         let body = Piece.column(blocks, gap: 16), tall = kit.head + 6 + body.size.height + pad
@@ -352,25 +333,25 @@ final class MenuBarPageView: DrawnPageView {
 
     private static let tall: CGFloat = 66
 
-    private func tile(_ item: BarTrayItem, _ width: CGFloat, _ made: @escaping (MenuBarTiles.Tile) -> Void) -> Piece {
-        let kit = kit, colors = colors, state = state, kind = item.drawnKind, name = state.name(item), many = kind == .divider || kind == .group
-        let on = kind?.pinned == true || (many ? state.placement != .menuBar && state.settings.onStrip(kind!, placement: state.placement) : state.settings.onStrip(item, placement: state.placement))
+    private func tile(_ item: BarTrayItem, _ width: CGFloat, _ named: CGFloat, _ made: @escaping (MenuBarTiles.Tile) -> Void) -> Piece {
+        let kit = kit, colors = colors, state = state, kind = item.drawnKind, name = state.name(item), many = (kind == .divider || kind == .group) && state.placement != .menuBar
+        let pinned = state.pinned(item), on = pinned || state.settings.onStrip(item, placement: state.placement), piece = state.settings.piece(toAdd: item, placement: state.placement)
         // An item of the top bar alone has no place on the menu bar; the bell has none while it is in the dock.
-        let docked = kind == .notifications && state.bellInDock, only = kind?.topBarOnly == true && state.placement != .topBar
-        let locked = kind?.pinned == true || docked || only && !on
-        let tag = docked ? "in the dock" : kind?.topBarOnly == true && state.placement != .topBar ? "top bar only" : nil
+        let docked = kind == .notifications && state.bellInDock, barred = !state.settings.takes(item, placement: state.placement)
+        let locked = pinned || docked || barred
+        let tag = docked ? "in the dock" : item.topBarOnly && state.placement != .topBar ? "top bar only" : nil
         let lit = on && !docked && !many, role = style.type.caption
-        let words = DrawnWords.of(name, role).size.width > width + 8 ? Self.short(name, role, width + 8) : name
+        let words = DrawnWords.fitted(name, role, named)
         let title = kit.text(words, \.caption, lit ? colors.text : colors.text3), small = tag.map { kit.plain($0, TypeRole(face: role.face, size: 10), colors.text3, width: width - 6) }
         let sign: String? = locked ? nil : on && !many ? "minus.circle" : "plus.circle", adds = sign == "plus.circle"
         let put: () -> Void = { [weak self] in
             self?.takeKeys()
-            state.add(kind == .divider ? state.settings.dividerToAdd(state.placement) : kind == .group ? state.settings.groupToAdd(state.placement) : item)
+            state.add(piece)
             self?.say("\(name) added")
         }
         let press: () -> Void = { [weak self] in
             guard let self else { return }
-            if docked { return pop(items, tiles.frame(item) ?? .zero) { MenuBarNotifications(done: $0) } }
+            if docked { return askNotifications(items, tiles.frame(item) ?? .zero) }
             guard on, !many else { if !locked { put() }; return }
             takeKeys()
             state.picked = state.pick(item)
@@ -380,8 +361,8 @@ final class MenuBarPageView: DrawnPageView {
         return Piece(size: size) { [weak self] sheet, at in
             let box = CGRect(x: at.x, y: at.y, width: width, height: Self.tall)
             made(.init(item: item, rect: CGRect(x: box.minX + 3, y: box.midY - (small == nil ? 13 : 17), width: width - 6, height: 26), opacity: faint))
-            var spot = DrawnSpot(id: "tile \(name)", label: [name, tag ?? (on ? "on the bar" : "not on the bar")].joined(separator: ", "), tip: words == name ? nil : name, on: lit, enabled: free && !(locked && !on && !docked),
-                                 act: press, drag: locked && !on || docked || kind?.pinned == true ? nil : self?.drag(many ? (kind == .divider ? state.settings.dividerToAdd(state.placement) : state.settings.groupToAdd(state.placement)) : item, from: nil))
+            var spot = DrawnSpot(id: "tile \(name)", label: [name, tag ?? (on ? "on the bar" : "not on the bar")].joined(separator: ", "), tip: words == name ? nil : name, on: lit, enabled: free && !barred,
+                                 act: press, drag: locked ? nil : self?.drag(piece, from: nil))
             spot.rect = CGRect(origin: at, size: size)
             sheet.press(spot) {
                 if lit { sheet.fill(box, 8, colors.raised) } else { sheet.hover(DrawnSheet.round(box, 8), colors.raised) }
@@ -396,12 +377,6 @@ final class MenuBarPageView: DrawnPageView {
                 mark.put(sheet, CGPoint(x: corner.midX - mark.size.width / 2, y: corner.midY - mark.size.height / 2))
             }
         }
-    }
-
-    private static func short(_ name: String, _ role: TypeRole, _ width: CGFloat) -> String {
-        var name = name
-        while !name.isEmpty, DrawnWords.of(name + "…", role).size.width > width { name.removeLast() }
-        return name.trimmingCharacters(in: .whitespaces) + "…"
     }
 
     // MARK: Its look
@@ -422,7 +397,7 @@ final class MenuBarPageView: DrawnPageView {
         }
         let sizes: Piece? = settings.preset == nil ? nil : kit.small("Sizes…", tip: "Adjust the sizes of this preset", label: "Adjust sizes", act: { [weak self] in
             guard let self else { return }
-            pop(look, rows["bar.placement"] ?? .zero) { _ in MenuBarSizes(store: store) }
+            pop(look, rows["bar.placement"] ?? .zero, MenuBarSizes(store: store))
         })
         let eighth = (width / 8).rounded(.down), across = wide ? [eighth * 3, eighth * 2, width - eighth * 5] : [width, (width * 0.4).rounded(), width - (width * 0.4).rounded()]
         let preset = pane(across[0], name("Preset", "The shape of the top bar. Full strip is one strip as wide as the screen. Three islands puts one island on the left, one in the middle and one on the right. Pills gives each item or group its own pill. Each preset keeps its own items, order and groups. The first time you open one, it starts with the bar you have now."), 3) { each in
@@ -455,7 +430,7 @@ final class MenuBarPageView: DrawnPageView {
         }
         let bell = NotificationSettings.shared, place = !bell.enabled ? "As macOS shows them" : bell.placement == .dock ? "In Pilot's dock" : bell.placement == .topBar ? "In the top bar" : "Floating"
         cells.append(("notifications", .column([kit.text("Notifications", \.strong, colors.text), kit.text(place, \.caption, colors.text3)], gap: 1),
-                                             kit.button("Change…", label: "Change notifications", opens: { [weak self] panel, rect in self?.pop(panel, rect) { MenuBarNotifications(done: $0) } }, act: {})))
+                                             kit.button("Change…", label: "Change notifications", opens: { [weak self] in self?.askNotifications($0, $1) }, act: {})))
         var lines: [[(key: String, left: Piece, right: Piece)]] = [[]]
         func needs(_ cell: (key: String, left: Piece, right: Piece)) -> CGFloat { cell.left.size.width + cell.right.size.width + 14 + 36 }
         for cell in cells {
@@ -500,18 +475,6 @@ final class MenuBarPageView: DrawnPageView {
         }
     }
 
-    // MARK: Popups
-
-    private func pop(_ panel: DrawnPanel, _ rect: CGRect, _ view: (_ done: @escaping () -> Void) -> some View) {
-        popover?.close()
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: view { [weak self] in self?.popover?.close(); self?.popover = nil }
-            .floating().styled(.window).pilotWindowStyles().pilotTheme().environment(engine))
-        popover.show(relativeTo: rect, of: panel, preferredEdge: .maxY)
-        self.popover = popover
-    }
-
     // MARK: Dragging
 
     /// `from` where it stands on a bar; nil for one from the Items card. Let go outside the bars, one from a bar comes off.
@@ -526,7 +489,9 @@ final class MenuBarPageView: DrawnPageView {
         }, moved: { [weak self] at in
             guard let self else { return }
             ghost?.follow(convert(at, from: nil))
-            nudge(at)
+            let inside = stage.convert(at, from: nil)
+            if inside.y > 0, inside.y < 80 { stage.nudge(inside.x) }
+            edgeScroll(at)
             let drop = stage.drop(item, at: at)
             state.carry(item, drop)
             ghost?.alphaValue = drop == nil ? 0.6 : 1
@@ -538,34 +503,17 @@ final class MenuBarPageView: DrawnPageView {
         }, cancelled: { [weak self] in self?.letGo() })
     }
 
-    /// A drag at the page's top or foot scrolls it, so a tile below the fold still reaches the bar; at the bar's ends, the bar.
-    private func nudge(_ at: CGPoint) {
-        let inside = stage.convert(at, from: nil)
-        if inside.y > 0, inside.y < 80 { stage.nudge(inside.x) }
-        let y = convert(at, from: nil).y, clip = scroll.contentView, step: CGFloat = y < 40 ? -14 : y > bounds.height - 40 ? 14 : 0
-        let to = min(max(clip.bounds.minY + step, 0), max(0, page.frame.height - clip.bounds.height))
-        guard step != 0, to != clip.bounds.minY else { return }
-        clip.scroll(to: CGPoint(x: 0, y: to))
-        scroll.reflectScrolledClipView(clip)
-    }
-
     private func lift(_ item: BarTrayItem, _ from: Pick?, _ at: CGPoint) {
-        ghost?.removeFromSuperview()
         let kind = item.drawnKind ?? .extensions
         var named: (icon: String, title: String)?
         if case .extension(let id) = item { named = (state.extensionBar.items.first { $0.id == id }?.icon ?? "🧩", state.name(item)) }
         let slot = from == nil || kind == .group || kind == .extensions ? nil : state.settings.entry(for: item).map(BarSlot.item)
-        let ghost = DockGhost(rootView: AnyView(BarDragChip(kind: kind, slot: slot, screen: state.screen, sources: engine.barSources, store: state.store, extensionItem: named)
-            .environment(\.barPreview, true).styled(.window).pilotTheme().environment(engine)))
-        ghost.frame.size = ghost.fittingSize
-        addSubview(ghost)
-        ghost.follow(convert(at, from: nil))
-        self.ghost = ghost
+        showGhost(BarDragChip(kind: kind, slot: slot, screen: state.screen, sources: engine.barSources, store: state.store, extensionItem: named)
+            .environment(\.barPreview, true).styled(.window).pilotTheme().environment(engine), at: at)
     }
 
     private func letGo() {
-        ghost?.removeFromSuperview()
-        ghost = nil
+        hideGhost()
         state.carry(nil)
     }
 }
@@ -601,13 +549,20 @@ private struct MenuBarFaces: View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(tiles.tiles, id: \.item) { tile in
-                face(tile.item).foregroundStyle(style.color(\.text)).opacity(tile.opacity)
+                MenuBarTileFace(item: tile.item, state: state).foregroundStyle(style.color(\.text)).opacity(tile.opacity)
                     .frame(width: tile.rect.width, height: tile.rect.height).clipped().offset(x: tile.rect.minX, y: tile.rect.minY)
             }
         }
     }
+}
 
-    @ViewBuilder private func face(_ item: BarTrayItem) -> some View {
+/// One item's face on its tile.
+private struct MenuBarTileFace: View {
+    @Environment(\.style) private var style
+    let item: BarTrayItem
+    let state: MenuBarPageState
+
+    @ViewBuilder var body: some View {
         if case .extension(let id) = item {
             if let found = state.extensionBar.items.first(where: { $0.id == id }) {
                 ViewThatFits(in: .horizontal) { ExtensionStripFace(item: found).fixedSize(); Text(found.icon ?? "🧩") }

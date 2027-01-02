@@ -30,7 +30,7 @@ struct MenuBarItemCard: View {
                 }
             case let kind? where kind.styles.count > 1:
                 row(kind.title) { styles(kind) }
-                if kind == .spacer { rule; spacer }
+                if kind == .spacer { InstrumentRule(); spacer }
             default:
                 row(state.name(pick.item)) {
                     Text(kind == nil ? "Comes from an extension. Its settings are on the Extensions page." : "This one has nothing to set.").styleText(\.caption).foregroundStyle(style.color(\.text3))
@@ -45,8 +45,6 @@ struct MenuBarItemCard: View {
         .environment(\.barPreview, true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in grew() }
     }
-
-    private var rule: some View { style.color(\.line).frame(height: 1) }
 
     private func row(_ name: String, _ info: String? = nil, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 10) {
@@ -63,7 +61,7 @@ struct MenuBarItemCard: View {
     private func styles(_ kind: BarKind) -> some View {
         HStack(spacing: 8) {
             ForEach(kind.styles, id: \.self) { each in
-                let entry = state.entry(kind, each), on = store.settings.entry(kind).style == each, title = each.title.prefix(1).uppercased() + each.title.dropFirst()
+                let entry = state.entry(kind, each), on = store.settings.entry(kind).style == each, title = each.menuTitle
                 MenuBarTile(on: on, label: "\(kind.title) style: \(title)") { store.settings.set(kind, style: each) } content: {
                     if kind == .otherApps || !state.draws(entry) || each == .twoZones && store.settings.clockZone == nil {
                         HStack(spacing: 7) {
@@ -102,7 +100,7 @@ struct MenuBarItemCard: View {
         let ready: [(value: String, title: String)] = TopBarClockFormat.presets.map { ($0.format.rawValue, $0.title) } + [("", "Your own")]
         return Group {
             row("Clock", "What the clock shows: the time, the date and the time, or the time here and in a second time zone.") { styles(.clock) }
-            rule
+            InstrumentRule()
             row("Time", "How the clock writes the time. The style above can add the date or a second time zone around it.") {
                 Segments(selection: Binding(get: { own ? "" : saved.rawValue }, set: { raw in
                     pattern = raw.isEmpty ? saved.rawValue : nil
@@ -111,7 +109,7 @@ struct MenuBarItemCard: View {
             }
             if own {
                 let typed = pattern ?? saved.rawValue
-                rule
+                InstrumentRule()
                 row("Time pattern", "Type a date pattern and press Return. HH is the hour, mm the minutes and ss the seconds, and h:mm a gives you a 12-hour clock.") {
                     Text("The bar shows \(MenuBarPage.clockPreview(store.settings, pattern: TopBarClockFormat(rawValue: typed), now: .now))")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3)).monospacedDigit().lineLimit(1)
@@ -128,7 +126,7 @@ struct MenuBarItemCard: View {
     @ViewBuilder private var otherApps: some View {
         let apps = state.engine.barSources.readings.menuApps, pictures = apps.pictures, kept = store.settings.entry(.otherApps).keptApps
         row("Other apps") { styles(.otherApps) }
-        rule
+        InstrumentRule()
         row("Show exact menu bar items", "The Other apps panel shows each icon as it looks in the menu bar. This needs Screen Recording. When this is off, each app's item is a plain glyph."
             + (apps.opensInPlace ? " On macOS 27.2, the menu of an app opens at its own place in the menu bar, not under the panel." : "")) {
             if store.settings.exactMenuItems, pictures.lacksPermission {
@@ -140,7 +138,7 @@ struct MenuBarItemCard: View {
             }))
             .labelsHidden().toggleStyle(.pilotSwitch)
         }
-        rule
+        InstrumentRule()
         row("Shown in the bar", "To add an app, right-click it in the Other apps panel and pick Show in the bar. You can also right-click its icon in the bar to move it back.") {
             if kept.isEmpty { Text("None yet").styleText(\.caption).foregroundStyle(style.color(\.text3)) }
             Flow(spacing: 6, lineSpacing: 6) {
@@ -160,8 +158,7 @@ struct MenuBarItemCard: View {
 
     /// A group's items, each with the arrow that takes it out. On the macOS menu bar a group is only its items together.
     private var group: some View {
-        let strips = state.strips, slots = pick.bar == .top ? strips.top.map { Array($0.values.joined()) } : strips.menu
-        let entries = slots?.first { $0.item == pick.item }?.entries ?? []
+        let entries = state.slots(pick.bar).first { $0.item == pick.item }?.entries ?? []
         return Group {
             row(state.name(pick.item)) {
                 ForEach(entries, id: \.item) { entry in
@@ -174,13 +171,13 @@ struct MenuBarItemCard: View {
                         .buttonStyle(.plain).help("Take \(name) out of the group").accessibilityLabel("Take \(name) out of the group")
                     }
                     .padding(.leading, 12).padding(.trailing, 6).frame(height: 34)
-                    .background(style.color(\.sunken), in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(style.color(\.line)) }
+                    .instrumentWell(radius: 7)
                 }
-                let joining = state.target.map { if case .group = $0 { true } else { false } } ?? false
+                let joining = (state.landing?.target).map { if case .group = $0 { true } else { false } } ?? false
                 Text("Drop here").styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(.horizontal, 12).frame(height: 34)
                     .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(style.color(joining ? \.accent : \.line3), style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
             }
-            rule
+            InstrumentRule()
             HStack(spacing: 12) {
                 Text("\(Image(systemName: "arrow.up")) The arrow takes an item out of the group. It stays on the bar.").styleText(\.caption).foregroundStyle(style.color(\.text3))
                 Spacer(minLength: 16)
@@ -228,7 +225,7 @@ struct MenuBarNotifications: View {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Show other apps' notifications in Pilot", isOn: $settings.enabled)
                     .toggleStyle(.pilotSwitchRow(info: "Pilot reads each notification that macOS shows, through \(AccessPage.current.name). It shows its own card in the place you pick in Show in, and a bell with a list of what arrived. The list stays on this Mac, also when Pilot restarts, and is never sent anywhere. Turning this off deletes it, but macOS keeps its own copy. Notices from macOS itself, like an app using your screen, show too. Do Not Disturb still keeps them quiet. A macOS update can break this, because it depends on how Notification Center is built."))
-                style.color(\.line).frame(height: 1)
+                InstrumentRule()
                 Toggle("Hide macOS's own banner", isOn: $settings.hideMacBanners)
                     .toggleStyle(.pilotSwitchRow(info: "Moves the macOS banner off the screen while Pilot shows its card. You don't lose anything, because the notification is still in Notification Center. If Pilot can't do everything a notification offers, like a reply, you still get the macOS banner."))
                     .disabled(!settings.enabled)

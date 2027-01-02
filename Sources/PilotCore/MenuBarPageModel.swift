@@ -136,8 +136,8 @@ extension BarSettings {
     }
 }
 
-/// What the Menu bar page drags (Sven, Q185, 2026-10-16): a built-in item or an extension's own item, between the bar
-/// tray and the strip of the bar the page shows. Carried by a drag as its `rawValue`.
+/// What the Menu bar page drags (Sven, Q185, 2026-10-16): a built-in item or an extension's own item, between the Items
+/// card and the strip of the bar the page shows. Carried by a drag as its `rawValue`.
 public enum BarTrayItem: Hashable, Sendable {
     case kind(BarKind)
     case `extension`(String)
@@ -175,6 +175,9 @@ public enum BarTrayItem: Hashable, Sendable {
         }
     }
 
+    /// A group's number: 1 for the Group.
+    public var groupNumber: Int { if case .group(let number) = self { number } else { 1 } }
+
     /// Whether it lives in the top bar alone, so the macOS menu bar's strip takes no drop of it.
     public var topBarOnly: Bool {
         switch self {
@@ -194,9 +197,9 @@ public enum BarStripDrop: Equatable, Sendable {
     case group(Int)
 }
 
-/// The Menu bar page's strip and tray (Sven, Q185, 2026-10-16): the strip is the bar the page shows (Menu bar, Top bar,
-/// or Both's top bar and what stays in the menu bar), the tray every item not on it by group. A drop on the strip puts
-/// the item there at the drop's place, a drag along it reorders, a drop on the tray takes it off. Each is one call
+/// The Menu bar page's strip and Items card (Sven, Q185, 2026-10-16): the strip is the bar the page shows (Menu bar, Top bar,
+/// or Both's top bar and what stays in the menu bar), the card every item by group. A drop on the strip puts
+/// the item there at the drop's place, a drag along it reorders, a drop off the bars takes it off. Each is one call
 /// here, so the drag and the tests make the same change.
 extension BarSettings {
     /// Whether `kind` is drawn in the strip for `placement`: in one of its slots, the Group only while it gathers a
@@ -225,32 +228,37 @@ extension BarSettings {
         }
     }
 
-    /// The tray for `placement`: each group with its items not on the strip, groups with none left out, one item a chip
-    /// (Sven on build 54: one by one, not by sections). Pilot is never there (it is pinned); items of the top bar alone
-    /// are not offered for the menu bar. The old Extensions item is not either: `extensions` (their ids) offer each
-    /// extension's own item, one by one. The divider is always there for the top bar: once one is on it, the chip is
-    /// one more (Sven on build 2363: any number of dividers).
-    public func tray(_ placement: BarPlacement, extensions: [String] = []) -> [(group: BarGroup, items: [BarTrayItem])] {
-        BarGroup.allCases.compactMap { group in
-            let kinds = BarKind.allCases.filter {
-                $0.group == group && !$0.pinned && $0 != .extensions && !(placement == .menuBar && $0.topBarOnly)
-                    && ($0 != .pill || PillFeature.released)
-                    && (!onStrip($0, placement: placement) || [.divider, .group].contains($0) && placement != .menuBar)
-            }
-            let items = kinds.map { $0 == .divider ? dividerToAdd(placement) : $0 == .group ? groupToAdd(placement) : .kind($0) }
-                + (group == .extensions ? extensions.filter { !onStrip(extension: $0, placement: placement) }.map(BarTrayItem.extension) : [])
-            return items.isEmpty ? nil : (group, items)
+    /// Every item by group, as the page's Items card shows them: the ones most bars have first in theirs, `extensions` (their
+    /// ids) one by one. A group with nothing in it is left out.
+    public static func offered(extensions: [String]) -> [(group: BarGroup, items: [BarTrayItem])] {
+        let first: [BarKind] = [.power, .battery, .cpu, .memory, .heat, .storage]
+        let kinds = (first + BarKind.allCases.filter { !first.contains($0) }).filter(\.offered)
+        return [BarGroup.spacesAndWindows, .power, .controls, .readings, .timeAndFocus, .drops, .extensions, .layout].map { group in
+            (group, kinds.filter { $0.group == group }.map(BarTrayItem.kind) + (group == .extensions ? extensions.map(BarTrayItem.extension) : []))
+        }
+        .filter { !$0.items.isEmpty }
+    }
+
+    /// Whether the bar for `placement` has a place for `item`: one of the top bar alone has none on the menu bar.
+    public func takes(_ item: BarTrayItem, placement: BarPlacement) -> Bool { placement != .menuBar || !item.topBarOnly }
+
+    /// What adding `item` puts on the bar: one more divider or group once one is there, else the item.
+    public func piece(toAdd item: BarTrayItem, placement: BarPlacement) -> BarTrayItem {
+        switch item {
+        case .kind(.divider): dividerToAdd(placement)
+        case .kind(.group): groupToAdd(placement)
+        default: item
         }
     }
 
-    /// The divider the tray and `pilot add bar-items` add for `placement`: the divider item until it is on the strip,
+    /// The divider the card and `pilot add bar-items` add for `placement`: the divider item until it is on the strip,
     /// then one more on the top bar, a number no divider has.
     public func dividerToAdd(_ placement: BarPlacement) -> BarTrayItem {
         guard placement != .menuBar, onStrip(.divider, placement: placement) else { return .kind(.divider) }
         return .divider((entries.compactMap(\.dividerID).max() ?? 0) + 1)
     }
 
-    /// The group the tray adds for `placement` (Q182): the Group until it is on the strip, then one more in the top bar,
+    /// The group the card adds for `placement` (Q182): the Group until it is on the strip, then one more in the top bar,
     /// the next free number; each goes on empty, a dotted outline on the page's strip to drop items on.
     public func groupToAdd(_ placement: BarPlacement) -> BarTrayItem {
         guard placement != .menuBar, onStrip(.group, placement: placement) else { return .kind(.group) }
@@ -311,7 +319,7 @@ extension BarSettings {
         return true
     }
 
-    /// One more divider dropped on the top bar's strip: new from the tray, it is made there; one already there moves. The
+    /// One more divider dropped on the top bar's strip: new from the card, it is made there; one already there moves. The
     /// macOS menu bar holds only the first.
     private mutating func drop(divider id: Int, on drop: BarStripDrop, placement: BarPlacement) -> Bool {
         guard case .top(let side, let index) = drop, placement != .menuBar else { return false }
@@ -323,13 +331,13 @@ extension BarSettings {
     /// One more group dragged along the top bar's strip by its outline: it moves; it is made only by grouping an item.
     private mutating func drop(group id: Int, on drop: BarStripDrop, placement: BarPlacement) -> Bool {
         guard case .top(let side, let index) = drop, placement != .menuBar else { return false }
-        // New from the tray it is made there, empty (Q182); one already there moves.
+        // New from the card it is made there, empty (Q182); one already there moves.
         if self.index(of: .group(id)) == nil { addGroup(id, side: side) }
         place(.group(id), on: side, at: index)
         return true
     }
 
-    /// A drop on the tray: the item leaves the strip for `placement`. On Menu bar or Top bar it leaves that bar and stays
+    /// A drop off the bars, or its −: the item leaves the strip for `placement`. On Menu bar or Top bar it leaves that bar and stays
     /// in the other; on Both it goes off. The Group takes the readings it gathers with it, so its slot goes whole. Pilot
     /// never goes.
     @discardableResult public mutating func takeOff(_ item: BarTrayItem, placement: BarPlacement) -> Bool {
@@ -426,4 +434,10 @@ extension BarDrop {
         }
         return (index, caret)
     }
+}
+
+extension BarKind {
+    /// Whether the page, its search and its menus offer it: the old Extensions item is there as each extension's own, the
+    /// pill once it ships.
+    public var offered: Bool { self != .extensions && (self != .pill || PillFeature.released) }
 }

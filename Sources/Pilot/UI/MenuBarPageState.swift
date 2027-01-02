@@ -29,9 +29,7 @@ final class MenuBarPageState {
     var pointed: Pick?
     /// The item being dragged, and where a drop would put it.
     private(set) var carried: BarTrayItem?
-    private(set) var target: BarStripDrop?
-    /// The drop's line along its bar.
-    private(set) var caret: CGFloat = 0
+    private(set) var landing: Drop?
     /// Opens the notifications' popup at a picked bell; the page's.
     @ObservationIgnored var asksNotifications: () -> Void = {}
     /// The wallpaper under the top bar, for its tone on Glass and Clear.
@@ -75,10 +73,11 @@ final class MenuBarPageState {
         return nil
     }
 
+    func slots(_ bar: Bar) -> [BarSlot] { bar == .top ? strips.top.map { Array($0.values.joined()) } ?? [] : strips.menu ?? [] }
+
     /// The group a picked item sits in.
     func group(of pick: Pick) -> BarTrayItem? {
-        let slots = pick.bar == .top ? strips.top.map { Array($0.values.joined()) } : strips.menu
-        return slots?.first { $0.isGroup && $0.entries.contains { $0.item == pick.item } }?.item
+        slots(pick.bar).first { $0.isGroup && $0.entries.contains { $0.item == pick.item } }?.item
     }
 
     func name(_ item: BarTrayItem) -> String {
@@ -144,7 +143,7 @@ final class MenuBarPageState {
     }
     /// Takes `item` out of its group, or splits `group`.
     func ungroup(_ item: BarTrayItem?, group: BarTrayItem? = nil) {
-        store.settings.ungroup(item, group: group.map { if case .group(let number) = $0 { number } else { 1 } })
+        store.settings.ungroup(item, group: group?.groupNumber)
         settle()
     }
     /// A change may have taken the picked item off the bar.
@@ -178,11 +177,11 @@ final class MenuBarPageState {
 
     func carry(_ item: BarTrayItem?, _ drop: Drop? = nil) {
         if carried != item { carried = item }
-        if target != drop?.target { target = drop?.target }
-        if let drop, caret != drop.caret { caret = drop.caret }
+        if landing != drop { landing = drop }
     }
     struct Drop: Equatable {
         var target: BarStripDrop
+        /// Its line along the bar.
         var caret: CGFloat = 0
     }
 

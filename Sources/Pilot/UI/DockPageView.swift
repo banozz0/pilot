@@ -12,13 +12,10 @@ final class DockPageView: DrawnPageView {
     private var form: NSHostingView<AnyView>?
     private var formOf: DockSlot?
     private var formHeight: CGFloat = 0
-    private var ghost: DockGhost?
-    private var measures = false
     /// Where each setting's row stands in the Look card, for a search that opens one.
     private var rows: [String: CGRect] = [:]
     var ringed: String? { didSet { if ringed != oldValue { redo(look); redo(head); ringLands = ringed != nil } } }
     private var ringLands = false
-    private var popover: NSPopover?
 
     private var dock: DockController { engine.dock }
 
@@ -32,7 +29,10 @@ final class DockPageView: DrawnPageView {
         page.addSubview(stage)
         add(stage.over, to: stage)
         add(tray, look, to: page)
-        stage.measured = { [weak self] in self?.remeasure() }
+        stage.measured = { [weak self] in
+            // The strip laid its pieces out: their spots follow, once for all of them.
+            self?.nextTurn { if let self { self.redo(self.stage.over) } }
+        }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             watch(NSWorkspace.shared.notificationCenter, name) { [weak self] in if self?.shown == true { self?.state.read() } }
         }
@@ -41,25 +41,12 @@ final class DockPageView: DrawnPageView {
     override var part: String { AppPage.dock.rawValue }
     override var hasBar: Bool { false }
 
-    /// The strip laid its pieces out: their spots follow on the next turn, once for all of them.
-    private func remeasure() {
-        guard !measures else { return }
-        measures = true
-        RunLoop.main.perform(inModes: [.common]) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.measures = false
-                self.redo(self.stage.over)
-            }
-        }
-    }
-
     // MARK: Shown
 
     override func attend() {
         let on = shown && window != nil
         DockShownFaces.shared.follow(on, engine)
-        guard on else { return letGo() }
+        guard on else { return hideGhost() }
         state.read()
         if !state.prefs.loaded { Task { [state] in await state.prefs.load() } }
     }
@@ -250,9 +237,6 @@ final class DockPageView: DrawnPageView {
         case .widget(let slot): stage.drag.frames[slot]
         }
     }
-    private func say(_ words: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    }
 
     // MARK: Under the dock
 
@@ -370,13 +354,8 @@ final class DockPageView: DrawnPageView {
     }
 
     private func cell(_ face: Piece, _ name: String, _ carried: DockCarried, _ width: CGFloat) -> Piece {
-        let words = DrawnWords.of(name, style.type.caption).size.width > width ? Self.short(name, style.type.caption, width) : name
+        let words = DrawnWords.fitted(name, style.type.caption, width)
         return Piece.column([face, kit.text(words, \.caption, colors.text2)], gap: 7, centred: true).boxed(width: width).pressed(traySpot(name, carried, tip: words == name ? nil : name))
-    }
-    private static func short(_ name: String, _ role: TypeRole, _ width: CGFloat) -> String {
-        var name = name
-        while !name.isEmpty, DrawnWords.of(name + "…", role).size.width > width { name.removeLast() }
-        return name.trimmingCharacters(in: .whitespaces) + "…"
     }
 
     private func dashed(_ inside: @escaping (DrawnSheet, CGRect) -> Void) -> Piece {
@@ -473,7 +452,7 @@ final class DockPageView: DrawnPageView {
                 self?.pop(panel, rect, DockNameBox(title: "New dock", prompt: "New dock's name", name: "", choices: [
                     .init(title: "New from this dock") { name in self?.make(name, from: state.editing.apps) },
                     .init(title: "New empty") { name in self?.make(name, from: nil) },
-                ]) { self?.popover?.close() })
+                ]) { self?.unpop() })
             }, act: {})
         }
         guard !settings.sets.isEmpty else {
@@ -497,11 +476,11 @@ final class DockPageView: DrawnPageView {
             right.append(kit.button("Rename", label: "Rename \(set.name)", opens: { [weak self] panel, rect in
                 self?.pop(panel, rect, DockNameBox(title: "Rename \(set.name)", prompt: "Name", name: set.name, choices: [
                     .init(title: "Save") { name in state.docks { try $0.renameSet(set.id, to: name) } },
-                ]) { self?.popover?.close() })
+                ]) { self?.unpop() })
             }, act: {}))
             right.append(kit.button("Delete", label: "Delete \(set.name)", opens: { [weak self] panel, rect in
                 self?.pop(panel, rect, DockDeleteBox(name: set.name) { delete in
-                    self?.popover?.close()
+                    self?.unpop()
                     if delete, state.docks({ try $0.deleteSet(set.id) }) == nil { state.dock = nil }
                 })
             }, act: {}))
@@ -568,19 +547,10 @@ final class DockPageView: DrawnPageView {
 
     // MARK: Popups
 
-    private func pop(_ panel: DrawnPanel, _ rect: CGRect, _ view: some View) {
-        popover?.close()
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: view.floating().styled(.window).pilotWindowStyles().pilotTheme().environment(engine))
-        popover.show(relativeTo: rect, of: panel, preferredEdge: .maxY)
-        self.popover = popover
-    }
-
     private func pickApp(_ panel: DrawnPanel, _ rect: CGRect) {
         let state = state
         pop(panel, rect, DockAppList(held: Set(state.editing.apps.compactMap(\.bundleID))) { [weak self] app in
-            self?.popover?.close()
+            self?.unpop()
             guard let url = AppsModule.url(forBundle: app.bundle) else { return }
             state.add(.pin(DockPin(bundleID: app.bundle, url: url, name: app.name)))
             self?.takeKeys()
@@ -600,7 +570,7 @@ final class DockPageView: DrawnPageView {
         }, moved: { [weak self] at in
             guard let self else { return }
             ghost?.follow(convert(at, from: nil))
-            nudge(at)
+            edgeScroll(at)
             let drop = ground.drop(carried, at: stage.convert(at, from: nil))
             guard drop != last else { return }
             last = drop
@@ -609,25 +579,14 @@ final class DockPageView: DrawnPageView {
         }, ended: { [weak self] at in
             guard let self else { return }
             state.drop(carried, ground.drop(carried, at: stage.convert(at, from: nil)))
-            letGo()
+            hideGhost()
         }, cancelled: { [weak self] in
             self?.state.cancel()
-            self?.letGo()
+            self?.hideGhost()
         })
     }
 
-    /// A drag at the page's top or foot scrolls it, so a tray below the fold still reaches the dock.
-    private func nudge(_ at: CGPoint) {
-        let y = convert(at, from: nil).y, clip = scroll.contentView, step: CGFloat = y < 40 ? -14 : y > bounds.height - 40 ? 14 : 0
-        guard step != 0 else { return }
-        let to = min(max(clip.bounds.minY + step, 0), max(0, page.frame.height - clip.bounds.height))
-        guard to != clip.bounds.minY else { return }
-        clip.scroll(to: CGPoint(x: 0, y: to))
-        scroll.reflectScrolledClipView(clip)
-    }
-
     private func lift(_ carried: DockCarried, _ at: CGPoint) {
-        letGo()
         let settings = state.settings, side = CGFloat(settings.size.icon)
         func icon(_ app: DockApp) -> AnyView {
             AnyView(Image(nsImage: DockAppIcon.image(app, tint: settings.tint, points: side)).resizable().frame(width: side, height: side))
@@ -644,22 +603,6 @@ final class DockPageView: DrawnPageView {
         case .item(.app(let key)):
             if let app = state.editing.apps.first(where: { $0.key == key }), !app.divider { icon(app) } else { line }
         }
-        let ghost = DockGhost(rootView: AnyView(face.pilotTheme()))
-        ghost.frame.size = ghost.fittingSize
-        addSubview(ghost)
-        ghost.follow(convert(at, from: nil))
-        self.ghost = ghost
+        showGhost(face.pilotTheme(), at: at)
     }
-
-    private func letGo() {
-        ghost?.removeFromSuperview()
-        ghost = nil
-    }
-}
-
-/// What a drag carries, under the pointer.
-final class DockGhost: NSHostingView<AnyView> {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func accessibilityChildren() -> [Any]? { [] }
-    func follow(_ point: CGPoint) { setFrameOrigin(CGPoint(x: point.x - frame.width / 2, y: point.y - frame.height / 2)) }
 }

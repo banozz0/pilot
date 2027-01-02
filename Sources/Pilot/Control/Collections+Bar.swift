@@ -44,11 +44,11 @@ extension ControlVerbs {
                 try bar().requireWritable()
                 let kind = try Self.movable(args.value("item") ?? "")
                 let side = try Self.side(args.value("side")), index = try Self.index(args.value("index"))
-                // Once a divider is on the top bar, each add is one more there (Sven on build 2363), as the page's tray does.
+                // Once a divider is on the top bar, each add is one more there (Sven on build 2363), as the page's Items card does.
                 if kind == .divider, args.value("placement") == nil, case let item = bar().settings.dividerToAdd(.topBar), item != .kind(.divider) {
                     return Self.change(item, in: bar(), reach) { s in s.drop(item, on: .top(side ?? s.entry(.divider).side, index: index ?? .max), placement: .topBar) }
                 }
-                // Once the Group is on the top bar, each add is one more group there, empty, as the page's tray does (Q182).
+                // Once the Group is on the top bar, each add is one more group there, empty, as the page's Items card does (Q182).
                 if kind == .group, args.value("placement") == nil, case let item = bar().settings.groupToAdd(.topBar), item != .kind(.group) {
                     return Self.change(item, in: bar(), reach) { s in s.drop(item, on: .top(side ?? s.entry(.group).side, index: index ?? .max), placement: .topBar) }
                 }

@@ -435,12 +435,12 @@ struct SearchHits {
                            value: (try? schema.get(setting.key)).map { .text(Self.words($0, kind: setting.kind)) } ?? .none,
                            target: .setting(setting.key, place))
             }
-            if page == .menuBar { rows += barItems(engine) }
+            if page == .menuBar { rows += barItems() }
             rows += found.parts.map { Hit(id: "part:" + $0.rawValue, title: $0.title, value: .none, target: .place(AppPlace(page, $0))) }
             if rows.isEmpty { rows = [Hit(id: "page:" + page.rawValue, title: page.title, value: .none, target: .place(AppPlace(page)))] }
             groups.append(Group(id: page.rawValue, title: found.path(count: PanelTabs.count), rows: rows))
         }
-        let items = barItems(engine)
+        let items = barItems()
         if !items.isEmpty, !groups.contains(where: { $0.id == AppPage.menuBar.rawValue }) {
             groups.append(Group(id: AppPage.menuBar.rawValue, title: AppPlace(.menuBar).tabPath(count: PanelTabs.count), rows: items))
         }
@@ -460,10 +460,8 @@ struct SearchHits {
     }
 
     /// The bar's items whose name the words find: each opens the Menu bar page with that item picked.
-    private func barItems(_ engine: Engine) -> [Hit] {
-        BarKind.allCases.filter { kind in
-            kind != .extensions && (kind != .pill || PillFeature.released) && SettingsSearch.finds(words, kind.title)
-        }
+    private func barItems() -> [Hit] {
+        BarKind.allCases.filter { $0.offered && SettingsSearch.finds(words, $0.title) }
         .map { Hit(id: "item:" + $0.rawValue, title: $0.title, value: .none, target: .setting(MenuBarPageState.itemKey + $0.rawValue, AppPlace(.menuBar))) }
     }
 

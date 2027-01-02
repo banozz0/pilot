@@ -60,14 +60,12 @@ final class MenuBarStage: NSView {
     let desk = DrawnDesk(radius: 0)
     let frames = MenuBarFrames()
     private let state: MenuBarPageState
-    private let clip = Flipped(), row = MenuBarRow(), sheet = Flipped()
+    private let clip = DrawnPageView.Flipped(), row = MenuBarRow(), sheet = DrawnPageView.Flipped()
     private var host: PassiveHost?
     private var card: (pick: MenuBarPageState.Pick, view: NSHostingView<AnyView>)?
-    private var tones: (key: String, task: Task<Void, Never>)?
+    private let sampler = StageTone()
     /// The picked item's card changed its height.
     var grew: () -> Void = {}
-
-    private final class Flipped: NSView { override var isFlipped: Bool { true } }
 
     init(state: MenuBarPageState) {
         self.state = state
@@ -181,8 +179,7 @@ final class MenuBarStage: NSView {
         let at = sheet.convert(at, from: nil), strips = state.strips
         // The picked group's own card takes one too.
         if let (pick, view) = card, pick.item.drawnKind == .group, BarSettings.groupable(item), view.frame.contains(convert(at, from: sheet)) {
-            if case .group(let number) = pick.item { return .init(target: .group(number)) }
-            return .init(target: .group(1))
+            return .init(target: .group(pick.item.groupNumber))
         }
         guard sheet.bounds.insetBy(dx: 0, dy: -4).contains(at) else { return nil }
         if let top = strips.top, strips.menu == nil || at.y < MenuBarStrips.menuTop(state) - 2 {
@@ -193,22 +190,9 @@ final class MenuBarStage: NSView {
 
     /// The wallpaper along the bars, for their tone on Glass and Clear.
     private func tone(_ size: CGSize) {
-        guard desk.still == nil, let screen = NSScreen.main, let url = WallpaperSwitch.current(on: screen) else { return }
-        let strip = Double(bars), top = Double(size.height * Self.down), key = "\(url.path)|\(size.width)|\(strip)"
-        guard tones?.key != key else { return }
-        tones?.task.cancel()
-        tones = (key, Task { [weak self] in
-            let grid = await Task.detached { WallpaperStrip.grid(url, screen: size, strip: strip, y: top) }.value
-            if !Task.isCancelled { self?.state.ground = grid }
-        })
+        guard desk.still == nil else { return }
+        sampler.read(size, strip: Double(bars), y: Double(size.height * Self.down)) { [weak self] in self?.state.ground = $0 }
     }
-}
-
-/// What is drawn and never pressed: a drawn panel over it says each piece by name.
-final class PassiveHost: NSHostingView<AnyView> {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func isAccessibilityElement() -> Bool { false }
-    override func accessibilityChildren() -> [Any]? { [] }
 }
 
 /// The row the bars stand in. Where they need more than it has, a wheel or an up-down swipe begun over it moves them
@@ -307,8 +291,8 @@ struct MenuBarStrips: View {
 
     /// The caret's place: the drop says the side and the index, the frames say where that is.
     private var target: BarDrop.Target? {
-        guard case .top(let side, let index)? = state.target else { return nil }
-        return BarDrop.Target(side: side, index: index, caret: state.caret)
+        guard let landing = state.landing, case .top(let side, let index) = landing.target else { return nil }
+        return BarDrop.Target(side: side, index: index, caret: landing.caret)
     }
 
     /// The macOS menu bar: Pilot's items on the right, beside the system's own. Short of room its words go first, then the
@@ -346,7 +330,7 @@ struct MenuBarStrips: View {
         .inked(ink)
         .padding(.horizontal, 14).frame(height: Self.menuHeight)
         .background { TopBarColour.toneGround(tone, background: .clear) }
-        .overlay { if case .menu? = state.target { BarCaret(x: state.caret, height: Self.menuHeight) } }
+        .overlay { if let landing = state.landing, case .menu = landing.target { BarCaret(x: landing.caret, height: Self.menuHeight) } }
     }
 
     // MARK: Its items
@@ -360,7 +344,7 @@ struct MenuBarStrips: View {
     /// A group: its items side by side. Empty, or while something that can join it is dragged, its outline shows.
     private func group(_ slot: BarSlot, _ bar: MenuBarPageState.Bar) -> some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous), number = slot.groupNumber ?? 1
-        let joining = state.target == .group(number), open = slot.entries.isEmpty || state.carried.map(BarSettings.groupable) == true
+        let joining = state.landing?.target == .group(number), open = slot.entries.isEmpty || state.carried.map(BarSettings.groupable) == true
         return HStack(spacing: bar == .top ? 0 : 6) {
             ForEach(slot.entries, id: \.item) { entry in
                 MenuBarFace(entry: entry, state: state).modifier(framed(.init(item: entry.item, bar: bar)))

@@ -13,8 +13,8 @@ final class DockStage: NSView {
     let desk = DrawnDesk(radius: 0)
     private let state: DockPageState
     private let shade = CAGradientLayer(), shadeView = Passive()
-    private var host: DockStageHost?
-    private var grid: (key: String, task: Task<Void, Never>)?
+    private var host: PassiveHost?
+    private let sampler = StageTone()
     /// The strip laid its pieces out anew.
     var measured: () -> Void = {}
 
@@ -52,7 +52,7 @@ final class DockStage: NSView {
         CATransaction.commit()
         over.frame = bounds
         if host == nil {
-            let host = DockStageHost(rootView: AnyView(DockStageView(state: state, drag: drag)
+            let host = PassiveHost(rootView: AnyView(DockStageView(state: state, drag: drag)
                 .environment(\.inTopBar, true).environment(\.takesKeyboard, false).environment(\.barItemColours, BarItemsStore.shared.itemColours)
                 .styled(.topBar).pilotTheme().environment(state.engine)))
             host.sizingOptions = []
@@ -65,15 +65,9 @@ final class DockStage: NSView {
 
     /// The wallpaper along the stage's foot, for the pill's tone on Glass and Clear.
     private func tone() {
-        guard desk.still == nil, state.backing == nil, let screen = NSScreen.main, let url = WallpaperSwitch.current(on: screen) else { return }
-        let size = bounds.size, shown = state.drawn.shown, strip = Double(shown.room)
-        let key = "\(url.path)|\(size.width)|\(strip)"
-        guard grid?.key != key else { return }
-        grid?.task.cancel()
-        grid = (key, Task { [weak self] in
-            let grid = await Task.detached { WallpaperStrip.grid(url, screen: size, strip: strip, y: Double(size.height) - strip) }.value
-            if !Task.isCancelled { self?.state.ground = grid }
-        })
+        guard desk.still == nil, state.backing == nil else { return }
+        let strip = Double(state.drawn.shown.room)
+        sampler.read(bounds.size, strip: strip, y: Double(bounds.height) - strip) { [weak self] in self?.state.ground = $0 }
     }
 
     // MARK: A dock wider than the page
@@ -107,13 +101,6 @@ final class DockStage: NSView {
         let settings = state.drawn.shown, height = settings.size.pill
         return CGRect(x: 0, y: bounds.height - DockStageView.margin(settings.placement) - height, width: bounds.width, height: height)
     }
-}
-
-private final class DockStageHost: NSHostingView<AnyView> {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    /// The panel over it says each piece by name.
-    override func isAccessibilityElement() -> Bool { false }
-    override func accessibilityChildren() -> [Any]? { [] }
 }
 
 /// The dock as it is set, or as a drag would leave it.

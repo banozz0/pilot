@@ -295,6 +295,14 @@ final class DrawnWords {
             CTLineDraw(line, context)
         }
     }
+
+    /// `name` where it fits `width`, else as much of it as does, with an ellipsis.
+    static func fitted(_ name: String, _ role: TypeRole, _ width: CGFloat) -> String {
+        guard of(name, role).size.width > width else { return name }
+        var name = name
+        while !name.isEmpty, of(name + "…", role).size.width > width { name.removeLast() }
+        return name.trimmingCharacters(in: .whitespaces) + "…"
+    }
 }
 
 /// SF Symbols' shapes, kept: a page shows the same few dozen.
