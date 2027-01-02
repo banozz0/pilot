@@ -159,9 +159,7 @@ struct SetupSoundTests {
 
     /// The page's reads after a notification run on the next turn of the main queue.
     static func until(_ done: @MainActor () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while !done(), Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(done())
+        #expect(try await SystemSamplerTests.wait(seconds: 10, until: done))
     }
 
     @Test("Nothing is read before the page shows")

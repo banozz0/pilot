@@ -172,7 +172,7 @@ struct SurfacesV2Tests {
         await model.refresh()
         #expect(model.top.blocks == [.markdown("ok")] && model.top.problem == "Surfaces demo did not answer in 5 s")
         let pushing = Task { await model.push("slow", title: nil, context: nil) }
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(try await SystemSamplerTests.wait(seconds: 10) { model.canGoBack })
         model.back()
         await pushing.value
         #expect(!model.canGoBack && model.top.blocks == [.markdown("ok")])

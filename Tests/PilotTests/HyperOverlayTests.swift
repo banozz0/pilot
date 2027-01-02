@@ -30,10 +30,8 @@ struct HyperOverlayTests {
         #expect(overlay.panel === first)
         #expect(first.frame.size == fresh(.hyper))
         look.themeID = look.themeID == "porcelain" ? "tokyo-night" : "porcelain"
-        // The change reaches the overlay on the main actor's next turn.
-        try await Task.sleep(for: .milliseconds(50))
-        overlay.draw(.hyper)
-        #expect(overlay.panel !== first)
+        // The change reaches the overlay on a later turn of the main actor, however many a full run puts before it.
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { overlay.draw(.hyper); return overlay.panel !== first })
         #expect(overlay.panel?.frame.size == fresh(.hyper))
     }
 
@@ -56,7 +54,7 @@ struct HyperOverlayTests {
         // shows, the off one's count is final, however long a busy suite holds the main actor (past 10 s in one run).
         // Awaited, never a nested run loop, which leaves the draws the timers queue undone.
         let off = held(enabled: false), on = held(enabled: true)
-        _ = try await SystemSamplerTests.wait(seconds: 120) { on.shown.times > 0 }
+        try await SystemSamplerTests.wait(seconds: 120) { on.shown.times > 0 }
         for hold in [off, on] {
             hold.overlay.layer(down: false)
             #expect(hold.overlay.panel?.isVisible != true)

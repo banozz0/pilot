@@ -56,15 +56,19 @@ struct SystemSamplerTests {
                       netTop: { counter.ranNetTop(); return nil })
     }
 
-    /// Waits for `condition`, since the suite runs other main-actor tests alongside; false past `seconds`, which only
-    /// guards against a hang. Nothing rides on how long a wait takes: each main-actor hop of the sampler's loop queues
-    /// behind every main-actor test job ahead of it, so on a loaded Mac ten ticks took over two minutes, as long as the
-    /// whole suite; what must come "at once" is checked against a pause of an hour.
+    /// Waits for `condition`, since the suite runs other main-actor tests alongside; false only past both `seconds` and 500
+    /// turns of the main thread, which guard against a hang. Nothing rides on how long a wait takes: each main-actor hop of
+    /// the sampler's loop queues behind every main-actor test job ahead of it, so on a loaded Mac ten ticks took over two
+    /// minutes, as long as the whole suite, and a clock alone gave up on an answer that was only queued (5 s, 2027-01-01);
+    /// what must come "at once" is checked against a pause of an hour.
+    @discardableResult
     static func wait(seconds: TimeInterval = 600, until condition: () -> Bool) async throws -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
+        var turns = 0
         while !condition() {
-            if Date() > deadline { return false }
+            if turns >= 500, Date() > deadline { return false }
             try await Task.sleep(for: .milliseconds(5))
+            turns += 1
         }
         return true
     }

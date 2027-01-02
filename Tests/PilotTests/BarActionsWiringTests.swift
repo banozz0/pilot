@@ -19,8 +19,7 @@ struct BarActionsWiringTests {
     }
 
     static func waitFor(_ engine: Engine, count: Int) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while engine.commands.count < count, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await SystemSamplerTests.wait(seconds: 10) { engine.commands.count >= count }
     }
 
     @Test("Scroll and the menu step through the workspaces on Pilot's tiler, up the previous one, down the next")

@@ -59,8 +59,7 @@ struct WorkspaceListTests {
     }
 
     func settle(until done: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !done(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await SystemSamplerTests.wait(seconds: 10, until: done)
     }
 
     @Test("First launch: nine workspaces, 5 to 9 new on Main, the user's 1 to 4 pins kept, all saved; the tiler keeps the nine")

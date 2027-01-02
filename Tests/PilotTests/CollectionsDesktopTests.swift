@@ -238,9 +238,8 @@ struct CollectionsDesktopTests {
         child.set(.main, for: "4")
         for request in box.requests { #expect(await rig.verbs.answer(request, peer: nil).ok) }
         #expect(rig.monitors.pins == ["3": .display(name: "LG ULTRAFINE", id: "B"), "4": .main])
-        let deadline = ContinuousClock.now + .seconds(2)
-        while rig.engine.applied.last != rig.tiler.tilerSettings(rig.block.block), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(rig.tiler.pins == rig.monitors.pins && rig.engine.applied.last == rig.tiler.tilerSettings(rig.block.block))
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { rig.engine.applied.last == rig.tiler.tilerSettings(rig.block.block) })
+        #expect(rig.tiler.pins == rig.monitors.pins)
         child.set(nil, for: "3")
         for request in box.requests.dropFirst(2) { #expect(await rig.verbs.answer(request, peer: nil).ok) }
         #expect(rig.monitors.pins == ["4": .main])

@@ -256,15 +256,15 @@ struct CleanTests {
     }
 
     @MainActor @Test("A clean confirmed while Mole is still previewing stops that preview, and it is not kept")
-    func dropWhileRunning() async {
+    func dropWhileRunning() async throws {
         var cancelled = false
         let previewer = CleanPreviewer(now: { .now }) { _ in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(60))
             cancelled = Task.isCancelled
             return CleanTests.dryRun
         }
         let first = Task { await previewer.preview() }
-        try? await Task.sleep(for: .milliseconds(50))
+        try await Self.until { previewer.progress != nil }
         previewer.drop()
         _ = await first.value
         #expect(cancelled)
@@ -358,10 +358,13 @@ struct CleanTests {
     }
 
     @MainActor static func until(_ ready: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        // Given up past both 10 s and 500 turns of the main thread: in a full run a test here waits 5 s for its turn.
+        let deadline = ContinuousClock.now + .seconds(10)
+        var turns = 0
         while !ready() {
-            guard ContinuousClock.now < deadline else { throw CancellationError() }
+            guard turns < 500 || ContinuousClock.now < deadline else { throw CancellationError() }
             try await Task.sleep(for: .milliseconds(5))
+            turns += 1
         }
     }
 }
