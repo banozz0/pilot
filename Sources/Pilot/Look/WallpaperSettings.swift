@@ -224,19 +224,29 @@ final class WallpaperSettings: ScreenPausing {
     /// Marks the theme `id` a favourite, or unmarks it; true when it is one after.
     @discardableResult func toggleThemeFavourite(_ id: String) -> Bool {
         let on = Self.toggle(id, in: &themeFavourites)
-        // Look's right-click Favourite in the settings process: the list whole, as the Carousel's Themes mode reads it.
-        if let mainValue, let data = try? JSONEncoder().encode(themeFavourites) { mainValue(Self.themeFavouritesRoute, data) }
+        // Look's right-click Favourite in the settings process: this change alone, as the Carousel's Themes mode and a
+        // deleted theme change the main app's list too.
+        if let mainValue, let data = try? JSONEncoder().encode([id: on]) { mainValue(Self.themeFavouritesRoute, data) }
         return on
     }
-    @ObservationIgnored var mainValue = MainApp.valueRoute
+    /// What a menu's Favourite or Remove from Favourites said as it opened.
+    func setThemeFavourite(_ id: String, _ on: Bool) { if themeFavourites.contains(id) != on { toggleThemeFavourite(id) } }
+    @ObservationIgnored var mainValue = MainApp.changeRoute
     static let themeFavouritesRoute = themeFavouritesKey
-    /// The main app's: the settings process's theme favourites.
-    func adoptThemeFavourites(_ data: Data) throws { themeFavourites = try JSONDecoder().decode([String].self, from: data) }
+    /// The main app's: a theme favourite put on or taken off in the settings process.
+    func adoptThemeFavourites(_ data: Data) throws {
+        for (id, on) in try JSONDecoder().decode([String: Bool].self, from: data) where themeFavourites.contains(id) != on {
+            Self.toggle(id, in: &themeFavourites)
+        }
+    }
+
+    /// The settings window's: the theme favourites as the main app holds them.
+    func takeThemeFavourites(_ now: [String]) { themeFavourites = now }
 
     /// A deleted theme leaves the favourites with it.
     func forgetThemeFavourite(_ id: String) { themeFavourites.removeAll { $0 == id } }
 
-    private static func toggle(_ key: String, in list: inout [String]) -> Bool {
+    @discardableResult private static func toggle(_ key: String, in list: inout [String]) -> Bool {
         if let at = list.firstIndex(of: key) { list.remove(at: at); return false }
         list.append(key)
         return true

@@ -154,4 +154,57 @@ struct SettingsLastChangeTests {
         #expect(toldTheOld && real.stored.kept == apps && real.stored.size == size)
         #expect(window.stored.kept == apps, "the window shows the dock from before the edit")
     }
+
+    @Test("Two stars put on right after each other in the settings window both arrive")
+    func quickStarsBothArrive() async throws {
+        let main = FolderStars(defaults: try SettingsProcessRouteTests.defaults()), real = StoreSync.writer
+        let window = FolderStars(defaults: try SettingsProcessRouteTests.defaults())
+        defer { StoreSync.writer = real }
+        StoreSync.writer = { request in
+            if request.args[0] == "value:\(FolderStars.key)", let data = Data(base64Encoded: request.args[1]) { try? main.adopt(data) }
+            return nil
+        }
+        main.mainValue = nil
+        window.mainValue = MainApp.change
+        window.toggle("lagoon")
+        window.toggle("mint")
+        await StoreSync.drain()
+        #expect(main.ids == ["lagoon", "mint"])
+    }
+
+    @Test("A list from before an edit does not undo it in the settings window, and the newest one shows once the edit is answered")
+    func listWaitsForTheEdit() async throws {
+        let window = FolderStars.shared, was = window.ids, real = StoreSync.writer, name = "value:\(FolderStars.key)"
+        defer { (StoreSync.writer, window.mainValue) = (real, nil); for id in window.ids where !was.contains(id) { window.toggle(id) } }
+        let before = try JSONEncoder().encode([was + ["lagoon"]]), after = try JSONEncoder().encode([was + ["lagoon", "mint"]])
+        var kept = false
+        StoreSync.writer = { request in
+            guard request.args[0] == name else { return nil }
+            StoreSync.adopt(name, before)
+            kept = window.contains("mint")
+            StoreSync.adopt(name, after)
+            return nil
+        }
+        window.mainValue = MainApp.change
+        window.toggle("mint")
+        await StoreSync.drain()
+        #expect(kept && window.ids == was + ["lagoon", "mint"], "\(window.ids)")
+    }
+
+    @Test("A held arrow on Your menu keeps every step, though Pilot's list from before them comes in between (review, 2027-01-02)")
+    func heldArrowKeepsItsSteps() async throws {
+        let menu = MenuRootSettings.shared, kept = menu.root, real = StoreSync.writer, name = "value:\(MenuRootSettings.placesKey)"
+        defer { (StoreSync.writer, menu.mainApp) = (real, nil); menu.root = kept }
+        menu.mainApp = nil
+        menu.root = MenuRoot()
+        StoreSync.writer = { _ in nil }
+        let row = MenuRoot.Row.branch(MenuBranch.top[0]), older = try #require(StoreSync.listsNow()[name]?.string.flatMap { Data(base64Encoded: $0) })
+        menu.mainApp = MainApp.change
+        for _ in 1...3 {
+            menu.move(row, to: try #require(menu.root.rows().firstIndex(of: row)) + 1)
+            StoreSync.adopt(name, older)
+        }
+        #expect(menu.root.rows().firstIndex(of: row) == 3)
+        await StoreSync.drain()
+    }
 }

@@ -24,7 +24,7 @@ enum WatchFeeds {
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
-        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat, .progress, .extensions] where watched.contains(kind) && following.insert(kind).inserted {
+        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat, .progress, .extensions, .store] where watched.contains(kind) && following.insert(kind).inserted {
             last[kind] = nil
             turn[kind, default: 0] += 1
             track(kind, turn: turn[kind]!, sends: false)
@@ -82,15 +82,17 @@ enum WatchFeeds {
         }
     }
 
-    /// A followed kind's last fields, for a new watcher.
-    static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
-        // The dock may have changed between the window's copy of the settings and its watch.
+    /// A followed kind's last fields, for a new watcher: an event each.
+    static func now(_ kind: ControlWatch.Kind) -> [[String: JSONValue]] {
+        // The bar, the dock and the lists may have changed between the window's copy of the settings and its watch.
         if kind == .store {
-            guard let dock = Engine.shared?.dock, let data = try? JSONEncoder().encode(dock.stored) else { return nil }
-            return StoreSync.fields(DockController.settingsKey, data)
+            let bar = BarItemsStore.shared.loadError == nil ? try? JSONEncoder().encode(BarItemsStore.shared.settings) : nil
+            let dock = (Engine.shared?.dock).flatMap { try? JSONEncoder().encode($0.stored) }
+            return [bar.map { StoreSync.fields(BarItemsStore.key, $0) }, dock.map { StoreSync.fields(DockController.settingsKey, $0) }].compactMap(\.self)
+                + StoreSync.listsNow().map { ["name": .string($0), "data": $1] }
         }
-        guard case .object(let fields)? = last[kind] else { return nil }
-        return fields
+        guard case .object(let fields)? = last[kind] else { return [] }
+        return [fields]
     }
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
@@ -116,7 +118,13 @@ enum WatchFeeds {
     private static func send(_ kind: ControlWatch.Kind, _ now: JSONValue? = nil) {
         let now = now ?? read(kind)
         guard now != last[kind] else { return }
+        let was = last[kind]
         last[kind] = now
+        // The lists: an event for each that changed.
+        if kind == .store, case .object(let lists) = now {
+            for (name, data) in lists where was?.fields[name] != data { ControlWatch.shared.emit(.store, ["name": .string(name), "data": data]) }
+            return
+        }
         if case .object(let fields) = now { ControlWatch.shared.emit(kind, fields) }
     }
 
@@ -125,6 +133,8 @@ enum WatchFeeds {
         if kind == .wallpaper { return wallpaper() }
         if kind == .chat { return .object(AIChatPanel.shared.model.feed) }
         if kind == .extensions { return .object(ExtensionBar.shared.fields) }
+        // The bar, the dock and the files tell their own changes (StoreSync); these are the lists.
+        if kind == .store { return .object(StoreSync.listsNow()) }
         // A theme Get's "n of m" as the main app's tile says it, a change a file, so the window's tile says it too (speed
         // spec T12). Engine-free, so a sandbox host sends it.
         if kind == .progress { return .object(["themes": .object(ThemeCatalogueModel.shared.busy.mapValues(JSONValue.string))]) }

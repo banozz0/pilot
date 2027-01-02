@@ -45,7 +45,7 @@ enum StoreSync {
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
         "defaults:\(BarItemsStore.key)": { data in
             let store = BarItemsStore.shared, before = store.settings.extensionItems
-            store.settings = try JSONDecoder().decode(BarSettings.self, from: data)
+            store.take(try JSONDecoder().decode(BarSettings.self, from: data))
             // One just placed says something at once, as the page's own nudge asks where no process is between.
             if store.settings.extensionItems != before { ExtensionBar.shared.nudge() }
         },
@@ -57,7 +57,7 @@ enum StoreSync {
 
     /// Plain defaults no schema key holds: Open with's picks (the editor, and each role's app for its key), Your menu's
     /// order and hidden branches, the Binds editor's overlay picks, Look's theme favourites and the starred folder designs
-    /// (MainApp.valueRoute).
+    /// (MainApp.changeRoute).
     private static let values: [String: @MainActor (Data) throws -> Void] = {
         var values: [String: @MainActor (Data) throws -> Void] = [
             "value:\(EditorChoice.key)": { data in EditorChoice.shared.pick = try JSONDecoder().decode(String?.self, from: data) },
@@ -71,6 +71,42 @@ enum StoreSync {
         }
         return values
     }()
+
+    /// The lists the window changes one entry at a time (MainApp.changeRoute), each whole as this process holds it and how the
+    /// window takes it: the main app tells every change there, the window's own too, so what it shows ends as the main app has it.
+    static let lists: [String: (read: @MainActor () -> [[String]]?, take: @MainActor ([[String]]) -> Void)] = [
+        "value:\(FolderStars.key)": ({ [FolderStars.shared.ids] }, { FolderStars.shared.take($0[0]) }),
+        "value:\(WallpaperSettings.themeFavouritesRoute)": ({ [WallpaperSettings.shared.themeFavourites] }, { WallpaperSettings.shared.takeThemeFavourites($0[0]) }),
+        "value:\(MenuRootSettings.placesKey)": ({ [MenuRootSettings.shared.root.order, MenuRootSettings.shared.root.hidden.sorted()] },
+                                                { MenuRootSettings.shared.take(order: $0[0], hidden: $0[1]) }),
+        "value:\(PilotSettings.picksKey)": ({ (Engine.shared?.settings.overlayPicks.sorted()).map { [$0] } }, { Engine.shared?.settings.overlayPicks = Set($0[0]) }),
+    ]
+
+    /// Each list's bytes as this process holds it, by the name its changes go under.
+    static func listsNow() -> [String: JSONValue] {
+        lists.compactMapValues { list in list.read().flatMap { try? JSONEncoder().encode($0) }.map { .string($0.base64EncodedString()) } }
+    }
+
+    /// The window's changes to each list the main app has not answered yet, and the newest list it told meanwhile.
+    private static var changing: [String: Int] = [:]
+    private static var told: [String: Data] = [:]
+
+    /// The child's: a list as the main app holds it now. One told while a change made here is on its way may be from before
+    /// it, so it waits for the answer.
+    private static func adoptList(_ name: String, _ data: Data) {
+        guard changing[name] == nil else { told[name] = data; return }
+        guard let list = lists[name], let now = try? JSONDecoder().decode([[String]].self, from: data), let held = list.read(), held.count == now.count, held != now else { return }
+        list.take(now)
+        storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
+    }
+
+    /// The window changed the list `name`; its send (`each`) follows.
+    static func changes(_ name: String) { changing[name, default: 0] += 1 }
+
+    private static func answered(_ name: String) {
+        changing[name] = changing[name].flatMap { $0 > 1 ? $0 - 1 : nil }
+        if changing[name] == nil, let data = told.removeValue(forKey: name) { adoptList(name, data) }
+    }
 
     /// The child's: a plain value its store just set goes to the main app, as a file store's save does.
     static func sendValue(_ key: String, _ value: String?) {
@@ -127,16 +163,26 @@ enum StoreSync {
 
     static func fields(_ key: String, _ data: Data) -> [String: JSONValue] { ["name": .string("defaults:\(key)"), "data": .string(data.base64EncodedString())] }
 
-    /// The child's: the dock as the main app holds it now. An edit here wins until the main app has answered it, as it is the
+    /// The child's: a blob as the main app holds it now. An edit here wins until the main app has answered it, as it is the
     /// newer one: a size changed with it arrives first, and the main app tells the dock from before the edit.
     static func adopt(_ name: String, _ data: Data) {
-        guard name == "defaults:\(DockController.settingsKey)", let suite = UserDefaults.runStore, let dock = Engine.shared?.dock, waiting[name] == nil, unanswered != name,
-              !SettingsForwarder.isUnsent(DockController.settingsKey), let held = try? JSONDecoder().decode(DockSettings.self, from: data) else { return }
-        dock.adopt(held)
-        known[name] = suite.data(forKey: DockController.settingsKey)
-        SettingsForwarder.took(DockController.settingsKey)
+        if lists[name] != nil { return adoptList(name, data) }
+        let key = String(name.dropFirst("defaults:".count))
+        guard let suite = UserDefaults.runStore, let adopt = adopts[key], waiting[name] == nil, unanswered != name, !SettingsForwarder.isUnsent(key),
+              let take = adopt(data) else { return }
+        SettingsForwarder.taking(key, take)
+        known[name] = suite.data(forKey: key)
         storeLog.notice("store: \(name, privacy: .public) taken, the main app changed it")
     }
+
+    /// How the child takes each blob; nil where it holds that already, or cannot take it.
+    private static let adopts: [String: @MainActor (Data) -> (() -> Void)?] = [
+        BarItemsStore.key: { data in (try? JSONDecoder().decode(BarSettings.self, from: data)).flatMap(BarItemsStore.shared.adopt) },
+        DockController.settingsKey: { data in
+            guard let dock = Engine.shared?.dock, let held = try? JSONDecoder().decode(DockSettings.self, from: data), held.saved != dock.stored else { return nil }
+            return { dock.adopt(held) }
+        },
+    ]
 
     /// The child's: the main app wrote `name`, so its store reads the file again.
     static func reload(_ name: String) {
@@ -201,7 +247,7 @@ enum StoreSync {
     }
 
     private static var chain: Task<Void, Never>?
-    /// Each store's newest bytes not sent yet: a burst of saves goes as its last.
+    /// Each store's newest bytes not sent yet: a burst of saves goes as its last, a list's changes each.
     private static var waiting: [String: Data] = [:]
     /// The store sent last, until the main app has answered it.
     private static var unanswered: String?
@@ -232,20 +278,28 @@ enum StoreSync {
     /// Where a queued verb goes; a test records it.
     static var sender: @MainActor (ControlRequest) async -> ControlAnswer = { await SettingsMirror.shared.send($0) }
 
-    /// One store's bytes to the main app, after the ones before it.
-    static func send(_ name: String, _ data: Data) {
+    /// Where a store's bytes go; a test records it.
+    static var writer: @MainActor (ControlRequest) async -> ControlAnswer? = { await SettingsLink()?.send($0) }
+
+    /// One store's bytes to the main app, after the ones before it. `each`: a change to a list, not the list, so every one
+    /// goes, in order.
+    static func send(_ name: String, _ data: Data, each: Bool = false) {
         guard targets[name] != nil || extensionID(name) != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
         // A blob only once the stores started as the main app's; never bytes the main app already holds.
-        guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), known[name] != data else { return }
+        guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), each || known[name] != data else { return }
         known[name] = data
-        guard waiting.updateValue(data, forKey: name) == nil else { return }
+        let place = each ? UUID().uuidString : name
+        guard waiting.updateValue(data, forKey: place) == nil else { return }
         let before = chain
         chain = Task { @MainActor in
             await before?.value
-            guard let data = waiting.removeValue(forKey: name), let link = SettingsLink() else { return }
+            guard let data = waiting.removeValue(forKey: place) else { return }
             unanswered = name
-            defer { unanswered = nil }
-            let answer = await link.send(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()]))
+            defer {
+                unanswered = nil
+                if each { answered(name) }
+            }
+            guard let answer = await writer(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()])) else { return }
             storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
         }
     }

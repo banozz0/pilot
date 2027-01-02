@@ -358,16 +358,20 @@ final class PilotSettings {
         }
         pick(picks)
     }
-    /// The Binds editor's In the overlay: the picks alone, whatever the overlay shows now, sent whole (the verbs would
-    /// turn the overlay to My own pick).
+    /// The Binds editor's In the overlay: the picks alone, whatever the overlay shows now (the verbs would turn it to My
+    /// own pick). What changed is sent, not the picks whole, as the verbs change the main app's too.
     func editPicks(_ picks: Set<String>) {
-        if let mainValue, picks != overlayPicks, let data = try? JSONEncoder().encode(picks.sorted()) { mainValue(Self.picksKey, data) }
+        let changed = Dictionary(uniqueKeysWithValues: picks.symmetricDifference(overlayPicks).map { ($0, picks.contains($0)) })
+        if let mainValue, !changed.isEmpty, let data = try? JSONEncoder().encode(changed) { mainValue(Self.picksKey, data) }
         overlayPicks = picks
     }
-    @ObservationIgnored var mainValue = MainApp.valueRoute
+    @ObservationIgnored var mainValue = MainApp.changeRoute
     static let picksKey = "overlayPicks"
-    /// The main app's: the settings process's picks (editPicks).
-    func adoptPicks(_ data: Data) throws { overlayPicks = Set(try JSONDecoder().decode([String].self, from: data)) }
+    /// The main app's: what the settings process changed in the picks (editPicks).
+    func adoptPicks(_ data: Data) throws {
+        let changed = try JSONDecoder().decode([String: Bool].self, from: data)
+        overlayPicks = overlayPicks.filter { changed[$0] != false }.union(changed.filter(\.value).keys)
+    }
     private func pick(_ picks: Set<String>) {
         overlayPicks = picks
         overlayMode = .pick
