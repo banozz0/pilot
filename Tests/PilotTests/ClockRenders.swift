@@ -43,26 +43,7 @@ struct ClockRenders {
         MenuBarStatusItemsTests.sources(SystemSamplerTests.sampler(SystemSamplerTests.Counter()), clock: { now }, calendar: ClockCalendar { store })
     }
 
-    /// The time's chip fill, the accent at a fifth over the ground, as device RGB components.
-    static func chipFill() -> [CGFloat] {
-        let ground = NSColor(Theme.background).usingColorSpace(.deviceRGB)!, accent = NSColor(Theme.accent).usingColorSpace(.deviceRGB)!
-        let share = BarMetrics.chip
-        return [ground.redComponent * (1 - share) + accent.redComponent * share, ground.greenComponent * (1 - share) + accent.greenComponent * share,
-                ground.blueComponent * (1 - share) + accent.blueComponent * share]
-    }
-
-    /// Pixels the time's chip fills, the accent at a fifth over the ground, give or take a step of rounding.
-    static func chipPixels(_ shot: NSBitmapImageRep) -> Int {
-        let fill = chipFill()
-        var count = 0
-        for x in 0..<shot.pixelsWide { for y in 0..<shot.pixelsHigh {
-            guard let c = shot.colorAt(x: x, y: y) else { continue }
-            if zip([c.redComponent, c.greenComponent, c.blueComponent], fill).allSatisfy({ abs($0 - $1) < 4 / 255 }) { count += 1 }
-        } }
-        return count
-    }
-
-    @Test("The date bare and the time on its accent chip, and the bar",
+    @Test("The date, the time and the bar",
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func render() async throws {
         let dir = try Self.dir()
@@ -70,12 +51,10 @@ struct ClockRenders {
         given.events = [ClockEvent(title: "Shippers Club call", start: Self.at(7, 21, 30), end: Self.at(7, 22, 15)),
                         ClockEvent(title: "Dentist", start: Self.at(8, 10, 0), end: Self.at(8, 11, 0)),
                         ClockEvent(title: "Ship Pilot v1", start: Self.at(12, 0, 0), end: Self.at(13, 0, 0), allDay: true)]
-        // The chip is behind the time and not the date: the date's target alone draws none of its fill.
-        let date = try Self.write(BarPartsView(items: [[.date("Wed 7 Oct")]]).padding(6).pilotTheme().background(Theme.background),
+        _ = try Self.write(BarPartsView(items: [[.date("Wed 7 Oct")]]).padding(6).pilotTheme().background(Theme.background),
                                   size: NSSize(width: 90, height: 30), to: dir.appendingPathComponent("date.png"))
-        let time = try Self.write(BarPartsView(items: [[.time("21:04")]]).padding(6).pilotTheme().background(Theme.background),
+        _ = try Self.write(BarPartsView(items: [[.time("21:04")]]).padding(6).pilotTheme().background(Theme.background),
                                   size: NSSize(width: 70, height: 30), to: dir.appendingPathComponent("time.png"))
-        #expect(Self.chipPixels(date) == 0 && Self.chipPixels(time) > 100, "date \(Self.chipPixels(date)), time \(Self.chipPixels(time))")
 
         let bar = BarItemsStore(defaults: UserDefaults(suiteName: testSuite())!) { [:] }
         bar.settings.clockZone = "America/New_York"

@@ -271,6 +271,7 @@ struct ShelfRenders {
 
     static func pictures() async throws -> ShelfPictures {
         let defaults = UserDefaults(suiteName: "pilot.renders.shelf.\(UUID().uuidString)")!
+        defaults.set(ShelfPictureMode.stills.rawValue, forKey: ShelfPictures.key) // off until picked
         let pictures = ShelfPictures(defaults: defaults, capture: MockCapture(sources: ShelfRenderKit.sources))
         pictures.follow([ShelfRenderKit.screen])
         try await ShelfRenderKit.settle(pictures, ids)

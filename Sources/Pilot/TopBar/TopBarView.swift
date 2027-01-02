@@ -712,8 +712,6 @@ enum BarMetrics {
     static let numberInset: CGFloat = 7
     /// Every glyph: one size, one weight.
     static let glyph = Font.system(size: 13, weight: .regular)
-    /// The time chip's fill, the accent at this share over the ground, edged.
-    static let chip = 0.2
     /// Every glyph's colour in `style`'s ink (the bar's, inked for its colour): its quieter text2.
     static func glyphInk(_ style: StyleTokens) -> Color {
         style.color(\.text2)

@@ -79,7 +79,7 @@ struct BindEditorRenders {
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func renderSeveralKeys() throws {
         let engine = try Self.engine()
-        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("several-keys")
+        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("several")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let look = Look.shared, saved = (look.style, look.themeID), menu = "apps.launcher", four = Key("Mouse 4", hyper: false)
         defer { (look.style, look.themeID) = saved }

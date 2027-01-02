@@ -317,7 +317,7 @@ def run(seam_only=False, fixes_only=False):
         # Selected custom payload is authority in both current and embedded ledgers, too.
         for location in ['current','beforeLedger','afterLedger']:
             for kind in ['unknown','nested','null','duplicate']:
-                f=fixture('authority'); f.start(); f.apply()
+                f=fixture('rights'); f.start(); f.apply()
                 if location!='current':
                     f.controls(crash='after-write:0'); f.call('theme','apply',f.plan('b'),ok=False); f.stop(crashed=True)
                 else: f.stop()
