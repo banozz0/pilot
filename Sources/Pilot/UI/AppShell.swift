@@ -192,7 +192,7 @@ private struct PagePart: View {
     /// 171 ms, Menu bar 160, Voice 133, Tiling 125). Home too: the window full at 72 ms, not 105, in build 4268. Not where the
     /// second step would hold the window longer than any frame does now (Pilot 104 ms against 35, Dock 70 against 51, System 37
     /// against 21), nor where nothing is won (Themes, Menu, Wallpapers, Workspaces).
-    private static let inTwo: Set<AppPage> = [.home, .captures, .clipboard, .menuBar, .voice, .tiling, .files, .upkeep]
+    private static let inTwo: Set<AppPage> = [.home, .captures, .clipboard, .voice, .tiling, .files, .upkeep]
 
     var body: some View {
         if Self.inTwo.contains(page) { stage?.inTwo = true }
@@ -201,8 +201,7 @@ private struct PagePart: View {
 
     /// A page that reads on a repeat takes `model.live`; one that reads once as it shows takes `model.onScreen`. Each is
     /// false while the part is hidden (WhileShown), and Binds and Launcher keep the search they last showed (HeldSearch):
-    /// only those read `pageShown`, so a part hidden or shown again redraws them alone. Menu bar's preview reads both in
-    /// a view of its own (PreviewHold), so its page never redraws for them.
+    /// only those read `pageShown`, so a part hidden or shown again redraws them alone.
     @ViewBuilder private var content: some View {
         switch page {
         case .home:
@@ -233,7 +232,7 @@ private struct PagePart: View {
         // Tiling's More: the focused window's exact rows (pilot-ui-redesign T16).
         case .tiling: TilingSettingsView()
         // The menu bar lane's page (card agent-bo-95422913).
-        case .menuBar: MenuBarPage(items: section == .menuBarItems)
+        case .menuBar: MenuBarPage(model: model)
         // Pilot's dock's own page (round 4).
         case .dock: DockPage(model: model)
         case .wallpapers: WallpapersPage()

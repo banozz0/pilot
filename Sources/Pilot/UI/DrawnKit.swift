@@ -120,6 +120,8 @@ struct DrawnSpot {
     var actions: [(name: String, act: () -> Void)] = []
     /// A switch, which VoiceOver says is on or off.
     var switches = false
+    /// What a right click on it offers, made as it is asked for.
+    var menu: (() -> [NSMenuItem])?
     var rect = CGRect.zero
     /// Its strokes in the sheet, for the press.
     var ops: Range<Int> = 0..<0
@@ -478,6 +480,13 @@ final class DrawnPanel: NSView {
         }
         drag.moved(at)
     }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let i = spot(at: convert(event.locationInWindow, from: nil)), let items = sheet.spots[i].menu?(), !items.isEmpty else { return super.menu(for: event) }
+        let menu = NSMenu()
+        menu.items = items
+        return menu
+    }
+
     /// The drag in hand, kept by itself: the sheet it began on may be gone.
     private var drag: DrawnDrag?
     private var downAt = CGPoint.zero

@@ -73,7 +73,7 @@ struct InstrumentTopBarRenders {
                         .frame(width: CGFloat(width), height: config.height).clipped()
                     }
                 }
-                BarPresetControls(store: store).frame(width: 620)
+                MenuBarSizes(store: store)
             }.padding(12).frame(width: 1440, height: islands ? 950 : 650, alignment: .topLeading)
                 .style(tokens).font(.system(size: 13)).foregroundStyle(Color(tokens.colors.text)).tint(Color(tokens.colors.accent))
                 .background(Color(tokens.colors.canvas)), to: image, wait: 0.4)

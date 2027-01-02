@@ -578,7 +578,7 @@ struct AppWindowRenders {
                         title: "", to: dir.appendingPathComponent("popover-readings.png"))
         // The Menu bar page's three previews (cards agent-bo-95422913 and 914).
         for placement in BarPlacement.allCases {
-            try Self.render(MenuBarPage(onScreen: false, placement: placement).environment(engine).pilotTheme().frame(width: 1000, height: 1500)
+            try Self.render(MenuBarPage(model: AppWindowModel(), placement: placement).environment(\.pageShown, true).environment(engine).pilotTheme().frame(width: 1000, height: 1500)
                 .background(Theme.background), title: "", to: dir.appendingPathComponent("menu-bar-page-\(placement.rawValue).png"))
         }
         // Pilot's dropdown, as BarPanel shows it: on Pilot's theme (card agent-bo-95422912) on fake switches: the every day, then a problem with Option held.

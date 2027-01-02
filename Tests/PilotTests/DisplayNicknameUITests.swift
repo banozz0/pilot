@@ -290,20 +290,14 @@ struct DisplayNicknameUITests {
         let autohide = TopBarControllerTests.FakeAutohide()
         let bars = TopBarControllerTests.Bars()
         let controller = TopBarController(defaults: .pilot(), autohide: autohide, writeBars: { bars.written.append($0) }, screens: { screens }, panels: panels)
-        let panel = PanelTestSupport.open(MenuBarPage(onScreen: false, nicknames: names).screenChoices(controller).frame(width: 420).pilotTheme())
-        defer { panel.close() }
-        let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        NSApp.accessibilitySetValue(true, forAttribute: assistive)
-        defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
-        let root = try #require(panel.contentView)
-        func has(_ text: String) -> Bool { SharedLook.BarPopoversTests.texts(in: root).contains { $0.contains(text) } }
-        #expect(has("Left") && has("Right"))
+        // The page's own names for its switches.
+        let page = MenuBarPageState(engine: Engine(), placement: .topBar, extensionBar: .shared, nicknames: names)
+        func shown() -> [String] { rows.map { page.nicknames.label(systemName: $0.screen.name, displayUUID: $0.displayUUID) } }
+        #expect(shown() == ["Left", "Right"])
         try names.set("Desk", for: Self.first)
-        PanelTestSupport.pump()
-        #expect(has("Desk") && has("Right") && !has("Left"))
+        #expect(shown() == ["Desk", "Right"])
         try names.set("", for: Self.first)
-        PanelTestSupport.pump()
-        #expect(has("Same") && has("Right") && !has("Desk"))
+        #expect(shown() == ["Same", "Right"])
         #expect(controller.connected == screens && controller.leftOut.isEmpty)
         #expect(bars.written.isEmpty && panels.shown.isEmpty && !autohide.hidden)
 

@@ -658,7 +658,7 @@ final class DockPageView: DrawnPageView {
 }
 
 /// What a drag carries, under the pointer.
-private final class DockGhost: NSHostingView<AnyView> {
+final class DockGhost: NSHostingView<AnyView> {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func accessibilityChildren() -> [Any]? { [] }
     func follow(_ point: CGPoint) { setFrameOrigin(CGPoint(x: point.x - frame.width / 2, y: point.y - frame.height / 2)) }

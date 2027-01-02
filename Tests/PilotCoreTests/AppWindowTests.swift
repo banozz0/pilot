@@ -73,8 +73,8 @@ struct AppWindowTests {
         // Captures' More went (pages-fill): its capture blocks on Capture, a recording's quality on Recording.
         #expect(AppPage.captures.tabs.map(\.title) == ["Capture", "Recording", "History"])
         #expect(AppSection.captureOptions.onFront && AppSection.captureOptions.frontTab == nil && AppSection.recordingQuality.frontTab == .recording)
-        // Menu bar in two tabs (pages-fill M3), the bell's cards on Items.
-        #expect(AppPage.menuBar.tabs.map(\.title) == ["Menu bar", "Items"] && AppSection.notifications.frontTab == .menuBarItems)
+        // Menu bar is one page again (Sven, 2027-01-01): its items and the bell's cards are on it.
+        #expect(AppPage.menuBar.tabs.isEmpty && AppSection.menuBarItems.onFront && AppSection.notifications.frontTab == nil)
         // Workspaces' More went (Sven, 2026-11-23): its blocks are on the page.
         #expect(AppPage.workspaces.tabs.isEmpty)
         // System's parts are cards on its front, no More (Sven, 2026-11-11, after 2276).
