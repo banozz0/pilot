@@ -23,7 +23,7 @@ final class MenuBarPageState {
     var picked: Pick?
     /// An item a search opened that is on no bar: its tile is ringed.
     var sought: BarTrayItem?
-    /// A search result's key for an item, before its name.
+    /// A search result's key for an item, before its BarTrayItem.rawValue.
     static let itemKey = "bar.item."
     /// What the pointer is over, which shows its − as the picked one does.
     var pointed: Pick?
@@ -173,8 +173,18 @@ final class MenuBarPageState {
         extensionBar.nudge()
     }
 
+    /// The preset already on stays as it is: chosen again it would put its sizes back, which only Reset sizes does.
+    func choose(_ preset: BarPreset) throws {
+        if settings.shape != preset { try store.choosePreset(preset.name) }
+    }
+
     // MARK: A drag
 
+    /// `item` is in hand. The picked item's card goes, but a group's stays for an item it can take: its Drop here takes one.
+    func lift(_ item: BarTrayItem) {
+        if picked?.item.drawnKind != .group || !BarSettings.groupable(item) { picked = nil }
+        carry(item)
+    }
     func carry(_ item: BarTrayItem?, _ drop: Drop? = nil) {
         if carried != item { carried = item }
         if landing != drop { landing = drop }

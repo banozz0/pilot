@@ -125,13 +125,13 @@ final class MenuBarPageView: DrawnPageView {
     /// A search for an item's own setting picks the item; the rest ring in Look.
     private func ring() {
         ringLands = ringed != nil
-        let item: BarKind? = switch ringed {
-        case let key? where key.hasPrefix("bar.clock"): .clock
-        case let key? where key.hasPrefix(MenuBarPageState.itemKey): BarKind(rawValue: String(key.dropFirst(MenuBarPageState.itemKey.count)))
-        case "bar.readingsLook": BarSettings.readingKinds.first { state.pick(.kind($0)) != nil }
+        let item: BarTrayItem? = switch ringed {
+        case let key? where key.hasPrefix("bar.clock"): .kind(.clock)
+        case let key? where key.hasPrefix(MenuBarPageState.itemKey): BarTrayItem(rawValue: String(key.dropFirst(MenuBarPageState.itemKey.count)))
+        case "bar.readingsLook": BarSettings.readingKinds.map(BarTrayItem.kind).first { state.pick($0) != nil }
         default: nil
         }
-        state.sought = item.map { .kind($0) }
+        state.sought = item
         if let item = state.sought, let pick = state.pick(item) { (state.picked, state.sought) = (pick, nil) }
         redo(look)
     }
@@ -196,7 +196,9 @@ final class MenuBarPageView: DrawnPageView {
         let open = picked.flatMap { $0.item.drawnKind == .group ? $0.item : state.group(of: $0) }
         var found: [(pick: Pick, frame: CGRect, group: BarSlot?)] = []
         func add(_ slot: BarSlot, _ bar: MenuBarPageState.Bar, _ frame: CGRect?) {
-            guard let frame, frame.width > 4 else { return }
+            guard var frame, frame.width > 0 else { return }
+            // A divider is a line and a spacer may be as thin: each gets a width to press. Any other that thin draws nothing.
+            if [.divider, .spacer].contains(slot.item.drawnKind) { frame = frame.insetBy(dx: min(0, (frame.width - 10) / 2), dy: 0) } else if frame.width <= 4 { return }
             found.append((Pick(item: slot.item, bar: bar), frame, slot.isGroup ? slot : nil))
             guard slot.isGroup, open == slot.item, picked?.bar == bar else { return }
             for entry in slot.entries { if let inside = stage.frames.inside[Pick(item: entry.item, bar: bar)] { found.append((Pick(item: entry.item, bar: bar), inside, nil)) } }
@@ -239,15 +241,17 @@ final class MenuBarPageView: DrawnPageView {
         let steps = state.moves(pick) && !inside, goes = !state.pinned(pick.item)
         let rows = state.groupRows(pick)
         let names = group?.entries.map { engine.barSources.itemName($0) }.joined(separator: ", ")
-        var actions: [(name: String, act: () -> Void)] = steps ? [("Move left", { state.step(pick, by: -1) }), ("Move right", { state.step(pick, by: 1) })] : []
-        actions += rows.map { ($0.title, $0.run) }
+        let moves: [(name: String, act: () -> Void)] = steps ? [("Move left", { state.step(pick, by: -1) }), ("Move right", { state.step(pick, by: 1) })] : []
+        var actions = moves + rows.map { ($0.title, $0.run) }
         if goes { actions.append(("Take off the bar", { [weak self] in self?.takeOff(pick.item) })) }
         return DrawnSpot(id: "\(pick)", label: names.map { $0.isEmpty ? "\(name), empty" : "\(name): \($0)" } ?? name, tip: name, on: on,
                          act: { [weak self] in self?.takeKeys(); state.picked = on ? nil : pick },
                          pointed: { over in if over { state.pointed = pick } else if state.pointed == pick { state.pointed = nil } },
                          drag: state.moves(pick) ? drag(pick.item, from: pick) : nil, actions: actions,
                          menu: { [weak self] in
-                             var items: [NSMenuItem] = rows.map { row in DrawnMenuItem(row.title) { row.run() } }
+                             var items: [NSMenuItem] = moves.map { move in DrawnMenuItem(move.name) { move.act() } }
+                             if !items.isEmpty, !rows.isEmpty { items.append(.separator()) }
+                             items += rows.map { row in DrawnMenuItem(row.title) { row.run() } }
                              if goes {
                                  if !items.isEmpty { items.append(.separator()) }
                                  items.append(DrawnMenuItem("Take off the bar") { self?.takeOff(pick.item) })
@@ -387,7 +391,7 @@ final class MenuBarPageView: DrawnPageView {
     }
 
     private func lookCard() -> Piece {
-        let kit = kit, colors = colors, store = state.store, settings = store.settings, width = inner, wide = wide, topBar = engine.topBar
+        let kit = kit, colors = colors, state = state, store = state.store, settings = store.settings, width = inner, wide = wide, topBar = engine.topBar
         // A theme owns the layout: it waits while Look's Apply or Restore runs.
         let free = !off && !Look.shared.themePressing
         let bar = TopBarWindows.tokens(.shared), pictures = MenuBarPictures(kit: kit, state: state, bar: bar)
@@ -402,7 +406,7 @@ final class MenuBarPageView: DrawnPageView {
         })
         let eighth = (width / 8).rounded(.down), across = wide ? [eighth * 3, eighth * 2, width - eighth * 5] : [width, (width * 0.4).rounded(), width - (width * 0.4).rounded()]
         let preset = pane(across[0], name("Preset", "The shape of the top bar. Full strip is one strip as wide as the screen. Three islands puts one island on the left, one in the middle and one on the right. Pills gives each item or group its own pill. Each preset keeps its own items, order and groups. The first time you open one, it starts with the bar you have now."), 3) { each in
-            BarPreset.allCases.map { way in pictures.preset(way, on: settings.shape == way, free: free, width: each) { [weak self] in self?.attempt { try store.choosePreset(way.name) } } }
+            BarPreset.allCases.map { way in pictures.preset(way, on: settings.shape == way, free: free, width: each) { [weak self] in self?.attempt { try state.choose(way) } } }
         }
         let placement = pane(across[1], name("Placement", "Attached puts the bar against the top edge of the screen. Full strip then fills the whole width, and islands and pills are square on top and round below. Floating leaves a gap above the bar and makes every corner round."), 2, tail: sizes) { each in
             [true, false].map { way in pictures.corner(way ? "Attached" : "Floating", "Placement", attached: way, store.background, on: store.barAttached == way, free: free, width: each) { [weak self] in self?.attempt { try store.setAttached(way) } } }
@@ -484,8 +488,7 @@ final class MenuBarPageView: DrawnPageView {
         return DrawnDrag(began: { [weak self] at in
             guard let self else { return }
             takeKeys()
-            state.picked = nil
-            state.carry(item)
+            state.lift(item)
             lift(item, from, at)
         }, moved: { [weak self] at in
             guard let self else { return }

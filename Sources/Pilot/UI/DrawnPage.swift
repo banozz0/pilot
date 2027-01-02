@@ -265,7 +265,14 @@ class DrawnPageView: DrawnView, NSPopoverDelegate {
     let model: AppWindowModel
     var shown = true { didSet { if shown != oldValue { attend() } } }
     /// The block a link or the search asked for: scrolled to once it stands.
-    var landing: BlockLanding? { didSet { if landing?.place != nil { again() } } }
+    var landing: BlockLanding? {
+        didSet {
+            if landing?.place != nil { again() } else { arrivedAt = nil }
+        }
+    }
+    /// The link just landed on, until the window lets go of it: SwiftUI can hand the same one over once more before that,
+    /// which lands again but arrives once.
+    private var arrivedAt: AppSection?
     /// Where the last link landed: kept there as what is above it grows, until the page is scrolled or
     /// used, so it never moves under a hand.
     private var landed: (place: AppSection, y: CGFloat)?
@@ -401,8 +408,10 @@ class DrawnPageView: DrawnView, NSPopoverDelegate {
             landed = (place, scroll.contentView.bounds.minY)
         }
         guard let asked else { return }
+        let again = arrivedAt == place
         landing = nil
-        arrived(at: place)
+        if !again { arrived(at: place) }
+        arrivedAt = place
         Task { asked.landed() }
     }
 

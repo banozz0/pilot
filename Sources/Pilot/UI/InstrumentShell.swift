@@ -461,8 +461,10 @@ struct SearchHits {
 
     /// The bar's items whose name the words find: each opens the Menu bar page with that item picked.
     private func barItems() -> [Hit] {
-        BarKind.allCases.filter { $0.offered && SettingsSearch.finds(words, $0.title) }
-        .map { Hit(id: "item:" + $0.rawValue, title: $0.title, value: .none, target: .setting(MenuBarPageState.itemKey + $0.rawValue, AppPlace(.menuBar))) }
+        let own = BarKind.allCases.filter(\.offered).map { (item: BarTrayItem.kind($0), title: $0.title) }
+        let others = ExtensionBar.shared.items.map { (item: BarTrayItem.extension($0.id), title: $0.title) }
+        return (own + others).filter { SettingsSearch.finds(words, $0.title) }
+            .map { Hit(id: "item:" + $0.item.rawValue, title: $0.title, value: .none, target: .setting(MenuBarPageState.itemKey + $0.item.rawValue, AppPlace(.menuBar))) }
     }
 
     /// A setting's value as its row shows it: on or off, a number without a needless ".0", a list joined, a word as is.
