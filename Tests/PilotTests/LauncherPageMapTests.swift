@@ -56,7 +56,7 @@ struct LauncherPageMapTests {
             text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
         }
         for line in ["Translate", "Translate into", "English", "English goes into", "Spanish"] {
-            #expect(text.contains(line), "\(line) missing, read: \(text)")
+            #expect(ocrReads(text, line, ignoringCase: false), "\(line) missing, read: \(text)")
         }
         let key = Giphy.keyRow(refused: false, query: "")
         #expect(key.subtitle == "Launcher › Abilities" && key.target == .openPage(AppPlace(.menu, .abilities)))

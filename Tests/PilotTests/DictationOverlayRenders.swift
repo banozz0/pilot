@@ -270,7 +270,7 @@ struct DictationOverlayTests {
         #expect(size(short) == CGSize(width: DictationWordsPill.width, height: DictationWordsPill.height) && size(long) == size(short),
                 "\(size(short)) \(size(long))")
         let read = try recognisedText(in: long).map(\.text).joined(separator: " ")
-        #expect(read.contains("Friday night") && !read.contains("Hola Alex"), "read: \(read)")
+        #expect(ocrReads(read, "Friday night", ignoringCase: false) && !ocrReads(read, "Hola Alex"), "read: \(read)")
         // Waveform's pill stays the small one; words never reach it.
         let waveform = DictationOverlay(after: { _, _ in Watch {} }, shows: false)
         waveform.started(microphone: nil, words: false)

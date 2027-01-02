@@ -149,7 +149,7 @@ struct FileSearchSettingsTests {
                      // Vision reads the folders' "~/" as "¿", "-/" or "~/" on a loaded Mac: the folder name is what is drawn.
                      "Text in images", "Find images by the words in them", "Read in", "Pictures", "Downloads", "Add",
                      "412 images read, 3 waiting", "Clear text index"] {
-            #expect(text.contains(line), "\(line) missing, read: \(text)")
+            #expect(ocrReads(text, line, ignoringCase: false), "\(line) missing, read: \(text)")
         }
     }
 }

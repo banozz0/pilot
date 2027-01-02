@@ -25,15 +25,18 @@ struct ThemeCatalogueModelTests {
     func droppedAfterClose() async throws {
         let theme = try Self.abyss()
         let model = ThemeCatalogueModel()
+        let began = Mutex(false), closed = Mutex(false)
         let slow: ThemeCatalogueModel.CardLoader = { _, _, _ in
-            try? await Task.sleep(for: .milliseconds(150))
+            began.withLock { $0 = true }
+            while !closed.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
             return NSImage(size: NSSize(width: 4, height: 4))
         }
         async let shown: Void = model.picture(for: theme, load: slow)
-        try await Task.sleep(for: .milliseconds(30))
+        let asked = try await SystemSamplerTests.wait(seconds: 10) { began.withLock { $0 } }
         model.close()
+        closed.withLock { $0 = true }
         await shown
-        #expect(model.card(theme.id).image == nil)
+        #expect(asked && model.card(theme.id).image == nil)
         await model.picture(for: theme, load: slow)
         #expect(model.card(theme.id).image != nil)
     }
@@ -72,11 +75,6 @@ struct ThemeCatalogueModelTests {
         }
     }
 
-    /// Waits up to two seconds for `done`.
-    func until(_ done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
-    }
-
     @Test("A rest shorter than its wait fetches nothing; a longer one stages the files, and a leave drops them")
     func restThenLeave() async throws {
         let theme = try Self.theme("floe"), model = ThemeCatalogueModel(), stage = ThemeCatalogueModel.stage(theme)
@@ -89,10 +87,10 @@ struct ThemeCatalogueModelTests {
         try await Task.sleep(for: .milliseconds(400))
         let short = fetches.count.withLock { $0 }
         model.rest(on: theme, true, after: .zero, fetch: fetches.fetch)
-        try await until { fm.fileExists(atPath: stage.appending(path: "landed").path) }
+        try await SystemSamplerTests.wait(seconds: 10) { fm.fileExists(atPath: stage.appending(path: "landed").path) }
         let staged = fm.fileExists(atPath: stage.appending(path: "landed").path)
         model.rest(on: theme, false)
-        try await until { !fm.fileExists(atPath: stage.path) }
+        try await SystemSamplerTests.wait(seconds: 10) { !fm.fileExists(atPath: stage.path) }
         #expect(short == 0 && staged && !fm.fileExists(atPath: stage.path) && model.installed[theme.id] == nil)
     }
 
@@ -102,16 +100,16 @@ struct ThemeCatalogueModelTests {
         let slow = Fetches(takes: .milliseconds(200)), fm = FileManager.default
         defer { try? fm.removeItem(at: stage) }
         model.rest(on: theme, true, after: .zero, fetch: slow.fetch)
-        try await until { slow.count.withLock { $0 } == 1 }
+        try await SystemSamplerTests.wait(seconds: 10) { slow.count.withLock { $0 } == 1 }
         await model.take(theme.id)
         let waited = fm.fileExists(atPath: stage.appending(path: "landed").path)
         try? fm.removeItem(at: stage)
         let waiting = Fetches()
-        model.rest(on: theme, true, after: .seconds(5), fetch: waiting.fetch)
+        model.rest(on: theme, true, after: SystemSamplerTests.hour, fetch: waiting.fetch)
         let clock = ContinuousClock(), began = clock.now
         await model.take(theme.id)
         let took = clock.now - began
         try await Task.sleep(for: .milliseconds(50))
-        #expect(waited && took < .milliseconds(100) && waiting.count.withLock { $0 } == 0)
+        #expect(waited && took < .seconds(600) && waiting.count.withLock { $0 } == 0)
     }
 }

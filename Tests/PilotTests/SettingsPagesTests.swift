@@ -52,9 +52,11 @@ struct SettingsPagesTests {
         let host = try #require(view as? NSHostingView<SetupPage>)
         // The reads run in a main-actor Task: the test waits off the main actor for them, or not, to hide the page first.
         func show(_ onScreen: Bool, wait: Bool = true) async throws {
+            let before = audio.adds
             host.rootView = page(onScreen)
             host.layoutSubtreeIfNeeded()
             PanelTestSupport.pump()
+            if wait, onScreen { try await SystemSamplerTests.wait(seconds: 10) { audio.adds > before } }
             if wait { try await Task.sleep(for: .milliseconds(50)) }
         }
         try await show(false)
@@ -67,13 +69,6 @@ struct SettingsPagesTests {
         #expect(audio.adds == 10, "each show the reads waited for follows the sound once")
     }
 
-    /// Whether `met` comes true: at once when it does, and not given up early, as a full run keeps the main thread for seconds.
-    private static func comes(_ met: () -> Bool) async throws -> Bool {
-        let limit = Date.now + 30
-        while !met(), Date.now < limit { try await Task.sleep(for: .milliseconds(20)) }
-        return met()
-    }
-
     @Test("Launch at login's line never asks macOS for the login item on the main thread: its answer comes under the switch")
     func loginItemReadOffMain() async throws {
         let asked = Mutex((main: 0, off: 0))
@@ -84,7 +79,7 @@ struct SettingsPagesTests {
         }, register: {}, unregister: {})))
         #expect(state.loginLine == nil)
         state.readLogin()
-        #expect(try await Self.comes { state.loginLine?.problem == false }, "the line that waits for an approval came")
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { state.loginLine?.problem == false }, "the line that waits for an approval came")
         #expect(asked.withLock { $0 } == (0, 1))
     }
 
@@ -93,10 +88,10 @@ struct SettingsPagesTests {
         let said = Mutex(LaunchAtLogin.Status.requiresApproval)
         let state = PilotPageState(item: LoginItem(service: .init(status: { said.withLock { $0 } }, register: {}, unregister: {})))
         state.readLogin()
-        #expect(try await Self.comes { state.loginLine != nil })
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { state.loginLine != nil })
         said.withLock { $0 = .enabled }
         state.readLogin()
-        #expect(try await Self.comes { state.loginLine == nil })
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { state.loginLine == nil })
     }
 
     @Test("In the settings window a press of Launch at login shows no refusal: the login item is the main app's, and what it says stands")

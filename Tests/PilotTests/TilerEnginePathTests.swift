@@ -64,11 +64,10 @@ struct TilerEnginePathTests {
 
 
 
-    /// Runs bind `id` and waits until the engine has seen `count` commands, or two seconds pass.
+    /// Runs bind `id` and waits until the engine has seen `count` commands.
     func press(_ id: String, _ registry: ActionRegistry, _ engine: FakeEngine, until count: Int) async throws {
         try #require(registry.actions[id]).run()
-        let deadline = ContinuousClock.now + .seconds(2)
-        while engine.commands.count < count, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await SystemSamplerTests.wait(seconds: 10) { engine.commands.count >= count }
     }
 
     @Test("Focus, focus display, workspace go and next run through the engine")
@@ -111,8 +110,7 @@ struct TilerEnginePathTests {
         let engine = FakeEngine()
         let layouts = WorkspaceLayouts(observers: EngineObservers(tiler: service(engine)), defaults: UserDefaults(suiteName: testSuite())!)
         layouts.set("2", WorkspaceLayout(preset: .grid, auto: true))
-        let deadline = ContinuousClock.now + .seconds(1)
-        while engine.arranged.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await SystemSamplerTests.wait(seconds: 10) { !engine.arranged.isEmpty }
         #expect(engine.layouts.last == ["2": WorkspaceLayout(preset: .grid, auto: true)])
         #expect(engine.arranged == ["2:grid"])
         #expect(engine.commands.isEmpty)
@@ -138,8 +136,7 @@ struct TilerEnginePathTests {
         let block = PilotBlockStore(tiler: tiler, defaults: defaults)
         let store = WorkspaceMonitorStore(tiler: tiler, block: block, defaults: defaults)
         store.set(.main, for: "1")
-        let deadline = ContinuousClock.now + .seconds(2)
-        while engine.applied.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await SystemSamplerTests.wait(seconds: 10) { !engine.applied.isEmpty }
         #expect(store.pins["1"] == .main)
         #expect(engine.applied == [TilerSettings(block: block.block, pins: store.pins)])
         #expect(engine.commands.isEmpty)

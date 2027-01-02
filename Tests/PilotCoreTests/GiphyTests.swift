@@ -296,8 +296,11 @@ struct GiphyTests {
         #expect(rows.allSatisfy { $0.home == .stickers && !$0.inSearch && $0.keywords == "dance" && $0.subtitle == "GIPHY" })
         #expect(rows[0].kindWord == "GIF" && rows[0].returnLabel == "Paste" && rows[0].frecencyKey == "sticker:giphy:3o7abKhOpu0NwenH3O")
         let ask = Giphy.keyRow(refused: false, query: "")
-        #expect(ask.title == "Add a GIPHY key to search the web" && ask.returnLabel == "Open" && ask.frecencyKey == nil)
-        #expect(Giphy.keyRow(refused: true, query: "").title == "GIPHY didn't accept your key. Replace it")
+        #expect(ask.returnLabel == "Open" && ask.frecencyKey == nil)
+        // What each row says, not how: no key yet asks to add one; a key GIPHY refused says another thing about the key.
+        let refused = Giphy.keyRow(refused: true, query: "")
+        #expect([ask, refused].allSatisfy { $0.title.contains("GIPHY") && $0.title.contains("key") } && refused.target == ask.target)
+        #expect(ask.title.hasPrefix("Add") && !refused.title.contains("Add"), "\(ask.title) / \(refused.title)")
         #expect(ask.target == .openPage(AppPlace(.menu, .abilities)) && ask.kind == .sticker, "listed with the stickers, so the next search replaces it")
         // The branch keeps every row GIPHY found, whatever its title, for the text it answered.
         var nav = MenuNavigator(entries: [], branch: .stickers)

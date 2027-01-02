@@ -167,6 +167,15 @@ struct WallpaperSettingsTests {
         #expect(ocrReads(text, "using My folder yet") == (state == "idle"), "read: \(text)")
     }
 
+    @Test("Words read from a picture: one letter misread in a long line passes; a short word, a digit, a missing or cut line does not")
+    func readsWords() {
+        #expect(ocrReads("GIFs\ndance tloor", "dance floor") && ocrReads("~/Pictures/Eveiy theme", "~/Pictures/Every theme"))
+        #expect(!ocrReads("dance tlour", "dance floor") && !ocrReads("dance flo", "dance floor") && !ocrReads("Powered by", "dance floor"))
+        #expect(!ocrReads("412 images read, 8 waiting", "412 images read, 3 waiting") && !ocrReads("Notis", "Notes"))
+        #expect(ocrReads("show more", "Show more") && !ocrReads("show more", "Show more", ignoringCase: false)
+                && !ocrReads("install Mole", "Install Mole", ignoringCase: false))
+    }
+
     @Test("A replaced list keeps the person's folders, never a theme's own pictures, and each list once")
     func keepsReplaced() {
         let settings = WallpaperSettings(defaults: Self.defaults())

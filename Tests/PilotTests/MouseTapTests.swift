@@ -132,17 +132,9 @@ struct MouseTapTests {
         #expect(MouseKeys.keyLabel(keyCode: heard[0].code, flags: heard[0].flags) == "Cmd+[")
     }
 
-    /// Waits for the catch's main-queue hop to land, 10 s at most, then lets the expectations say what is missing: in the
-    /// full suite other tests hold the main thread for seconds, so a fixed sleep woke before the hop, or after the wait.
-    /// Past the deadline it yields once more, so a hop queued behind a hold of over 10 s still lands first.
-    func until(_ done: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !done() {
-            let late = ContinuousClock.now > deadline
-            try await Task.sleep(for: .milliseconds(10))
-            if late { return }
-        }
-    }
+    /// Waits for the catch's main-queue hop to land, then lets the expectations say what is missing: in the full suite other
+    /// tests hold the main thread for seconds, so a fixed sleep woke before the hop, or after the wait.
+    func until(_ done: () -> Bool) async throws { try await SystemSamplerTests.wait(seconds: 10, until: done) }
 
     @Test("The catch names a key that arrives instead of a button and waits again; with nothing it ends quiet, its taps off")
     func learnNotes() async throws {

@@ -54,9 +54,8 @@ struct SettingsProcessSpareTests {
         var starts = 0
         process.startsSpare = { starts += 1 }
         // Until `count` starts (a loaded run's main actor comes late), then a while longer for any extra one.
-        func settled(at count: Int, within limit: TimeInterval = 10) async throws {
-            let until = Date() + limit
-            while starts < count, Date() < until { try await Task.sleep(for: .milliseconds(50)) }
+        func settled(at count: Int) async throws {
+            try await SystemSamplerTests.wait(seconds: 10) { starts >= count }
             try await Task.sleep(for: .milliseconds(800))
         }
 
@@ -67,12 +66,12 @@ struct SettingsProcessSpareTests {
         process.spareEnded()
         try await settled(at: 2)
         process.spareEnded()
-        try await settled(at: 3, within: 3)
+        try await Task.sleep(for: .milliseconds(3800))   // none may come: as long as a late one took on a loaded Mac
         #expect(starts == 2, "a spare that ended by itself twice was replaced twice")
 
         process.pid = getpid()
         process.changed("binds.json written")
-        try await settled(at: 3, within: 3)
+        try await Task.sleep(for: .milliseconds(3800))   // none may come: as long as a late one took on a loaded Mac
         #expect(starts == 2, "a change while a window is open started a spare; its close starts the next")
     }
 }

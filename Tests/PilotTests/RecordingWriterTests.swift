@@ -91,9 +91,12 @@ struct RecordingWriterTests {
             writer.append(Self.frame(at: 3000 + Double(f) / 60), .video)
             try await Task.sleep(for: .milliseconds(1))
         }
-        // Never finished, as when Pilot dies: what is on disk must already play.
-        try await Task.sleep(for: .milliseconds(300))
-        let duration = try await AVURLAsset(url: url).load(.duration).seconds
+        // Never finished, as when Pilot dies: what is on disk must already play, once the writer's own queue has put it there.
+        var duration = 0.0
+        for _ in 0..<500 where duration < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+            duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
+        }
         #expect(duration >= 2, "an unfinished file plays \(duration) s")
         writer.cancel()
     }

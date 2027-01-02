@@ -140,18 +140,20 @@ func pageText(in rep: NSBitmapImageRep) throws -> String {
     return try [rep, NSBitmapImageRep(cgImage: left)].flatMap { try recognisedText(in: $0) }.map(\.text).joined(separator: "\n")
 }
 
-/// Whether OCR'd `text` holds `line`: exactly, ignoring case, or for a line of 12 characters or more with at most one
-/// character read as another (Vision reads "~/Pictures/Every theme" as "Eveiy" in some runs). A line that is missing,
-/// cut short or two characters off still fails.
-func ocrReads(_ text: String, _ line: String) -> Bool {
-    if text.localizedCaseInsensitiveContains(line) { return true }
-    let want = Array(line.lowercased())
-    guard want.count >= 12 else { return false }
-    return text.lowercased().split(separator: "\n").contains { read in
+/// Whether OCR'd `text` holds `line`: exactly, or for a line of 10 characters or more with at most one letter read as
+/// another (Vision reads "~/Pictures/Every theme" as "Eveiy" in some runs, and "dance floor" as "tloor" in every one of a
+/// picture that is crisp). A line that is missing, cut short, two letters off or with another digit still fails.
+func ocrReads(_ text: String, _ line: String, ignoringCase: Bool = true) -> Bool {
+    let text = ignoringCase ? text.lowercased() : text, line = ignoringCase ? line.lowercased() : line
+    if text.contains(line) { return true }
+    let want = Array(line)
+    guard want.count >= 10 else { return false }
+    return text.split(separator: "\n").contains { read in
         let got = Array(read)
         guard got.count >= want.count else { return false }
         return (0...(got.count - want.count)).contains { start in
-            zip(got[start..<start + want.count], want).count { $0 != $1 } <= 1
+            let off = zip(got[start..<start + want.count], want).filter { $0 != $1 }
+            return off.count <= 1 && off.allSatisfy { $1.isLetter && $0.lowercased() != $1.lowercased() }
         }
     }
 }

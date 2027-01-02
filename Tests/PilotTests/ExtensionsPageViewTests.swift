@@ -206,9 +206,7 @@ struct ExtensionsPageViewTests {
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
         window.orderFrontRegardless()
         // Awaited, not spun: the read's hop back to the main actor runs only while the test yields it.
-        let deadline = Date().addingTimeInterval(5)
-        while asked.focus != nil, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(asked.focus == nil, "the ask was never cleared")
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { asked.focus == nil }, "the ask was never cleared")
     }
 
     // MARK: Renders
