@@ -4,9 +4,8 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// The Menu bar page's drop targets as the page wires them (Sven on build 54): the tray's takes any piece on the strip
-/// off, the top bar strip's places a tray item where BarDrop says. Each delegate's own target and change, without a
-/// drag session (DropInfo has no public maker).
+/// The Menu bar page's changes as the page makes them (Sven on build 54): any piece on the strip comes off, and an item
+/// of the Items card lands where BarDrop says.
 @MainActor
 @Suite("Bar tray drops")
 struct BarTrayDropTests {
@@ -14,6 +13,10 @@ struct BarTrayDropTests {
         let store = BarItemsStore(defaults: try MenuBarStatusItemsTests.defaults()) { [:] }
         store.settings.set(extension: "weather", on: true, placement: .both)
         return store
+    }
+
+    static func page(_ engine: Engine, _ store: BarItemsStore, _ placement: BarPlacement) -> MenuBarPageState {
+        MenuBarPageState(engine: engine, placement: placement, store: store)
     }
 
     /// Every piece the strip for `placement` draws, as the page draws them one by one.
@@ -36,35 +39,34 @@ struct BarTrayDropTests {
         return BarDrop(sides: Dictionary(uniqueKeysWithValues: sides), width: 1080, height: 30)
     }
 
-    @Test("A drop on the tray takes each piece of the Top bar strip off it, one at a time; one not on the strip is refused")
+    @Test("The page takes each piece of the Top bar strip off it, one at a time; one not on the strip is refused")
     func trayTakesOff() throws {
+        let engine = Engine()
         for placement in BarPlacement.allCases {
             let pieces = Self.pieces(try Self.store().settings, placement, extensions: ["weather"])
             #expect(!pieces.isEmpty)
             for piece in pieces {
                 let store = try Self.store()
-                let drop = BarTray.removal(store: store, placement: placement, dragged: piece, animation: nil, over: { _ in }, finish: {})
-                let target = try #require(drop.target(piece, .zero), "\(piece) on \(placement)")
-                drop.apply(piece, target)
+                Self.page(engine, store, placement).takeOff(piece)
                 #expect(!store.settings.onStrip(piece, placement: placement), "\(piece) on \(placement)")
             }
         }
-        let store = try Self.store()
-        let drop = BarTray.removal(store: store, placement: .topBar, dragged: .kind(.wifi), animation: nil, over: { _ in }, finish: {})
-        #expect(drop.target(.kind(.wifi), .zero) == nil)
+        let store = try Self.store(), before = store.settings
+        Self.page(engine, store, .topBar).takeOff(.kind(.wifi))
+        #expect(store.settings == before)
     }
 
-    @Test("A tray item dropped on the top bar strip lands where the strip's frames say; dragged back to the tray it comes off")
+    @Test("An item dropped on the top bar strip lands where the strip's frames say; taken off it is gone")
     func stripPlacesThenTrayTakesOff() throws {
         let store = try Self.store()
         let drop = Self.drawn(store.settings)
-        let onto = MenuBarPage.topDrop(drop, store: store, placement: .topBar, dragged: .kind(.wifi), animation: nil, over: { _ in }, finish: {})
-        let target = try #require(onto.target(.kind(.wifi), CGPoint(x: 95, y: 15)))
+        let page = Self.page(Engine(), store, .topBar)
+        let target = try #require(MenuBarPageState.topDrop(drop, .kind(.wifi), at: CGPoint(x: 95, y: 15))).target
         #expect(target == BarStripDrop.top(.left, index: 2))
-        onto.apply(.kind(.wifi), target)
+        page.drop(.kind(.wifi), on: target)
         #expect(store.settings.slots(in: .topBar, topBarOn: true, side: .left)[2].kind == .wifi)
-        let off = BarTray.removal(store: store, placement: .topBar, dragged: .kind(.wifi), animation: nil, over: { _ in }, finish: {})
-        off.apply(.kind(.wifi), try #require(off.target(.kind(.wifi), .zero)))
+        #expect(page.picked?.item == .kind(.wifi))
+        page.takeOff(.kind(.wifi))
         #expect(!store.settings.onStrip(.wifi, placement: .topBar))
     }
 

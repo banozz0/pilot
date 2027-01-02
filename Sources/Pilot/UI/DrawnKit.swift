@@ -120,6 +120,8 @@ struct DrawnSpot {
     var actions: [(name: String, act: () -> Void)] = []
     /// A switch, which VoiceOver says is on or off.
     var switches = false
+    /// What a right click on it offers, made as it is asked for.
+    var menu: (() -> [NSMenuItem])?
     var rect = CGRect.zero
     /// Its strokes in the sheet, for the press.
     var ops: Range<Int> = 0..<0
@@ -292,6 +294,14 @@ final class DrawnWords {
             context.textPosition = CGPoint(x: Self.near(origin.x), y: Self.near(origin.y + rise + CGFloat(i) * step))
             CTLineDraw(line, context)
         }
+    }
+
+    /// `name` where it fits `width`, else as much of it as does, with an ellipsis.
+    static func fitted(_ name: String, _ role: TypeRole, _ width: CGFloat) -> String {
+        guard of(name, role).size.width > width else { return name }
+        var name = name
+        while !name.isEmpty, of(name + "…", role).size.width > width { name.removeLast() }
+        return name.trimmingCharacters(in: .whitespaces) + "…"
     }
 }
 
@@ -478,6 +488,13 @@ final class DrawnPanel: NSView {
         }
         drag.moved(at)
     }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let i = spot(at: convert(event.locationInWindow, from: nil)), let items = sheet.spots[i].menu?(), !items.isEmpty else { return super.menu(for: event) }
+        let menu = NSMenu()
+        menu.items = items
+        return menu
+    }
+
     /// The drag in hand, kept by itself: the sheet it began on may be gone.
     private var drag: DrawnDrag?
     private var downAt = CGPoint.zero

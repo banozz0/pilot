@@ -3,8 +3,8 @@ import SwiftUI
 
 // The Kit's Instrument branches for a settings page (card agent-bo-95423181, batch 4; ADR 0008): the page's column level
 // with the toolbar's inset, a panel with its title on a 44 pt header over a hairline, a heading over a group, a glyph on
-// a raised tile, the on/off card, a block's title and the notice row. The Kit's parts (KitPage, PageBody, Tile, KitBlock,
-// CalmHeading, SwitchCard) call these when the surface draws in Instrument.
+// a raised tile and a block's title. The Kit's parts (KitPage, PageBody, Tile, KitBlock,
+// CalmHeading) call these when the surface draws in Instrument.
 
 /// A page's column under the frame's toolbar: its intro line, then the blocks `spacing` apart, 28 pt in at each side as
 /// the toolbar's title.
@@ -302,38 +302,10 @@ struct InstrumentTitle: View {
     }
 }
 
-/// A page's on/off card (the Menu bar page's top bar): its glyph, whether it is on as the title, what it does, and the
-/// switch's button.
-struct InstrumentSwitchCard: View {
-    @Environment(\.style) private var style
-    let symbol: String
-    let title: String
-    let isOn: Bool
-    let busy: Bool
-    let detail: String
-    let toggle: () -> Void
-
-    var body: some View {
-        HStack(spacing: 14) {
-            InstrumentAppIcon(bundle: nil, symbol: symbol, size: InstrumentKitPage.tile)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).styleText(\.title).foregroundStyle(style.color(\.text))
-                Text(detail).styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            Button(isOn ? "Switch off" : "Switch on", action: toggle).buttonStyle(InstrumentButtonStyle()).disabled(busy)
-        }
-        .padding(style.density.padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .styleSurface(\.card)
-    }
-}
-
 /// The page parts' measures.
 enum InstrumentKitPage {
-    /// A notice row's least height (a panel header's), a block's inset above and below its content, a title's least
-    /// height, and a big glyph tile.
-    static let header: CGFloat = 44, blockPadding: CGFloat = 14, titleHeight: CGFloat = 24, tile: CGFloat = 30
+    /// A block's inset above and below its content, and a title's least height.
+    static let blockPadding: CGFloat = 14, titleHeight: CGFloat = 24
     /// The least column width two blocks share a row at (Setup's two columns').
     static let pairWidth: CGFloat = 880
 }
@@ -363,27 +335,6 @@ struct InstrumentPair<Left: View, Right: View>: View {
         .fixedSize(horizontal: false, vertical: stretch)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: Bool.self) { $0.size.width >= InstrumentKitPage.pairWidth } action: { wide = $0 }
-    }
-}
-
-extension View {
-    /// A notice row (Home's problems, the Menu bar page's hidden items): its eyebrow, line and fix inset on the panel
-    /// colour under a hairline, the signal's 2 pt tick at its left edge, the card's corner.
-    func instrumentNotice() -> some View { modifier(InstrumentNoticeFace()) }
-}
-
-private struct InstrumentNoticeFace: ViewModifier {
-    @Environment(\.style) private var style
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: style.radii.card, style: .continuous)
-        content
-            .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
-            .frame(minHeight: InstrumentKitPage.header)
-            .background(style.color(\.panel), in: shape)
-            .overlay(alignment: .leading) { style.color(\.accent).frame(width: 2) }
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(style.color(\.line)) }
     }
 }
 

@@ -222,7 +222,7 @@ public enum BarClick: Equatable, Sendable {
     }
 }
 
-/// The Menu bar page's groups, its tiles and the bar tray's sections, in their order (Sven, 2026-10-16: the bar drops and
+/// The Menu bar page's groups, the sections of its Items card, in their order (Sven, 2026-10-16: the bar drops and
 /// the extensions are not time and focus; Wi-Fi and Displays are controls, not sound and input). Tools holds the bar drops'
 /// items and Capture.
 public enum BarGroup: CaseIterable, Sendable {

@@ -435,9 +435,14 @@ struct SearchHits {
                            value: (try? schema.get(setting.key)).map { .text(Self.words($0, kind: setting.kind)) } ?? .none,
                            target: .setting(setting.key, place))
             }
+            if page == .menuBar { rows += barItems() }
             rows += found.parts.map { Hit(id: "part:" + $0.rawValue, title: $0.title, value: .none, target: .place(AppPlace(page, $0))) }
             if rows.isEmpty { rows = [Hit(id: "page:" + page.rawValue, title: page.title, value: .none, target: .place(AppPlace(page)))] }
             groups.append(Group(id: page.rawValue, title: found.path(count: PanelTabs.count), rows: rows))
+        }
+        let items = barItems()
+        if !items.isEmpty, !groups.contains(where: { $0.id == AppPage.menuBar.rawValue }) {
+            groups.append(Group(id: AppPage.menuBar.rawValue, title: AppPlace(.menuBar).tabPath(count: PanelTabs.count), rows: items))
         }
         let sections = BindsPage.sections(store: engine.binds.store, actions: engine.bindActions, search: trimmed)
         var seen: Set<String> = []
@@ -452,6 +457,14 @@ struct SearchHits {
                                 rows: panes.map { Hit(id: "pane:" + $0.id, title: $0.path.replacingOccurrences(of: "System Settings › ", with: ""),
                                                       value: .none, target: .pane($0)) }))
         }
+    }
+
+    /// The bar's items whose name the words find: each opens the Menu bar page with that item picked.
+    private func barItems() -> [Hit] {
+        let own = BarKind.allCases.filter(\.offered).map { (item: BarTrayItem.kind($0), title: $0.title) }
+        let others = ExtensionBar.shared.items.map { (item: BarTrayItem.extension($0.id), title: $0.title) }
+        return (own + others).filter { SettingsSearch.finds(words, $0.title) }
+            .map { Hit(id: "item:" + $0.item.rawValue, title: $0.title, value: .none, target: .setting(MenuBarPageState.itemKey + $0.item.rawValue, AppPlace(.menuBar))) }
     }
 
     /// A setting's value as its row shows it: on or off, a number without a needless ".0", a list joined, a word as is.

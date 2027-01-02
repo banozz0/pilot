@@ -229,14 +229,50 @@ private final class DrawnHost: NSHostingView<AnyView> {
     override func invalidateIntrinsicContentSize() { super.invalidateIntrinsicContentSize(); grew() }
 }
 
+/// What is drawn and never pressed: a drawn panel over it says each piece by name.
+class PassiveHost: NSHostingView<AnyView> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityChildren() -> [Any]? { [] }
+}
+
+/// What a drag carries, under the pointer.
+final class DrawnGhost: PassiveHost {
+    func follow(_ point: CGPoint) { setFrameOrigin(CGPoint(x: point.x - frame.width / 2, y: point.y - frame.height / 2)) }
+}
+
+/// The wallpaper behind a stage's bar, for its tone on Glass and Clear: read anew once the wallpaper or a size changes.
+@MainActor
+final class StageTone {
+    private var key = "", task: Task<Void, Never>?
+    func read(_ screen: CGSize, strip: Double, y: Double, _ got: @escaping @MainActor (WallpaperStrip.Grid?) -> Void) {
+        guard let main = NSScreen.main, let url = WallpaperSwitch.current(on: main) else { return }
+        let now = "\(url.path)|\(screen.width)|\(strip)"
+        guard now != key else { return }
+        key = now
+        task?.cancel()
+        task = Task {
+            let grid = await Task.detached { WallpaperStrip.grid(url, screen: screen, strip: strip, y: y) }.value
+            if !Task.isCancelled { got(grid) }
+        }
+    }
+}
+
 /// A drawn page: its bar over a scroll view, its own parts in that, its blocks under them. A page overrides `bar`, `writeParts`,
 /// `blocks` and `stand`, and `attend` where it listens to something while it shows.
 @MainActor
-class DrawnPageView: DrawnView {
+class DrawnPageView: DrawnView, NSPopoverDelegate {
     let model: AppWindowModel
     var shown = true { didSet { if shown != oldValue { attend() } } }
     /// The block a link or the search asked for: scrolled to once it stands.
-    var landing: BlockLanding? { didSet { if landing?.place != nil { again() } } }
+    var landing: BlockLanding? {
+        didSet {
+            if landing?.place != nil { again() } else { arrivedAt = nil }
+        }
+    }
+    /// The link just landed on, until the window lets go of it: SwiftUI can hand the same one over once more before that,
+    /// which lands again but arrives once.
+    private var arrivedAt: AppSection?
     /// Where the last link landed: kept there as what is above it grows, until the page is scrolled or
     /// used, so it never moves under a hand.
     private var landed: (place: AppSection, y: CGFloat)?
@@ -257,8 +293,11 @@ class DrawnPageView: DrawnView {
     private var standing: [(place: AppSection, view: NSView)] = []
     private let listed = DrawnReads()
     /// The first frame is on its way to the screen: the blocks come after it, unless a link lands on one.
-    private var framed = false
+    private(set) var framed = false
     private var watchers: [(NotificationCenter, any NSObjectProtocol)] = []
+    private var popover: NSPopover?
+    private(set) var ghost: DrawnGhost?
+    private var waits = false
 
     final class Flipped: NSView { override var isFlipped: Bool { true } }
 
@@ -302,6 +341,8 @@ class DrawnPageView: DrawnView {
     func attend() {}
     /// The page scrolled, or stands anew.
     func scrolled() {}
+    /// A link landed on the page's own part `place`.
+    func arrived(at place: AppSection) {}
 
     // MARK: Writing and standing
 
@@ -367,7 +408,10 @@ class DrawnPageView: DrawnView {
             landed = (place, scroll.contentView.bounds.minY)
         }
         guard let asked else { return }
+        let again = arrivedAt == place
         landing = nil
+        if !again { arrived(at: place) }
+        arrivedAt = place
         Task { asked.landed() }
     }
 
@@ -379,6 +423,60 @@ class DrawnPageView: DrawnView {
             y = view.frame.maxY
         }
         return y
+    }
+
+    // MARK: What a page's own parts share
+
+    func say(_ words: String) {
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    /// Runs `act` on the next turn, once however often it is asked for until then.
+    func nextTurn(_ act: @escaping @MainActor () -> Void) {
+        guard !waits else { return }
+        waits = true
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.waits = false
+                act()
+            }
+        }
+    }
+
+    /// One popup at a time, gone with a press outside it.
+    func pop(_ panel: DrawnPanel, _ rect: CGRect, _ view: some View) {
+        unpop()
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(rootView: view.floating().styled(.window).pilotWindowStyles().pilotTheme().environment(engine))
+        popover.show(relativeTo: rect, of: panel, preferredEdge: .maxY)
+        self.popover = popover
+    }
+    func unpop() { popover?.close() }
+    /// What it showed goes with it, so nothing of it keeps the page.
+    func popoverDidClose(_ note: Notification) { if note.object as? NSPopover === popover { popover = nil } }
+
+    func showGhost(_ view: some View, at: CGPoint) {
+        hideGhost()
+        let ghost = DrawnGhost(rootView: AnyView(view))
+        ghost.frame.size = ghost.fittingSize
+        addSubview(ghost)
+        ghost.follow(convert(at, from: nil))
+        self.ghost = ghost
+    }
+    func hideGhost() {
+        ghost?.removeFromSuperview()
+        ghost = nil
+    }
+
+    /// A drag at the page's top or foot scrolls it, so what it carries reaches a part that is out of sight.
+    func edgeScroll(_ at: CGPoint) {
+        let y = convert(at, from: nil).y, clip = scroll.contentView, step: CGFloat = y < 40 ? -14 : y > bounds.height - 40 ? 14 : 0
+        let to = min(max(clip.bounds.minY + step, 0), max(0, page.frame.height - clip.bounds.height))
+        guard step != 0, to != clip.bounds.minY else { return }
+        clip.scroll(to: CGPoint(x: 0, y: to))
+        scroll.reflectScrolledClipView(clip)
     }
 
     // MARK: The window

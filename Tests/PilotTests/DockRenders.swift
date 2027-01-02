@@ -245,7 +245,7 @@ struct DockRenders {
     }
 
     /// The same, giving way in between: a panel writes itself again in a main-actor task, which waits while a test holds the actor.
-    private static func settled(_ window: NSWindow, _ seconds: Double) async {
+    static func settled(_ window: NSWindow, _ seconds: Double) async {
         for _ in 0..<max(1, Int(seconds / 0.1)) {
             try? await Task.sleep(for: .milliseconds(20))
             settle(window, 0.1)
@@ -298,14 +298,14 @@ struct DockRenders {
     }
 
     /// A made-up wallpaper.
-    private static func dusk() -> NSImage {
+    static func dusk() -> NSImage {
         NSImage(size: NSSize(width: 1600, height: 1000), flipped: false) { rect in
             NSGradient(colors: [NSColor(red: 0.86, green: 0.50, blue: 0.32, alpha: 1), NSColor(red: 0.20, green: 0.16, blue: 0.34, alpha: 1)])?.draw(in: rect, angle: 90)
             return true
         }
     }
-    private static func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] { view.subviews.flatMap { ($0 as? V).map { [$0] } ?? all(kind, in: $0) } }
-    private static func find<V: NSView>(_ kind: V.Type, in view: NSView?) -> V? { view.flatMap { ($0 as? V) ?? all(kind, in: $0).first } }
+    static func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] { view.subviews.flatMap { ($0 as? V).map { [$0] } ?? all(kind, in: $0) } }
+    static func find<V: NSView>(_ kind: V.Type, in view: NSView?) -> V? { view.flatMap { ($0 as? V) ?? all(kind, in: $0).first } }
 
     /// Glass's stand-in on the page, where the desk is not at hand: a light wash in the pill.
     private struct PageGlass: ViewModifier {

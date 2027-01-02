@@ -800,7 +800,7 @@ struct TopBarRow: Layout {
     var gap: CGFloat
     var islands: BarPresetConfiguration? = nil
     /// The Menu bar page's preview: an island bar's centre may leave the middle for the room between the sides, as the
-    /// Strip's does, so the preview's bar is no wider than its items need (StripRoom). The bar keeps it on the middle.
+    /// Strip's does, so the preview's bar is no wider than its items need (MenuBarRoom). The bar keeps it on the middle.
     var packed = false
     /// The one side drawn here, told to the others' rows as it is measured; nil draws all three.
     var own: BarOwnSide? = nil

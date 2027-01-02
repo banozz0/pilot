@@ -89,19 +89,15 @@ struct MenuBarPageModelTests {
 
     static func kinds(_ s: BarSettings, _ side: TopBarSide) -> [BarKind] { s.slots(in: .topBar, topBarOn: true, side: side).map(\.kind) }
 
-    @Test("The tray holds every item not on the strip by group: never Pilot, never a top-bar-only item for the menu bar; readings in the Group are on the strip; extensions' items join Extensions")
-    func tray() {
+    @Test("The Items card offers every item once, by group, each extension's item one by one and never the Extensions item; one of the top bar alone has a place wherever there is a top bar")
+    func offered() {
+        let all = BarSettings.offered(extensions: ["weather", "stocks"]), items = all.flatMap(\.items)
+        #expect(Set(items) == Set(BarKind.allCases.filter { $0 != .extensions && ($0 != .pill || PillFeature.released) }.map(BarTrayItem.kind) + [.extension("weather"), .extension("stocks")]))
+        #expect(items.count == Set(items).count && all.allSatisfy { !$0.items.isEmpty })
+        #expect(all.first { $0.group == .extensions }?.items == [.extension("weather"), .extension("stocks")])
         let s = BarSettings.defaults
-        let menu = s.tray(.menuBar, extensions: ["weather"]).flatMap(\.items)
-        #expect(!menu.contains(.kind(.pilot)) && !menu.contains(.kind(.cpu)) && !menu.contains(.kind(.group)))
-        #expect(!menu.contains { $0.kind?.topBarOnly == true }, "other apps, app menus, mode lights, the drops and Extensions are the top bar's alone")
-        #expect(menu.contains(.kind(.heat)) && menu.contains(.kind(.clock)), "the clock is in the top bar alone, so the menu bar's tray offers it")
-        #expect(!menu.contains(.extension("weather")), "an extension's item is in the menu bar until placed")
-        let top = s.tray(.topBar, extensions: ["weather"])
-        #expect(!top.flatMap(\.items).contains(.kind(.clock)) && top.flatMap(\.items).contains(.kind(.heat)))
-        #expect(top.first { $0.group == .extensions }?.items == [.extension("weather")])
-        #expect(top.map(\.group) == BarGroup.allCases.filter { g in top.contains { $0.group == g } }, "sections in the groups' order")
-        #expect(top.allSatisfy { !$0.items.isEmpty })
+        #expect(!s.takes(.kind(.otherApps), placement: .menuBar) && s.takes(.kind(.otherApps), placement: .both) && s.takes(.kind(.otherApps), placement: .topBar))
+        #expect(s.takes(.kind(.clock), placement: .menuBar))
     }
 
     @Test("A drag from the tray onto the top bar strip lands where it drops: the drop's place from the strip's frames, the item in the top bar and the menu bar left as it was")
@@ -115,7 +111,6 @@ struct MenuBarPageModelTests {
         #expect(landed113)
         #expect(Self.kinds(s, .left) == Array(left.prefix(2)) + [.wifi] + left.dropFirst(2))
         #expect(s.entry(.wifi).on && s.entry(.wifi).placement == .topBar && !s.isOn(.wifi, in: .menuBar))
-        #expect(!s.tray(.topBar).flatMap(\.items).contains(.kind(.wifi)))
         // A reading dropped at a place of its own lands there, out of the Group (Sven on build 2372: dragged out, it
         // stays out); dropped on the Group's outline it joins it.
         let alone = s.drop(.kind(.heat), on: .top(.left, index: 0), placement: .topBar)
@@ -215,7 +210,7 @@ struct MenuBarPageModelTests {
     func extensionItems() {
         var s = BarSettings.defaults
         s.set(.extensions, on: false)
-        #expect(s.tray(.topBar, extensions: ["weather"]).flatMap(\.items).contains(.extension("weather")))
+        #expect(!s.onStrip(extension: "weather", placement: .topBar))
         let landed211 = s.drop(.extension("weather"), on: .top(.right, index: 3), placement: .topBar)
         #expect(landed211)
         #expect(s.shows(extension: "weather", in: .topBar, topBarOn: true) && Self.items(s, .right)[3] == .extension("weather"))
@@ -283,16 +278,6 @@ struct MenuBarPageModelTests {
         // One extension's item: the other stays in the top bar.
         let one = s.takeOff(.extension("weather"), placement: .topBar)
         #expect(one && s.shows(extension: "stocks", in: .topBar, topBarOn: true) && !s.shows(extension: "weather", in: .topBar, topBarOn: true))
-    }
-
-    @Test("The tray offers single items: each reading and each extension's item a chip of its own, never the Extensions item as a whole")
-    func trayOneByOne() {
-        var s = BarSettings.defaults
-        for kind in [BarKind.cpu, .memory, .network] { s.set(kind, on: false) }
-        let tray = s.tray(.topBar, extensions: ["weather", "stocks"])
-        #expect(tray.first { $0.group == .readings }?.items == BarKind.allCases.filter { $0.group == .readings }.map(BarTrayItem.kind))
-        #expect(tray.first { $0.group == .extensions }?.items == [.extension("weather"), .extension("stocks")])
-        #expect(!tray.flatMap(\.items).contains(.kind(.extensions)))
     }
 
     @Test("Each extension's item dropped on the top bar lands where it drops, and moves on its own as a built-in item does (Sven, 2026-11-04: they moved as one)")

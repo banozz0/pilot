@@ -165,7 +165,7 @@ extension BarSettings {
         case (.extension, .style), (.divider, .style), (.group, .style): break
         case (.extension, .move(let side)), (.divider, .move(let side)), (.group, .move(let side)): move(item, to: side)
         case (.extension(let id), .remove): if isOn(extension: id, in: .topBar) { toggle(extension: id, in: .topBar) }
-        // One more divider: Remove from bar takes it off, as the page's tray does.
+        // One more divider: Remove from bar takes it off, as the page's Items card does.
         case (.divider, .remove), (.group, .remove): takeOff(item, placement: .topBar)
         }
     }

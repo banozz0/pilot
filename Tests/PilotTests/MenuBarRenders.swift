@@ -208,7 +208,7 @@ struct MenuBarRenders {
         for (name, preset, attached) in [("full-strip-attached", BarPreset.fullStrip, true), ("pills-floating", BarPreset.pills.name, false)] {
             try store.choosePreset(preset)
             try store.setAttached(attached)
-            try writeRender(BarPresetControls(store: store).frame(width: 520).padding(16).styled(.window, look: look).pilotTheme(look: look).background(Theme.background),
+            try writeRender(MenuBarSizes(store: store).padding(16).styled(.window, look: look).pilotTheme(look: look).background(Theme.background),
                             to: dir.appendingPathComponent("bar-layout-\(name).png"))
         }
     }
@@ -263,7 +263,7 @@ struct MenuBarRenders {
         // The page as wide as each window leaves it beside the sidebar, the window's default height.
         for width in [1000, 1920] {
             let pageWidth = CGFloat(width) - Self.pageLeft(look.style, width: CGFloat(width))
-            let page = ScrollView { MenuBarPage(onScreen: false, placement: .topBar, extensionBar: bar).environment(engine) }.pilotTheme()
+            let page = MenuBarPage(model: AppWindowModel(), placement: .topBar, extensionBar: bar).environment(engine).environment(\.pageShown, true).pilotTheme()
             _ = try ClockRenders.write(page, size: NSSize(width: pageWidth, height: 660), settle: 0.8,
                                        to: dir.appendingPathComponent("page-crowded-\(width).png"))
         }
@@ -412,7 +412,7 @@ struct MenuBarRenders {
         let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("menubar")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for placement in [BarPlacement.topBar, .both] {
-            let window = AppWindowController.makeWindow(content: NSHostingView(rootView: MenuBarPage(onScreen: true, placement: placement).environment(engine).pilotTheme()))
+            let window = AppWindowController.makeWindow(content: NSHostingView(rootView: MenuBarPage(model: AppWindowModel(), placement: placement).environment(engine).environment(\.pageShown, true).pilotTheme()))
             defer { window.close() }
             window.minSize = .zero
             for width in [1440, 1000, 760] {

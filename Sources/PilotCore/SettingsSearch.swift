@@ -204,6 +204,9 @@ extension SettingsSearch {
         return (0...2).flatMap { tier in ranked.filter { $0.tier == tier }.map(\.group) }
     }
 
+    /// Every typed word starts a word of `name`.
+    public static func finds(_ typed: [String], _ name: String) -> Bool { Words(typed.joined(separator: " ")).holds(name) }
+
     /// A query's words, folded, split on anything but letters and digits.
     struct Words {
         let typed: [String]

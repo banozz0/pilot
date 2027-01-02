@@ -390,8 +390,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Menu bar's place: other apps' notifications as Pilot's cards, and hiding macOS's own banner (spec notifications),
     /// beside the bell's item.
     case notifications
-    /// Menu bar's Items tab (pages-fill, 2026-11-25, M3): every group's switches and styles, the clock and the bell; the
-    /// page's own tab keeps the switch, the strip and tray, the bar's layout, background and screens.
+    /// Menu bar's Items card: every item in its group, what is on the bar lit.
     case menuBarItems
     /// Tiling's places on its front: the always-float apps and the focused window (Sven, 2026-11-11, after 2276), and the
     /// always-float window titles and the mouse and motion, back from More (pages round 4, Sven's Q98); Tiling has no More.
@@ -507,7 +506,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
-                                                     .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .dockTray, .dockSets, .focusedBorder]
+                                                     .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .dockTray, .dockSets, .menuBarItems, .focusedBorder]
 
     /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
     /// scrolls to that card and opens the popup. Nil for a part on the page itself.
@@ -530,9 +529,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch self {
         case .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .aiSetup
         case .appsForKeys: .openWith
-        // A recording's quality is Recording's (pages-fill); the bell's cards are among Menu bar's Items.
+        // A recording's quality is Recording's (pages-fill).
         case .recordingQuality: .recording
-        case .notifications: .menuBarItems
         default: nil
         }
     }

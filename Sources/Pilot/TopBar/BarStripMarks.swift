@@ -68,7 +68,7 @@ struct BarDropMarks: View {
     }
 }
 
-/// The dragged item under the pointer: a raised chip, drawing the slot as the bar does, or for an item from the tray its
+/// The dragged item under the pointer: a raised chip, drawing the slot as the bar does, or for an item from the Items card its
 /// symbol and name (an extension's its emoji and title).
 struct BarDragChip: View {
     @Environment(\.style) private var style

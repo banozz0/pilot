@@ -3,7 +3,7 @@ import Observation
 import PilotCore
 
 /// Where each bar drew its slots, so the overflow item knows which went for room (TopBarOverflow). The bar was edited
-/// on itself here until Q185 (Sven, 2026-10-16): the Menu bar page's strip and tray took that over, and the on-bar edit
+/// on itself here until Q185 (Sven, 2026-10-16): the Menu bar page's strip and its items took that over, and the on-bar edit
 /// mode is parked on branch parked/bar-edit-on-bar.
 @Observable @MainActor
 final class BarFrames {
