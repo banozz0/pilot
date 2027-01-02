@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 /// Instant Send, their docs only): the menu opened over selected text leads its root with Translate, Ask AI and Act on
 /// the selection…, which lists every text action Pilot already has (your AI commands, Search the web, Send to an app,
 /// Copy as plain text); over Finder's selected files a search finds Do something with the selected files… (Pilot's file actions),
-/// Add to the file buffer and Send to an app. Files gathered into the buffer from several windows lead the root as Act
-/// on the buffered files…. The text is read once as the menu opens, through Accessibility alone (PlaceholderReads, never
+/// Add to the file buffer and Send to an app. Files gathered into the buffer from several windows lead the root as Do
+/// something with the buffered files…. The text is read once as the menu opens, through Accessibility alone (PlaceholderReads, never
 /// the app's Copy: no key is posted, ADR 0001), Finder's files through FinderItems; Send to opens it in the app through
 /// `/usr/bin/open -a`, the app's own route, never a key or another automation target. Nothing read is logged.
 @MainActor
@@ -53,7 +53,7 @@ enum SelectionActions {
         default: break
         }
         guard !buffer.isEmpty else { return rows }
-        return rows + [row("Act on the buffered files…", .bufferAct, "tray.full", "File buffer", "buffer buffered files actions convert", detail: files(buffer.count), leads: true),
+        return rows + [row("Do something with the buffered files…", .bufferAct, "tray.full", "File buffer", "act on buffer buffered files actions convert", detail: files(buffer.count), leads: true),
                        row("Clear the file buffer", .bufferClear, "tray", "File buffer", "buffer buffered files clear empty", detail: files(buffer.count))]
     }
 

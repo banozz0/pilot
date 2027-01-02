@@ -750,7 +750,7 @@ final class PilotMenu {
     /// What is selected in the app Sven was in, read off the main thread after the menu is up (SelectionActions, spec
     /// launcher-best T11): over selected text Translate, Ask AI and Do something with the selection… lead the root; over Finder's
     /// files a search finds their actions, and Dress selected folders and Reset folder icons with folders among them
-    /// (P43); Act on the buffered files… leads while the buffer holds any. Nothing read is logged.
+    /// (P43); Do something with the buffered files… leads while the buffer holds any. Nothing read is logged.
     private func provideSelection() {
         guard let model else { return }
         let front = previousApp, commands = AICommandBook.shared.commands.map { (id: $0.id, title: $0.title) }
