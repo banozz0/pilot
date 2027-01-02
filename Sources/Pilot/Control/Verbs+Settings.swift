@@ -176,7 +176,8 @@ extension ControlVerbs {
 }
 
 extension SettingsSchema {
-    var pages: [String] { Set(keys.values.map(\.page)).sorted() }
+    /// Every name `on` takes: each setting's own part, and the page that part is on.
+    var pages: [String] { Set(keys.values.flatMap { [$0.page, AppPlace.named($0.page)?.page.rawValue].compactMap(\.self) }).sorted() }
 
     /// The most a find answers.
     static let found = 15
@@ -274,9 +275,9 @@ extension SettingsSchema {
                                       prefer: { FuzzyRanker.score(text, in: $0.label) == nil ? 0 : 1 }).prefix(Self.found))
     }
 
-    /// The keys on `page`, or unknown-page naming the pages there are.
+    /// The keys on `page`, its parts' among them, or unknown-page naming the pages there are.
     func on(_ page: String) throws(ControlError) -> [SettingKey] {
-        let listed = sorted.filter { $0.page == page }
+        let listed = sorted.filter { $0.page == page || AppPlace.named($0.page)?.page.rawValue == page }
         guard !listed.isEmpty else { throw ControlError(.unknownPage, "no settings on page \(page); pages: \(pages.joined(separator: ", "))") }
         return listed
     }
