@@ -8,7 +8,8 @@ import Synchronization
 /// to `memory-log.txt` in Pilot's folder on this Mac and nothing sends it anywhere. A line holds a time, the build,
 /// numbers and names from `Mark` alone: no text can reach it, so no window title, file name or typed word does.
 /// A settled, a moved and an hourly line also split the memory by what macOS has it down as (`kinds`), and an hourly one says how
-/// often each feature was used since the last (`uses`): counts by `Mark`, never what was opened, typed or copied.
+/// often each feature was used since the last (`uses`) and what the heap grew by with it (`grew`, see `Growth`): numbers by
+/// `Mark`, never what was opened, typed or copied, nor which app came forward.
 ///
 /// Dev builds and the sandbox host keep one always. A release keeps one only where the file already is, as a dev build
 /// left it: it never makes the file, looks for it at launch and when a line is due, and with no file runs nothing. Only
@@ -34,6 +35,8 @@ public final class MemoryLog: Sendable {
         case launcher, emoji, stickers, files, clipboard, capture, talkMarkUp, thumbnail, captureEditor, recording, zoom, imageViewer
         case dictation, readAloud, notes, chat, selectionBox, overview, ring, carousel, themeSwitch, terminal
         case settingsOpened, settingsClosed, barPopover, notificationCard
+        // Only counted (`counted`).
+        case appSwitch
     }
 
     enum Phase: String { case started, used, settled, moved, busy, hourly }
@@ -53,10 +56,57 @@ public final class MemoryLog: Sendable {
     /// The most the file holds, in bytes: a line past it drops the older half first.
     static let most = 2 << 20
 
+    /// What the heap grew by, in MB, and with what. A use opens a step, closed `settle` seconds after its last use: what came
+    /// in between is that feature's. Others used before it closes join it, and the whole step is theirs together
+    /// (`capture+thumbnail`), since nothing tells their parts apart; over three are `mixed`. What came with no step open is `none`.
+    struct Growth {
+        private var heap: Double?
+        private var open: (marks: Set<Mark>, until: UInt64)?
+        private var grew: [String: Double] = [:]
+
+        /// Whether `mark` joined the open step; else the caller reads the heap and opens one.
+        mutating func joins(_ mark: Mark, at now: UInt64) -> Bool {
+            guard open != nil else { return false }
+            open?.marks.insert(mark)
+            open?.until = now + UInt64(MemoryLog.settle * 1e9)
+            return true
+        }
+
+        mutating func opens(_ mark: Mark, at now: UInt64, heap: Double) {
+            guard !joins(mark, at: now) else { return }
+            add(heap, to: "none")
+            open = ([mark], now + UInt64(MemoryLog.settle * 1e9))
+        }
+
+        func isDue(at now: UInt64) -> Bool { open.map { now >= $0.until } ?? false }
+
+        mutating func closes(heap: Double) {
+            guard let marks = open?.marks else { return }
+            add(heap, to: marks.count > 3 ? "mixed" : marks.map(\.rawValue).sorted().joined(separator: "+"))
+            open = nil
+        }
+
+        /// The hour's sums, largest first, and from zero again. A step still open goes into the next hour's.
+        mutating func hour(heap: Double) -> [(name: String, mb: Double)] {
+            if open == nil { add(heap, to: "none") }
+            defer { grew = [:] }
+            return grew.filter { abs($0.value) >= 0.05 }.sorted { (abs($1.value), $0.key) < (abs($0.value), $1.key) }.map { ($0.key, $0.value) }
+        }
+
+        mutating func starts(heap now: Double) { heap = heap ?? now }
+
+        /// The first reading is only where the sums start.
+        private mutating func add(_ now: Double, to name: String) {
+            if let heap { grew[name, default: 0] += now - heap }
+            heap = now
+        }
+    }
+
     private struct State {
         var used: Set<Mark> = []
         /// How often each was used since the last hourly line.
         var uses: [Mark: Int] = [:]
+        var growth = Growth()
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
         /// The last look's uptime in nanoseconds and processor time in seconds.
@@ -81,14 +131,38 @@ public final class MemoryLog: Sendable {
     /// hourly line, and what the next moved line comes after.
     public static func used(_ mark: Mark) {
         guard let shared else { return }
-        let first = shared.state.withLock { s in
-            s.last = (mark, clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let (first, joined) = shared.state.withLock { s in
+            s.last = (mark, now)
             s.uses[mark, default: 0] += 1
-            return s.used.insert(mark).inserted
+            return (s.used.insert(mark).inserted, s.growth.joins(mark, at: now))
+        }
+        // Read off the main thread, at once: what the use allocates is to come after it.
+        if !joined {
+            shared.queue.async(qos: .userInteractive, flags: .enforceQoS) {
+                guard shared.isKept else { return }
+                let heap = heap()
+                shared.state.withLock { $0.growth.opens(mark, at: now, heap: heap) }
+            }
         }
         guard first else { return }
         shared.note(mark, .used)
         shared.settled(mark, after: settle)
+    }
+
+    /// Something that happens too often for a line or a step: only counted for the hourly line.
+    public static func counted(_ mark: Mark) { shared?.state.withLock { $0.uses[mark, default: 0] += 1 } }
+
+    /// Diagnostics' tick in every build, off the main thread: closes a step that is due, so none needs a timer of its own.
+    func closeStep() {
+        guard state.withLock({ $0.growth.isDue(at: clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) }) else { return }
+        queue.async { [self] in
+            let heap = Self.heap()
+            state.withLock { s in
+                // A use since the look keeps it open.
+                if s.growth.isDue(at: clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) { s.growth.closes(heap: heap) }
+            }
+        }
     }
 
     /// The launch is over: what it holds once its own tasks have run, and once the speech look a minute in has; from then
@@ -159,6 +233,14 @@ public final class MemoryLog: Sendable {
                 let counts = uses.sorted { ($1.value, $0.key.rawValue) < ($0.value, $1.key.rawValue) }
                 line += " uses=" + counts.map { "\($0.key.rawValue):\($0.value)" }.joined(separator: ",")
             }
+            if phase == .hourly {
+                let heap = Self.heap(), grew = state.withLock { $0.growth.hour(heap: heap) }
+                if !grew.isEmpty { line += " grew=" + grew.map { String(format: "%@:%+.1f", $0.name, $0.mb) }.joined(separator: ",") }
+            } else if phase == .settled, mark == .launch {
+                // What the launch built is no growth: the sums start at its first settled line.
+                let heap = Self.heap()
+                state.withLock { $0.growth.starts(heap: heap) }
+            }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")
         }
@@ -210,6 +292,14 @@ public final class MemoryLog: Sendable {
             .map { String(format: "%u:%.1f/%d", $0.key, $0.value.mb, $0.value.regions) }
         let most = unsaid.sorted { $0.mb > $1.mb }.prefix(8).map { String(format: "%.2fof%.2f", $0.mb, $0.size) }
         return " kinds=\(all.joined(separator: ",")) unsaid=\(most.joined(separator: ","))"
+    }
+
+    /// The heap in use, in MB, without the zone macOS keeps its decoded pictures in, which come and go by themselves.
+    static func heap() -> Double {
+        var all = malloc_statistics_t(), pictures = malloc_statistics_t()
+        malloc_zone_statistics(nil, &all)
+        malloc_zone_statistics(malloc_default_purgeable_zone(), &pictures)
+        return mb(all.size_in_use) - mb(pictures.size_in_use)
     }
 
     private static func mb(_ bytes: some BinaryInteger) -> Double { Double(bytes) / 1_048_576 }

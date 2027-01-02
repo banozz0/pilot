@@ -1,4 +1,5 @@
 import AppKit
+import PilotCore
 import PilotTiler
 
 /// The apps in Command-Tab's order, the most recently used first (Arrows preset, Sven's Q439): next app is the one a
@@ -21,6 +22,7 @@ final class AppOrder {
         pids = unique(front + EngineObservers.onScreen().filter { $0.layer == 0 }.map(\.info.pid))
         observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                   object: nil, queue: .main) { note in
+            MemoryLog.counted(.appSwitch)
             guard let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
             MainActor.assumeIsolated { AppOrder.shared.pids = [pid] + AppOrder.shared.pids.filter { $0 != pid } }
         }
