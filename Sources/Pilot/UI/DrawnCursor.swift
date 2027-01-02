@@ -293,18 +293,6 @@ final class DrawnCursorView: DrawnPageView {
         return kit.surface(Piece.column([words, buttons], gap: 12).inset(Self.side, top: 16, bottom: 16, width: width), depth: style.depth.card, fill: style.colors.panel, radius: style.radii.card)
     }
 
-    /// One of a few to pick, its name under its picture.
-    private func tile(_ name: String, _ on: Bool, _ size: CGSize, ground: Paint, enabled: Bool = true, tip: String? = nil, label: String, picture: @escaping (DrawnSheet, CGRect) -> Void, act: @escaping () -> Void) -> Piece {
-        let colors = style.colors, radius = style.radii.card, words = kit.text(name, on ? \.strong : \.caption, on ? colors.text : colors.text2)
-        return Piece(size: CGSize(width: size.width, height: size.height + 24)) { sheet, at in
-            let box = CGRect(origin: at, size: size)
-            sheet.clipped(box, radius) { sheet.fill(box, 0, ground); picture(sheet, box) }
-            sheet.ring(box, radius, on ? colors.accent : colors.line2, on ? 2 : 1)
-            words.put(sheet, CGPoint(x: box.midX - words.size.width / 2, y: box.maxY + 6))
-        }
-        .pressed(DrawnSpot(label: label, tip: tip, on: on, enabled: enabled, shrinks: true, act: act))
-    }
-
     private func put(_ image: NSImage?, _ sheet: DrawnSheet, _ centre: CGPoint) {
         guard let image else { return }
         sheet.image(image, CGRect(x: centre.x - image.size.width / 2, y: centre.y - image.size.height / 2, width: image.size.width, height: image.size.height))
@@ -338,14 +326,14 @@ final class DrawnCursorView: DrawnPageView {
         let current = palette(now, cursors.colours)
         let sizes = CursorSize.allCases.filter { $0.fits(now) }.map { size in
             let scale = size.scale(now), image = samples.art(now, "arrow", palette: current, scale: scale, side: side(scale))
-            return tile(size.title, size == self.size, CGSize(width: quarter, height: Self.sizeTall), ground: night, enabled: free,
+            return kit.tile(size.title, size == self.size, CGSize(width: quarter, height: Self.sizeTall), ground: night, enabled: free,
                         tip: "Small is the normal macOS size. Medium is one and a half times as big, Large twice and Huge two and a half times.", label: "\(size.title) size",
                         // The arrow stands in its canvas's top left.
                         picture: { [weak self] sheet, box in self?.put(image, sheet, CGPoint(x: box.midX + 5 * scale, y: box.midY + 3 * scale)) }) { cursors.size = size }
         }
         let colours = CursorColours.allCases.map { colours in
             let image = samples.art(now, "arrow", palette: palette(now, colours), scale: now == .classic ? 2 : 1.7, side: now == .classic ? side(2) : 64)
-            return tile(colours == .custom ? "Custom…" : colours.title, cursors.colours == colours, CGSize(width: half, height: Self.colourTall), ground: night, enabled: free && !look.themePressing,
+            return kit.tile(colours == .custom ? "Custom…" : colours.title, cursors.colours == colours, CGSize(width: half, height: Self.colourTall), ground: night, enabled: free && !look.themePressing,
                         label: "\(colours.title) colours", picture: { [weak self] sheet, box in self?.put(image, sheet, CGPoint(x: box.midX + 8, y: box.midY + 5)) }) {
                 cursors.colours = colours
                 if colours == .custom { state.customising = true }
@@ -373,7 +361,7 @@ final class DrawnCursorView: DrawnPageView {
         }
         let trails = CursorTrail.allCases.map { trail in
             let image = art(quarter, Self.trailTall, trail: trail)
-            return tile(trail.title, effects.trail == trail, CGSize(width: quarter, height: Self.trailTall), ground: colors.sunken,
+            return kit.tile(trail.title, effects.trail == trail, CGSize(width: quarter, height: Self.trailTall), ground: colors.sunken,
                         tip: "A fading line follows the pointer while it moves. It stays off while Reduce motion is on.", label: trail == .off ? "No trail" : "\(trail.title) trail",
                         picture: { [weak self] sheet, box in self?.put(image, sheet, CGPoint(x: box.midX, y: box.midY)) }) { effects.trail = trail }
         }
@@ -396,18 +384,11 @@ final class DrawnCursorView: DrawnPageView {
         let well = CGSize(width: 44, height: 24), colour = Piece.ends(title("Effect colour"), .row((custom ? [.space(well.width, well.height)] : []) + [segments], gap: 10), width: room, height: tall)
         wellAt = custom ? CGRect(x: width - Self.side - segments.size.width - 10 - well.width, y: rows + (tall - well.height) / 2, width: well.width, height: well.height) : nil
 
-        var key: [Piece] = []
-        if let bound = engine.binds.store.trigger(for: CursorEffects.spotlightID)?.label { key.append(kit.keys(bound)) } else {
-            if let refused = engine.binds.store.refusal(for: CursorEffects.spotlightID) { key.append(kit.text(BindKey.taken(refused, engine: engine), \.caption, colors.text3)) }
-            key.append(kit.small("Set key", symbol: "plus", tip: "Pick a key for it", label: "Set a key", act: { AppWindowController.shared.open(AppPlace(.binds), editBind: CursorEffects.spotlightID) }))
-        }
-        let keyRow = Piece.ends(title("Spotlight key"), .row(key, gap: 8), width: room, height: tall), ringed = ringed
+        let keyRow = Piece.ends(title("Spotlight key"), kit.keyEnd(CursorEffects.spotlightID, engine), width: room, height: tall), ringed = ringed
         let size = CGSize(width: width, height: rows + tall * 2 + 1)
         return kit.headed(size, "sparkles", "Effects", holes: [DrawnSheet.round(spot, style.radii.card)]) { [weak self] sheet in
             @MainActor func landed(_ key: String, _ box: CGRect) {
-                guard ringed == key else { return }
-                sheet.fill(box.insetBy(dx: -8, dy: -4), style.radii.control + 2, colors.accentSoft)
-                sheet.ring(box.insetBy(dx: -8, dy: -4), style.radii.control + 2, colors.accent, 2)
+                if ringed == key { kit.landed(sheet, box) }
             }
             landed("look.cursorTrail", CGRect(x: Self.side, y: top, width: room, height: trailRow.size.height))
             trailRow.put(sheet, CGPoint(x: Self.side, y: top))

@@ -21,7 +21,7 @@ struct PilotPopup: View {
 }
 
 /// A popup's card of rows, straight under its head.
-private struct PopupCard<Content: View>: View {
+struct PopupCard<Content: View>: View {
     /// The card takes the room there is, its rows scrolling inside it.
     var scrolls = false
     @ViewBuilder var content: Content

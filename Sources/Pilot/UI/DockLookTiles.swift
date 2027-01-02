@@ -31,7 +31,7 @@ struct DockPictures {
             let box = CGRect(x: at.x, y: at.y, width: width, height: Self.height), radius = kit.style.radii.control + 2
             sheet.clipped(box, radius) {
                 sheet.fill(box, 0, colors.sunken)
-                if let desk = DockDesk.shared.small { sheet.image(desk, Self.filling(desk.size, box)) }
+                if let desk = DockDesk.shared.small { sheet.image(desk, desk.size.filling(box)) }
                 dock(sheet, box, choice)
             }
             sheet.ring(box, radius, on ? colors.accent : colors.imageOutline, on ? 2 : 1)
@@ -39,12 +39,6 @@ struct DockPictures {
             name.put(sheet, CGPoint(x: at.x + (width - name.size.width) / 2, y: box.maxY + 6))
         }
         .pressed(DrawnSpot(id: "\(label) \(title)", label: "\(label): \(title)", on: on, act: act))
-    }
-
-    private static func filling(_ size: CGSize, _ box: CGRect) -> CGRect {
-        let scale = max(box.width / size.width, box.height / size.height)
-        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
-        return CGRect(x: box.midX - fitted.width / 2, y: box.midY - fitted.height / 2, width: fitted.width, height: fitted.height)
     }
 
     private func dock(_ sheet: DrawnSheet, _ box: CGRect, _ choice: Choice) {
