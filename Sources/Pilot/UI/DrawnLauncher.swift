@@ -541,7 +541,7 @@ final class DrawnLauncherView: DrawnPageView {
         let all = settings.root.rows(), rest = all.filter { $0.id != id }
         guard let row = all.first(where: { $0.id == id }) else { return }
         let at = others.indices.contains(index) ? rest.firstIndex { $0.id == others[index] } : rest.lastIndex { $0.id == others.last }.map { $0 + 1 }
-        settings.root.move(row, to: at ?? 0)
+        settings.move(row, to: at ?? 0)
     }
 
     private func move(_ id: String, _ list: LauncherList, by step: Int) {

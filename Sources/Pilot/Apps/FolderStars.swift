@@ -14,7 +14,7 @@ final class FolderStars {
 
     private(set) var ids: [String] { didSet { defaults.set(ids, forKey: Self.key) } }
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored var mainValue = MainApp.valueRoute
+    @ObservationIgnored var mainValue = MainApp.changeRoute
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
