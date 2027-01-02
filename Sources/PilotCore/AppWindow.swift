@@ -105,7 +105,6 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .menu: "Your menu"
         case .files: "Files"
         case .ai: "Chat"
-        case .captures: "Capture"
         case .look: "Your themes"
         default: title
         }
@@ -370,7 +369,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     case exportImport
     /// AI's tab: providers, models, keys and when a chat starts over.
     case aiSetup
-    /// Captures' tab: screen recording's own settings and keys.
+    /// Captures' place: its Recording half, whose own settings are in its popup.
     case recording
     /// Captures' tab: every capture and recording, and Combine images (P73); `tab=history` already means Stats.
     case captureHistory
@@ -422,9 +421,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
     /// Every speech model is on More since T18.
     case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceModels, voiceShows
-    /// Captures' places, each on the tab it is about (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to
-    /// screen capture settings"): the capture options and the other capture keys on Capture, a recording's quality,
-    /// resolution, frame rate and clicks on Recording.
+    /// Captures' popups: the capture options, the other capture keys, and a recording's quality, resolution, frame rate and clicks.
     case captureOptions, captureKeys, recordingQuality
     /// Launcher's More (simplify-pages T15) and its place beside `aliases` and `quicklinks`: Translate's pair; and the rows
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
@@ -506,7 +503,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
-                                                     .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
+                                                     .captureOptions, .captureKeys, .recording, .recordingQuality, .reports, .exportImport,
                                                      .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .dockTray, .dockSets, .focusedBorder]
 
     /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
@@ -514,6 +511,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var popupCard: AppSection? {
         switch self {
         case .reports, .floatApps, .favourites, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
+        case .captureOptions, .captureKeys, .recording: self
+        case .recordingQuality: .recording
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -530,8 +529,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch self {
         case .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .aiSetup
         case .appsForKeys: .openWith
-        // A recording's quality is Recording's (pages-fill); the bell's cards are among Menu bar's Items.
-        case .recordingQuality: .recording
+        // The bell's cards are among Menu bar's Items.
         case .notifications: .menuBarItems
         default: nil
         }
